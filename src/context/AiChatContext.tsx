@@ -47,6 +47,9 @@ export type AiMsg = {
   /** The turn failed (backend error, dropped connection, no response). Shows a visible
    *  "Try again" — the only retry used to be a hover-only Regenerate. */
   error?: boolean;
+  /** Part of the turn failed AFTER its answer was written (a chart or table could not be
+   *  built). The answer stands as it is; this one line under it says what may be missing. */
+  notice?: string;
   /** The page the question was asked from (live turns only; the backend does not store it). */
   ctx?: AiPageContext;
   /** The id this user message was first drawn with. The backend's real id replaces `id`
@@ -117,6 +120,27 @@ function cleanPageContext(c: AiPageContext): AiPageContext {
   }
   return out;
 }
+/** One event of a chat turn as the server streams it (chat.py). */
+export type TurnEvent = { type: string; [k: string]: unknown };
+/** How a turn ended: answered (even with an error message), stopped by the user, failed
+ *  (no answer: idle, network or HTTP error), or refused (the question never left). */
+export type TurnOutcome = "done" | "stopped" | "failed" | "refused";
+/** What became of a send(): the question left; it was refused because another question is
+ *  still being answered (ask it again once that one ends); or it was refused for good
+ *  (nothing to ask, or no chat could be started). */
+export type SendResult = "sent" | "busy" | "failed";
+/** Extras for one send(). The hands-free conversation (useVoiceConversation) uses them;
+ *  a typed question needs none. */
+export type SendOptions = {
+  /** "voice": a question asked in a spoken conversation; the server adds a `speech` event. */
+  source?: "voice";
+  /** Overrides the Deep switch for this one turn (a conversation always asks quick questions). */
+  mode?: "fast" | "deep";
+  /** Every event of this turn, after the chat has drawn it, with the session it went to. */
+  onEvent?: (ev: TurnEvent, sessionId: string) => void;
+  /** How the turn ended, once, after the chat has finished with it. */
+  onEnd?: (outcome: TurnOutcome) => void;
+};
 export type SessionCreator = { id: number; name: string; email: string } | null;
 export type AiSession = {
   id: string;
@@ -145,9 +169,10 @@ type Ctx = {
   listError: string | null;
   currentUserId: number | null;
   setOpen: (v: boolean) => void;
-  /** Resolves false when the question never left (no session could be created), so the
-   *  composer can give the user their text back instead of silently losing it. */
-  send: (q: string) => Promise<boolean>;
+  /** Resolves "failed" when the question never left (no session could be created), so the
+   *  composer can give the user their text back instead of silently losing it, and "busy"
+   *  when another question got the chat first (a held spoken one), so it can hold its own. */
+  send: (q: string, opts?: SendOptions) => Promise<SendResult>;
   /** The page the user is on, unless they removed it with the pill's ×. */
   pageContext: AiPageContext | null;
   dismissPageContext: () => void;
@@ -177,6 +202,18 @@ const toMs = (iso?: string) => { const t = Date.parse(iso || ""); return Number.
 
 // ---------- backend <-> frontend message/session shape mapping ----------
 
+/** The id of a turn's n-th chart (0 = the first). Live turns and saved ones use the same
+ *  scheme, so a turn with two charts never gives them one id between them. */
+const chartId = (baseId: string, n: number) => `${baseId}-chart-${n}`;
+
+/** Every chart a saved reply holds, in order. Replies saved since a turn could draw more
+ *  than one carry them all in `charts`; older ones only have `chart`, the last of them. */
+type Figure = NonNullable<AiMsg["figure"]>;
+function savedCharts(c: { charts?: unknown; chart?: unknown }): Figure[] {
+  const list: unknown[] = Array.isArray(c.charts) && c.charts.length ? c.charts : c.chart ? [c.chart] : [];
+  return list.filter((f): f is Figure => !!f && typeof f === "object");
+}
+
 function assistantContentToMsgs(baseId: string, content: any): AiMsg[] {
   const c = content && typeof content === "object" ? content : { text: String(content ?? "") };
   const isError = c.kind === "error";
@@ -188,14 +225,23 @@ function assistantContentToMsgs(baseId: string, content: any): AiMsg[] {
     kind: "text",
     text,
     // Backend now persists the orchestrator's own "ok" | "corrected" | "flagged" | null
-    // signal verbatim — same shape the live SSE /ai/chat stream has always sent.
-    verified: c.verified ?? null,
+    // signal verbatim — same shape the live SSE /ai/chat stream has always sent. A failed
+    // turn never carries one: nothing in an error was checked, whatever was saved with it.
+    verified: isError ? null : c.verified ?? null,
     options: c.options || [],
     queries: c.queries || [],
     error: isError,
+    ...(typeof c.notice === "string" && c.notice.trim() ? { notice: c.notice } : {}),
   }];
-  if (c.chart) out.push({ id: `${baseId}-chart`, role: "bot", kind: "plotly", figure: c.chart });
+  savedCharts(c).forEach((figure, n) => out.push({ id: chartId(baseId, n), role: "bot", kind: "plotly", figure }));
   if (c.table) out.push({ id: `${baseId}-table`, role: "bot", kind: "table", table: c.table });
+  return out;
+}
+
+/** A turn's messages split by kind, each list in its original order. */
+function byKind(msgs: AiMsg[]): Map<AiMsg["kind"], AiMsg[]> {
+  const out = new Map<AiMsg["kind"], AiMsg[]>();
+  for (const x of msgs) out.set(x.kind, [...(out.get(x.kind) || []), x]);
   return out;
 }
 
@@ -397,21 +443,32 @@ export function AiChatProvider({ children }: { children: React.ReactNode }) {
   // same shape post_message used to return synchronously, so it's fed through the same
   // backendMsgToFrontend() the non-streaming path (and page reload) already use — one
   // rendering path for a session's messages regardless of how they arrived.
-  const send = useCallback(async (q: string): Promise<boolean> => {
+  const send = useCallback(async (q: string, opts?: SendOptions): Promise<SendResult> => {
+    // The caller hears how the turn ended exactly once, and a mistake in its handler can
+    // never break the chat's own bookkeeping.
+    let told = false;
+    const end = (outcome: TurnOutcome) => {
+      if (told) return;
+      told = true;
+      try { opts?.onEnd?.(outcome); } catch { /* the caller's problem, not the turn's */ }
+    };
     const query = q.trim();
-    if (!query || busyRef.current) return false;
+    if (!query) { end("refused"); return "failed"; }
+    if (busyRef.current) { end("refused"); return "busy"; }
     busyRef.current = true; setBusy(true); setStep("Consulting HCG data");
     // Captured now: the user may navigate away from the page while the answer streams.
     const ctx = pageCtxRef.current;
     // Captured now too: flipping Deep mid-turn must not change how this turn is sent or watched.
-    const mode = deepRef.current ? "deep" : "fast";
+    const mode = opts?.mode ?? (deepRef.current ? "deep" : "fast");
+    const source = opts?.source ? { source: opts.source } : {};
 
     let sid = activeRef.current;
     if (!sid || !sessionsRef.current.find((s) => s.id === sid)) {
       try { sid = await createSession(); } catch {
         busyRef.current = false; setBusy(false); setStep("");
         setListError("Couldn't start a new chat — please try again.");
-        return false;
+        end("refused");
+        return "failed";
       }
     }
     const sess = sessionsRef.current.find((s) => s.id === sid);
@@ -438,6 +495,7 @@ export function AiChatProvider({ children }: { children: React.ReactNode }) {
     const turnBaseId = uid();
     const textId = `${turnBaseId}-text`;
     const turnMsgIds = new Set<string>();
+    let turnCharts = 0;
     const turnQueries: AiQuery[] = [];
     traceRef.current = [];
     const ac = new AbortController();
@@ -549,7 +607,9 @@ export function AiChatProvider({ children }: { children: React.ReactNode }) {
         // show them as soon as they exist instead of waiting for "persisted" to swap them in.
         writeMsgs(sid, (m) => m.map((x) => (x.id === textId ? { ...x, options: ev.options } : x)));
       } else if (t === "chart" && ev.plotly) {
-        const id = `${turnBaseId}-chart`; turnMsgIds.add(id);
+        // Each chart its own id: a turn can draw more than one, and a shared id let the
+        // second collide with the first as one React key.
+        const id = chartId(turnBaseId, turnCharts++); turnMsgIds.add(id);
         writeMsgs(sid, (m) => [...m, { id, role: "bot", kind: "plotly", figure: ev.plotly }]);
       } else if (t === "table" && ev.table) {
         const id = `${turnBaseId}-table`; turnMsgIds.add(id);
@@ -559,44 +619,63 @@ export function AiChatProvider({ children }: { children: React.ReactNode }) {
         setStep("");
         putText({ text: ev.text || "", options: ev.options || [] });
       } else if (t === "error") {
-        // An error after tokens streamed replaces the partial answer (it is not one), and
-        // the drain must stop first or it keeps typing the old tokens onto the error.
         stopDrain();
         setStep("");
         const raw = ev.text || "Something went wrong answering that.";
-        putText({ text: raw.trim().startsWith("⚠️") ? raw : `⚠️ ${raw}`, error: true });
+        if (ev.partial && turnMsgIds.has(textId)) {
+          // The answer was already written and checked; only a later step (building a
+          // chart or table) failed. The answer, its badge and the evidence that did arrive
+          // all stand, and one line under them says what may be missing.
+          writeMsgs(sid, (m) => m.map((x) => (x.id === textId ? { ...x, notice: raw, streaming: false } : x)));
+        } else {
+          // Before any answer: an error after tokens streamed replaces the partial text (it
+          // is not an answer), and the drain must stop first or it keeps typing the old
+          // tokens onto the error. It carries no trust badge — nothing in it was checked.
+          putText({ text: raw.trim().startsWith("⚠️") ? raw : `⚠️ ${raw}`, error: true, verified: null });
+        }
       } else if (t === "persisted" && ev.assistant_message) {
         // Swap in the canonical messages but KEEP the live ids and the live chart/table
         // objects. New ids changed every React key in the turn, so the chart was purged
         // and redrawn from an empty div and the table lost its scroll position — a flash
-        // and a jump at the end of every answer.
+        // and a jump at the end of every answer. Each saved message is paired with the live
+        // one of its kind in the same place (second chart with second chart); when the
+        // counts differ the saved copy is taken as it is, since pairing by place would then
+        // draw one chart under another's id.
         const canonical = backendMsgToFrontend(ev.assistant_message);
         writeMsgs(sid, (m) => {
-          const live = m.filter((x) => turnMsgIds.has(x.id));
-          const byKind = new Map(live.map((x) => [x.kind, x] as const));
+          const live = byKind(m.filter((x) => turnMsgIds.has(x.id)));
+          const saved = byKind(canonical);
           const merged = canonical.map((c) => {
-            const l = byKind.get(c.kind);
+            const ls = live.get(c.kind) || [];
+            const cs = saved.get(c.kind) || [];
+            const l = ls.length === cs.length ? ls[cs.indexOf(c)] : undefined;
             return l ? { ...c, id: l.id, figure: l.figure ?? c.figure, table: l.table ?? c.table } : c;
           });
           return [...m.filter((x) => !turnMsgIds.has(x.id)), ...merged];
         });
       }
       // "sql"/"done" don't draw their own bubble — sql detail rides along inside the
-      // persisted content's `queries`.
+      // persisted content's `queries`. Nor does "speech" (a spoken conversation's reply):
+      // it goes to the caller below and never into a message.
+      try { opts?.onEvent?.(ev, sid); } catch { /* the caller's problem, not the turn's */ }
     };
 
     const url = `/chat/sessions/${sid}/messages/stream`;
+    let outcome: TurnOutcome = "done";
     try {
       try {
-        await streamFetch(url, { query, mode, ...(ctx ? { context: ctx } : {}) }, onEvent, ac.signal);
+        await streamFetch(url, { query, mode, ...source, ...(ctx ? { context: ctx } : {}) }, onEvent, ac.signal);
       } catch (e) {
         // A backend that rejects the page context answers 422 before a single event is
         // sent. The question itself is fine, so ask it again without the hint rather than
         // fail the turn over it.
         if (!(ctx && e instanceof ApiError && e.status === 422)) throw e;
-        await streamFetch(url, { query, mode }, onEvent, ac.signal);
+        await streamFetch(url, { query, mode, ...source }, onEvent, ac.signal);
       }
     } catch (e) {
+      // Stopped only when stop() cut it short; the idle watchdog's abort is a failure.
+      const stopped = ac.signal.reason !== "idle" && (ac.signal.aborted || (e instanceof DOMException && e.name === "AbortError"));
+      outcome = stopped ? "stopped" : "failed";
       if (ac.signal.aborted && ac.signal.reason === "idle") {
         writeMsgs(sid, (m) => [...m, {
           id: uid(), role: "bot", kind: "text", error: true,
@@ -626,8 +705,9 @@ export function AiChatProvider({ children }: { children: React.ReactNode }) {
       busyRef.current = false; setBusy(false); setStep("");
       abortRef.current = null;
       refreshSessions();
+      end(outcome);
     }
-    return true;
+    return "sent";
   }, [createSession, writeMsgs, refreshSessions]);
 
   const stop = useCallback(() => { abortRef.current?.abort(); }, []);
