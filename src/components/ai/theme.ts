@@ -4,8 +4,8 @@
 //
 // The palette is warm grey rather than the blue-grey the rest of the dashboard uses:
 // #F7F6F4 for the sidebar, white for the working canvas, and a single charcoal
-// (#413B35) carrying every primary action — the New chat button, the send button, the
-// icon badges on the starter cards. There is no brand colour on this surface by design:
+// (#413B35) carrying every primary action — the New chat badge, the send button, the
+// Deep toggle when it is on. There is no brand colour on this surface by design:
 // colour is reserved for meaning (a checked figure is green, an unconfirmed one amber),
 // so when something IS coloured here, it is telling you something.
 //
@@ -17,20 +17,23 @@ export const T = {
   canvas:  "#FFFFFF",   // the working area
   surface: "#FFFFFF",   // cards, menus, the composer
   rail:    "#F7F6F4",   // the sidebar
-  sunk:    "#FAF9F7",   // starter cards, table headers, key-figure band
-  tile:    "#F1EFEB",   // illustration grounds inside the starter cards
+  sunk:    "#FAF9F7",   // hover wells, table headers, the conversation row
+  tile:    "#F1EFEB",   // the question bubble, icon tiles on the starters
   hover:   "#EFEEEA",   // hover well on the rail
 
   // ── ink ──
   ink:   "#252220",     // headings, figures
   ink2:  "#4A4642",     // body prose
-  mut:   "#8B857E",     // labels, meta, secondary greeting line
-  faint: "#A9A39B",     // placeholders, disabled
+  // mut was #8B857E: 3.65:1 on white, under WCAG AA for the small meta text it carries.
+  // #6E6862 is 5.5:1 on white, 5.1:1 on the rail and 4.6:1 on the active sidebar row.
+  mut:   "#6E6862",     // labels, meta, icons, secondary greeting line
+  // 2.5:1 — placeholders, disabled controls and decorative icons ONLY, never text to read
+  faint: "#A9A39B",
 
   // ── lines ──
   line: "#E7E5E1",      // every real border
   hair: "#EFEDE9",      // dividers inside a block
-  dash: "#DCD8D2",      // the dashed frames on the starter cards
+  dash: "#DCD8D2",      // a firmer edge: hover borders, the focused composer, a disabled send
 
   // ── the one primary ──
   dark:   "#413B35",    // primary buttons, icon badges, send
@@ -45,29 +48,42 @@ export const T = {
   accentSoft: "#EDEAE5",   // = darkSoft
 
   // ── meaning only ──
-  good: "#3F7D5C", goodBg: "#EDF4EF",
+  // good was #3F7D5C: 4.37:1 on its own badge ground; #36704F is 5.2:1
+  good: "#36704F", goodBg: "#EDF4EF",
   warn: "#8A6318", warnBg: "#FAF2E4",
   bad:  "#A4463F", badBg:  "#F8ECEA",
 
   // ── one radius scale, two shadows ──
   r:  10,   // chips, nav rows, small buttons
   r2: 14,   // cards, inputs, evidence blocks
-  r3: 18,   // the composer, menus
+  r3: 18,   // the question bubble, menus
+  r4: 26,   // the composer box
   /** A resting card's barely-there edge lift. */
   card: "0 1px 2px rgba(37,34,32,.05)",
+  /** The composer at rest: it floats a little over the thread that scrolls under it. */
+  lift: "0 1px 2px rgba(37,34,32,.04), 0 6px 20px -8px rgba(37,34,32,.12)",
+  /** The composer while its text box has focus. */
+  liftFocus: "0 1px 2px rgba(37,34,32,.05), 0 10px 28px -10px rgba(37,34,32,.20)",
   /** Floating things only: menus, the scroll-to-latest button. */
   pop:  "0 6px 14px -6px rgba(37,34,32,.12), 0 18px 42px -22px rgba(37,34,32,.30)",
 
-  /** ONE measure, shared by the answer column and the composer, so the input lines up
-   *  with the text above it. They were 800 and 840 before — a misalignment you feel
-   *  without being able to name it.
-   *
-   *  It is 1080, not the ~700 a pure reading column would take, because this column
-   *  carries charts and 50-row tables as well as prose: at 760 those were squeezed into
-   *  half the available screen with a third of it left blank on either side. The PROSE is
-   *  still held to 72ch by `.ai-prose`, so paragraphs stay readable while the evidence
-   *  gets the room it needs. */
-  col: 1080,
+  /** ONE reading measure, shared by the question, the answer's prose, the composer and the
+   *  start screen, so the input lines up with the text above it. 768px is the column a
+   *  chat reads in (ChatGPT and Claude use the same): a line of prose stays under ~90
+   *  characters. */
+  thread: 768,
+  /** How wide a chart or a table may grow on the full page, centred under the prose. A
+   *  50-row table squeezed into the 768px column scrolls sideways for no reason, so the
+   *  evidence gets this room while the paragraphs keep their measure. In the pop-up the
+   *  evidence is simply the column's width. */
+  wide: 1024,
+  /** The thread's side padding: on the full page from the sm breakpoint up, and below it
+   *  (and in the pop-up). */
+  gutter: 24,
+  gutterSm: 16,
+  /** The composer dock's side padding in the pop-up and on a phone: tighter than the
+   *  thread's, so the composer keeps 287px in a 311px pop-up. */
+  dockSm: 12,
 } as const;
 
 /** One easing for the whole surface. Motion is 140–220ms and never moves more than 6px:

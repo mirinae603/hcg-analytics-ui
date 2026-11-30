@@ -9,7 +9,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test:voice": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"tests/voice/*.test.mjs\"",
+    "test:chat": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"tests/chat/*.test.mjs\""
   },
   "dependencies": {
     "@azure/web-pubsub-client": "^1.0.2",

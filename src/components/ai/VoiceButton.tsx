@@ -8,9 +8,14 @@
 //
 // The button is shown only when the server says voice is set up (GET /ai/status voice) and
 // this browser can record, so it never sits there doing nothing.
+//
+// A screen reader hears the mic start and stop once each, from a status region that is
+// always on the page (dictation.ts); the running clock is hidden from it, so it is not read
+// out every second.
 import React, { useEffect, useRef, useState } from "react";
 import { TbMicrophone, TbPlayerStopFilled, TbLoader2 } from "react-icons/tb";
 import { apiFetch, ApiError } from "@/utils/api";
+import { dictationStatus, escCancelsDictation, type DictationState } from "@/utils/voice/dictation";
 import { T } from "./theme";
 
 /** A spoken question is seconds long; past a minute recording stops on its own. */
@@ -43,8 +48,9 @@ function useVoiceAvailable(): boolean {
   return on;
 }
 
-/** What the browser's microphone error means for the user, in plain words. */
-function micError(e: unknown): string {
+/** What the browser's microphone error means for the user, in plain words. Shared with the
+ *  hands-free conversation (useVoiceConversation). */
+export function micError(e: unknown): string {
   const name = (e as { name?: string })?.name;
   if (name === "NotAllowedError" || name === "SecurityError")
     return "The microphone is blocked for this site. Allow it from the icon in the address bar, then try again.";
@@ -55,16 +61,29 @@ function micError(e: unknown): string {
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
-type State = "idle" | "recording" | "sending";
-
-export default function VoiceButton({ onText, onError }: {
+export default function VoiceButton({ onText, onError, onActiveChange }: {
   /** The words heard, to put into the chat box. */
   onText: (text: string) => void;
   /** A failure to show the user, in plain words. */
   onError: (message: string) => void;
+  /** true while recording or turning the clip into text, false once idle again (the chat
+   *  keeps Talk off meanwhile, so a dictated clip is never thrown away). */
+  onActiveChange?: (active: boolean) => void;
 }) {
   const available = useVoiceAvailable();
-  const [state, setState] = useState<State>("idle");
+  const [state, setState] = useState<DictationState>("idle");
+  /** What the status region says, and the state it was worked out for. Kept in state and
+   *  set while rendering (React's "previous value" pattern), so it changes with the button. */
+  const [status, setStatus] = useState({ for: "idle" as DictationState, text: "" });
+  if (status.for !== state) setStatus({ for: state, text: dictationStatus(status.for, state) });
+  const onActiveRef = useRef(onActiveChange);
+  onActiveRef.current = onActiveChange;
+  const active = state !== "idle";
+  useEffect(() => {
+    if (!active) return;
+    onActiveRef.current?.(true);
+    return () => onActiveRef.current?.(false);
+  }, [active]);
   const [secs, setSecs] = useState(0);
   const recorder = useRef<MediaRecorder | null>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -151,10 +170,10 @@ export default function VoiceButton({ onText, onError }: {
     };
   }, []);
 
-  // Esc while recording throws the clip away.
+  // Esc while recording throws the clip away, unless an open menu used it to close itself.
   useEffect(() => {
     if (state !== "recording") return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); cancel(); } };
+    const onKey = (e: KeyboardEvent) => { if (escCancelsDictation(e)) { e.preventDefault(); cancel(); } };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -162,31 +181,41 @@ export default function VoiceButton({ onText, onError }: {
 
   if (!available) return null;
 
+  // First in every state, so React keeps the one region on the page as the mic changes;
+  // a region that appears already holding its text is usually not read.
+  const region = <span role="status" className="sr-only">{status.text}</span>;
+
   if (state === "recording") {
     return (
-      <span className="inline-flex items-center gap-2 flex-shrink-0">
-        <span className="inline-flex items-center gap-1.5 text-[11.5px] tabular-nums" style={{ color: T.bad }} aria-live="polite">
-          <span className="w-2 h-2 rounded-full animate-pulse" style={{ background: T.bad }} aria-hidden="true" />
-          Listening {clock(secs)}
-          <span className="hidden sm:inline" style={{ color: T.faint }}>· Esc to cancel</span>
+      <>
+        {region}
+        <span className="inline-flex items-center gap-2 flex-shrink-0">
+          <span className="inline-flex items-center gap-1.5 text-[11.5px] tabular-nums" style={{ color: T.bad }} aria-hidden="true">
+            <span className="w-2 h-2 rounded-full animate-pulse" style={{ background: T.bad }} />
+            Listening {clock(secs)}
+            <span className="hidden sm:inline" style={{ color: T.mut }}>· Esc to cancel</span>
+          </span>
+          <button onClick={stop} title="Stop and turn it into text" aria-label="Stop recording and turn it into text"
+            className="ai-send w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0"
+            style={{ background: T.bad, color: "#fff" }}>
+            <TbPlayerStopFilled size={12} />
+          </button>
         </span>
-        <button onClick={stop} title="Stop and turn it into text" aria-label="Stop recording and turn it into text"
-          className="ai-send w-[34px] h-[34px] rounded-full flex items-center justify-center flex-shrink-0"
-          style={{ background: T.bad, color: "#fff" }}>
-          <TbPlayerStopFilled size={12} />
-        </button>
-      </span>
+      </>
     );
   }
 
   const sending = state === "sending";
   return (
-    <button onClick={() => void start()} disabled={sending}
-      title={sending ? "Turning your question into text…" : "Speak your question (up to a minute). The words appear here for you to check before sending."}
-      aria-label={sending ? "Turning your question into text" : "Speak your question"}
-      className="ai-tool w-[34px] h-[34px] rounded-full flex items-center justify-center flex-shrink-0 disabled:opacity-60"
-      style={{ border: `1px solid ${T.line}`, color: T.ink2, background: T.surface }}>
-      {sending ? <TbLoader2 size={15} className="animate-spin" /> : <TbMicrophone size={15} />}
-    </button>
+    <>
+      {region}
+      <button onClick={() => void start()} disabled={sending}
+        title={sending ? "Turning your question into text…" : "Speak your question (up to a minute). The words appear here for you to check before sending."}
+        aria-label={sending ? "Turning your question into text" : "Speak your question"}
+        className="ai-c-icon w-8 h-8 flex items-center justify-center flex-shrink-0 disabled:opacity-60"
+        style={{ borderRadius: 999, color: T.ink2 }}>
+        {sending ? <TbLoader2 size={16} className="animate-spin" /> : <TbMicrophone size={16} />}
+      </button>
+    </>
   );
 }

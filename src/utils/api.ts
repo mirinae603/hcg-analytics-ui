@@ -49,6 +49,39 @@ export async function apiFetch<T = unknown>(path: string, options: RequestInit =
 }
 
 /**
+ * Like apiFetch, for a response that is a file rather than JSON (the AI chat's spoken
+ * replies, POST /ai/speak). The same bearer header, the same 401 bounce to /signin, and an
+ * error's `detail` read from its JSON body into the same ApiError.
+ */
+export async function apiFetchBlob(path: string, options: RequestInit = {}): Promise<ArrayBuffer> {
+  const res = await fetch(`${DASHBOARD_API_BASE_URL}${path}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+      ...((options.headers as Record<string, string>) || {}),
+    },
+  });
+
+  if (!res.ok) {
+    let detail: unknown = `Request failed (${res.status})`;
+    try {
+      const j = await res.json();
+      detail = j?.detail ?? j?.message ?? detail;
+    } catch { /* no/invalid JSON body */ }
+    if (res.status === 401) {
+      clearSession();
+      if (typeof window !== "undefined" && window.location.pathname !== "/signin") {
+        window.location.href = "/signin";
+      }
+    }
+    throw new ApiError(res.status, detail);
+  }
+
+  return res.arrayBuffer();
+}
+
+/**
  * Consume a `text/event-stream` POST response (the AI Analyst's streaming chat turn).
  * Not built on EventSource — it only does unauthenticated GET, and this needs a bearer
  * header on a POST body. Reads the fetch body stream by hand, splits it on the SSE

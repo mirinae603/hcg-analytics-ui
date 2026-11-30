@@ -120,6 +120,27 @@ function cleanPageContext(c: AiPageContext): AiPageContext {
   }
   return out;
 }
+/** One event of a chat turn as the server streams it (chat.py). */
+export type TurnEvent = { type: string; [k: string]: unknown };
+/** How a turn ended: answered (even with an error message), stopped by the user, failed
+ *  (no answer: idle, network or HTTP error), or refused (the question never left). */
+export type TurnOutcome = "done" | "stopped" | "failed" | "refused";
+/** What became of a send(): the question left; it was refused because another question is
+ *  still being answered (ask it again once that one ends); or it was refused for good
+ *  (nothing to ask, or no chat could be started). */
+export type SendResult = "sent" | "busy" | "failed";
+/** Extras for one send(). The hands-free conversation (useVoiceConversation) uses them;
+ *  a typed question needs none. */
+export type SendOptions = {
+  /** "voice": a question asked in a spoken conversation; the server adds a `speech` event. */
+  source?: "voice";
+  /** Overrides the Deep switch for this one turn (a conversation always asks quick questions). */
+  mode?: "fast" | "deep";
+  /** Every event of this turn, after the chat has drawn it, with the session it went to. */
+  onEvent?: (ev: TurnEvent, sessionId: string) => void;
+  /** How the turn ended, once, after the chat has finished with it. */
+  onEnd?: (outcome: TurnOutcome) => void;
+};
 export type SessionCreator = { id: number; name: string; email: string } | null;
 export type AiSession = {
   id: string;
@@ -148,9 +169,10 @@ type Ctx = {
   listError: string | null;
   currentUserId: number | null;
   setOpen: (v: boolean) => void;
-  /** Resolves false when the question never left (no session could be created), so the
-   *  composer can give the user their text back instead of silently losing it. */
-  send: (q: string) => Promise<boolean>;
+  /** Resolves "failed" when the question never left (no session could be created), so the
+   *  composer can give the user their text back instead of silently losing it, and "busy"
+   *  when another question got the chat first (a held spoken one), so it can hold its own. */
+  send: (q: string, opts?: SendOptions) => Promise<SendResult>;
   /** The page the user is on, unless they removed it with the pill's ×. */
   pageContext: AiPageContext | null;
   dismissPageContext: () => void;
@@ -421,21 +443,32 @@ export function AiChatProvider({ children }: { children: React.ReactNode }) {
   // same shape post_message used to return synchronously, so it's fed through the same
   // backendMsgToFrontend() the non-streaming path (and page reload) already use — one
   // rendering path for a session's messages regardless of how they arrived.
-  const send = useCallback(async (q: string): Promise<boolean> => {
+  const send = useCallback(async (q: string, opts?: SendOptions): Promise<SendResult> => {
+    // The caller hears how the turn ended exactly once, and a mistake in its handler can
+    // never break the chat's own bookkeeping.
+    let told = false;
+    const end = (outcome: TurnOutcome) => {
+      if (told) return;
+      told = true;
+      try { opts?.onEnd?.(outcome); } catch { /* the caller's problem, not the turn's */ }
+    };
     const query = q.trim();
-    if (!query || busyRef.current) return false;
+    if (!query) { end("refused"); return "failed"; }
+    if (busyRef.current) { end("refused"); return "busy"; }
     busyRef.current = true; setBusy(true); setStep("Consulting HCG data");
     // Captured now: the user may navigate away from the page while the answer streams.
     const ctx = pageCtxRef.current;
     // Captured now too: flipping Deep mid-turn must not change how this turn is sent or watched.
-    const mode = deepRef.current ? "deep" : "fast";
+    const mode = opts?.mode ?? (deepRef.current ? "deep" : "fast");
+    const source = opts?.source ? { source: opts.source } : {};
 
     let sid = activeRef.current;
     if (!sid || !sessionsRef.current.find((s) => s.id === sid)) {
       try { sid = await createSession(); } catch {
         busyRef.current = false; setBusy(false); setStep("");
         setListError("Couldn't start a new chat — please try again.");
-        return false;
+        end("refused");
+        return "failed";
       }
     }
     const sess = sessionsRef.current.find((s) => s.id === sid);
@@ -622,21 +655,27 @@ export function AiChatProvider({ children }: { children: React.ReactNode }) {
         });
       }
       // "sql"/"done" don't draw their own bubble — sql detail rides along inside the
-      // persisted content's `queries`.
+      // persisted content's `queries`. Nor does "speech" (a spoken conversation's reply):
+      // it goes to the caller below and never into a message.
+      try { opts?.onEvent?.(ev, sid); } catch { /* the caller's problem, not the turn's */ }
     };
 
     const url = `/chat/sessions/${sid}/messages/stream`;
+    let outcome: TurnOutcome = "done";
     try {
       try {
-        await streamFetch(url, { query, mode, ...(ctx ? { context: ctx } : {}) }, onEvent, ac.signal);
+        await streamFetch(url, { query, mode, ...source, ...(ctx ? { context: ctx } : {}) }, onEvent, ac.signal);
       } catch (e) {
         // A backend that rejects the page context answers 422 before a single event is
         // sent. The question itself is fine, so ask it again without the hint rather than
         // fail the turn over it.
         if (!(ctx && e instanceof ApiError && e.status === 422)) throw e;
-        await streamFetch(url, { query, mode }, onEvent, ac.signal);
+        await streamFetch(url, { query, mode, ...source }, onEvent, ac.signal);
       }
     } catch (e) {
+      // Stopped only when stop() cut it short; the idle watchdog's abort is a failure.
+      const stopped = ac.signal.reason !== "idle" && (ac.signal.aborted || (e instanceof DOMException && e.name === "AbortError"));
+      outcome = stopped ? "stopped" : "failed";
       if (ac.signal.aborted && ac.signal.reason === "idle") {
         writeMsgs(sid, (m) => [...m, {
           id: uid(), role: "bot", kind: "text", error: true,
@@ -666,8 +705,9 @@ export function AiChatProvider({ children }: { children: React.ReactNode }) {
       busyRef.current = false; setBusy(false); setStep("");
       abortRef.current = null;
       refreshSessions();
+      end(outcome);
     }
-    return true;
+    return "sent";
   }, [createSession, writeMsgs, refreshSessions]);
 
   const stop = useCallback(() => { abortRef.current?.abort(); }, []);
