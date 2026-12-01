@@ -11,7 +11,7 @@
 import React from "react";
 import { TbArrowUp, TbFilter, TbPlayerStopFilled, TbTelescope, TbX } from "react-icons/tb";
 import type { AiPageContext } from "@/context/AiChatContext";
-import type { useVoiceConversation } from "@/hooks/useVoiceConversation";
+import type { useTalk } from "@/hooks/useTalk";
 import MentionTextarea from "./MentionTextarea";
 import VoiceButton from "./VoiceButton";
 import TalkButton from "./TalkButton";
@@ -34,8 +34,8 @@ export default function Composer({
   pageContext: AiPageContext | null;
   onDismissPageContext: () => void;
   placeholder: string;
-  /** The hands-free conversation (useVoiceConversation). */
-  voice: ReturnType<typeof useVoiceConversation>;
+  /** The hands-free conversation, live or standard (useTalk). */
+  voice: ReturnType<typeof useTalk>;
   conversing: boolean;
   dictating: boolean;
   setDictating: (v: boolean) => void;
@@ -54,7 +54,7 @@ export default function Composer({
     <>
       <div ref={composerRef} className="ai-composer">
         {conversing ? (
-          <ConversationBar state={voice.state} speechOn={voice.speechOn} audioPaused={voice.audioPaused} levelRef={voice.levelRef}
+          <ConversationBar view={voice.view} audioPaused={voice.audioPaused} levelRef={voice.levelRef}
             endRef={barEndRef} onStop={voice.stop} onEnd={voice.end} onResumeAudio={voice.resumeAudio} />
         ) : null}
 

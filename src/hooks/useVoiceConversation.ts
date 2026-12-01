@@ -8,6 +8,9 @@
 // Safari only lets audio start inside the tap. talk() therefore creates and unlocks the
 // AudioContext itself, before anything else, and every dispatch runs its effects at once.
 //
+// This is the standard conversation; useTalk starts the live one (useLiveConversation) in
+// its place when the server has it, and this one as the fallback when that cannot connect.
+//
 // One conversation per page. It ends on End, Esc in the chat, the tab being hidden or closed, the
 // chat switching to another conversation, the mic going away, or the chat unmounting
 // (the floater closing or switching to History). It carries on across in-app navigation
@@ -26,7 +29,9 @@ import {
   type ConvEvent, type ConvState, type Effect, type PhraseName,
 } from "@/utils/voice/conversation";
 import { chimeSamples } from "@/utils/voice/chime";
-import { escEndsConversation } from "@/utils/voice/focus";
+import { ctxPaused, unlockAudio } from "@/utils/voice/audioUnlock";
+import { fallbackView } from "@/utils/voice/conversationView";
+import { useConversationExits, useLevelMeter } from "@/hooks/useConversationExits";
 import { createVad, type Vad } from "@/utils/voice/vad";
 import { encodeWav } from "@/utils/voice/wav";
 import { openMic, StaleMic, WorkletError, type MicHandle } from "@/utils/voice/micCapture";
@@ -54,10 +59,6 @@ const freshResources = (): Resources => ({
   ctx: null, mic: null, vad: null, player: null, phrases: new Map(), chime: null,
   transcribe: null, speak: null, timers: new Map(), level: 0,
 });
-
-/** Whether the browser has paused the conversation's audio ("suspended", or iOS's
- *  "interrupted"); a closed context belongs to a conversation that has ended. */
-const ctxPaused = (ctx: AudioContext | null) => !!ctx && ctx.state !== "running" && ctx.state !== "closed";
 
 /** An abort that fires after `ms` as well, for a request that must not hang. */
 function withTimeout(ms: number): { ac: AbortController; clear: () => void } {
@@ -310,32 +311,22 @@ export function useVoiceConversation({ composerHasText, dictating, rootRef }: {
     }
   };
 
-  /** Start a conversation. Must run inside the tap: it unlocks audio for the page. */
-  const talk = useCallback(() => {
+  /** Start a conversation. Must run inside the tap, which unlocks audio for the page, unless
+   *  it is given a context a tap already unlocked (useTalk, falling back from the live
+   *  conversation). Returns whether it started; one that did not leaves `unlocked` alone. */
+  const talk = useCallback((unlocked?: AudioContext | null): boolean => {
     // Talk is offered only when the chat is free and the dictation mic is not in use.
-    if (stateRef.current.phase !== "idle" || live.current.busy || live.current.dictating) return;
-    if (owner && owner !== me.current) return;
-    let ctx: AudioContext | null = null;
+    if (stateRef.current.phase !== "idle" || live.current.busy || live.current.dictating) return false;
+    if (owner && owner !== me.current) return false;
+    const ctx = unlocked ?? unlockAudio();
     let chime: AudioBuffer | null = null;
-    try {
-      // No sampleRate: Firefox refuses to connect a mic to a context at another rate.
-      ctx = new AudioContext();
-      const own = ctx;
-      own.onstatechange = () => {
-        if (res.current.ctx === own) setAudioPaused(ctxPaused(own));
-      };
-      // Refused only when the browser wants another tap; the statechange watch above shows
-      // the note that asks for it.
-      void own.resume().catch(() => { /* reported by onstatechange */ });
-      // One silent frame, played inside the tap, keeps Safari from muting the replies later.
-      const blank = ctx.createBufferSource();
-      blank.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
-      blank.connect(ctx.destination);
-      blank.start();
-    } catch {
-      ctx = null;
-    }
     if (ctx) {
+      ctx.onstatechange = () => {
+        if (res.current.ctx === ctx) setAudioPaused(ctxPaused(ctx));
+      };
+      // A context handed over some time after its tap may already be paused, with no
+      // statechange still to come.
+      if (unlocked) setAudioPaused(ctxPaused(ctx));
       // Made now, at the context's own rate, so it plays the instant a question is heard. A
       // chime that cannot be made is skipped; the conversation works without it.
       try {
@@ -350,6 +341,7 @@ export function useVoiceConversation({ composerHasText, dictating, rootRef }: {
     res.current = { ...freshResources(), ctx, chime, vad: createVad(), player: ctx ? createPlayer(ctx) : null };
     const l = live.current;
     dispatch({ type: "TALK", speechOn: l.speechOn, activeId: l.activeId, busy: l.busy, composerHasText: l.composerHasText });
+    return true;
   }, [dispatch]);
 
   const stop = useCallback(() => dispatch({ type: "STOP", now: performance.now() }), [dispatch]);
@@ -362,49 +354,11 @@ export function useVoiceConversation({ composerHasText, dictating, rootRef }: {
 
   const active = stateRef.current.phase !== "idle";
 
-  // Esc in the chat ends (unless something there, such as the @ menu, used it first); Esc
-  // elsewhere on the page closes what it is meant for and leaves the conversation running.
-  // With focus on the page body, where a click on a chart slice or a table row leaves it,
-  // the last click or tap decides; the conversation was started from Talk, in the chat. A
-  // hidden or closed tab ends too, which frees the mic.
-  useEffect(() => {
-    if (!active) return;
-    let lastPressInChat = true;
-    // Capture phase, so it is noted before the click opens or removes anything.
-    const onPress = (e: PointerEvent) => { lastPressInChat = !!rootRef.current?.contains(e.target as Node | null); };
-    const onKey = (e: KeyboardEvent) => {
-      if (escEndsConversation(e, document.activeElement, rootRef.current, document.body, lastPressInChat)) {
-        dispatch({ type: "END", reason: "user" });
-      }
-    };
-    const onHide = () => dispatch({ type: "END", reason: "hidden" });
-    const onVisibility = () => { if (document.visibilityState === "hidden") onHide(); };
-    window.addEventListener("pointerdown", onPress, true);
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("pagehide", onHide);
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      window.removeEventListener("pointerdown", onPress, true);
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("pagehide", onHide);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [active, dispatch, rootRef]);
-
-  // The level meter, written straight to the element once a frame rather than through
-  // React state, which would re-render the whole chat fifty times a second.
-  useEffect(() => {
-    if (!active) return;
-    let raf = 0;
-    const paint = () => {
-      const phase = stateRef.current.phase;
-      const lvl = phase === "listening" || phase === "capturing" ? res.current.level : 0;
-      levelRef.current?.style.setProperty("--lvl", lvl.toFixed(3));
-      raf = requestAnimationFrame(paint);
-    };
-    raf = requestAnimationFrame(paint);
-    return () => cancelAnimationFrame(raf);
-  }, [active]);
+  useConversationExits(active, rootRef, useCallback((reason: "user" | "hidden") => dispatch({ type: "END", reason }), [dispatch]));
+  useLevelMeter(active, levelRef, useCallback(() => {
+    const phase = stateRef.current.phase;
+    return phase === "listening" || phase === "capturing" ? res.current.level : 0;
+  }, []));
 
   // Unmounting ends the conversation and frees everything it held.
   useEffect(() => () => {
@@ -415,12 +369,11 @@ export function useVoiceConversation({ composerHasText, dictating, rootRef }: {
   return {
     /** Talk can be offered: voice and conversations are set up and this browser can record. */
     available,
-    /** Replies are spoken (otherwise shown as a caption). */
-    speechOn,
     /** The browser has paused the audio: show the note, and call resumeAudio in a tap. */
     audioPaused,
     resumeAudio,
-    state: stateRef.current,
+    /** What the chat shows of it (ConversationBar, the screen-reader regions). */
+    view: fallbackView(stateRef.current),
     levelRef,
     talk,
     stop,

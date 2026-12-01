@@ -15,6 +15,12 @@ export class ApiError extends Error {
   }
 }
 
+/** The WebSocket URL of a backend path: the API's own address with http(s) turned into
+ *  ws(s). Never carries a token: a socket proves who is on it in its first message. */
+export function wsUrl(path: string): string {
+  return `${DASHBOARD_API_BASE_URL.replace(/^http/i, "ws")}${path}`;
+}
+
 export async function apiFetch<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(`${DASHBOARD_API_BASE_URL}${path}`, {
     ...options,

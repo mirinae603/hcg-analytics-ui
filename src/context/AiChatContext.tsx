@@ -129,13 +129,26 @@ export type TurnOutcome = "done" | "stopped" | "failed" | "refused";
  *  still being answered (ask it again once that one ends); or it was refused for good
  *  (nothing to ask, or no chat could be started). */
 export type SendResult = "sent" | "busy" | "failed";
-/** Extras for one send(). The hands-free conversation (useVoiceConversation) uses them;
- *  a typed question needs none. */
+/** Carries one turn to the server and its events back, in place of the chat's own HTTP
+ *  stream. The live voice conversation (useLiveConversation, turnBridge.ts) runs its data
+ *  questions through its WebSocket this way. Resolves when the turn has finished; rejects
+ *  with an AbortError when it was stopped, and with any other error when it failed. `signal`
+ *  is the chat's Stop and idle watchdog. */
+export type TurnTransport = (
+  turn: { query: string; context: AiPageContext | null; sessionId: string },
+  onEvent: (ev: TurnEvent) => void,
+  signal: AbortSignal,
+) => Promise<void>;
+/** Extras for one send(). The hands-free conversations (useVoiceConversation,
+ *  useLiveConversation) use them; a typed question needs none. */
 export type SendOptions = {
   /** "voice": a question asked in a spoken conversation; the server adds a `speech` event. */
   source?: "voice";
   /** Overrides the Deep switch for this one turn (a conversation always asks quick questions). */
   mode?: "fast" | "deep";
+  /** Sends the turn some other way than the chat's HTTP stream; everything else about the
+   *  turn (the session, the drawing, the saving, Stop) is the same. */
+  transport?: TurnTransport;
   /** Every event of this turn, after the chat has drawn it, with the session it went to. */
   onEvent?: (ev: TurnEvent, sessionId: string) => void;
   /** How the turn ended, once, after the chat has finished with it. */
@@ -663,14 +676,18 @@ export function AiChatProvider({ children }: { children: React.ReactNode }) {
     const url = `/chat/sessions/${sid}/messages/stream`;
     let outcome: TurnOutcome = "done";
     try {
-      try {
-        await streamFetch(url, { query, mode, ...source, ...(ctx ? { context: ctx } : {}) }, onEvent, ac.signal);
-      } catch (e) {
-        // A backend that rejects the page context answers 422 before a single event is
-        // sent. The question itself is fine, so ask it again without the hint rather than
-        // fail the turn over it.
-        if (!(ctx && e instanceof ApiError && e.status === 422)) throw e;
-        await streamFetch(url, { query, mode, ...source }, onEvent, ac.signal);
+      if (opts?.transport) {
+        await opts.transport({ query, context: ctx, sessionId: sid }, onEvent, ac.signal);
+      } else {
+        try {
+          await streamFetch(url, { query, mode, ...source, ...(ctx ? { context: ctx } : {}) }, onEvent, ac.signal);
+        } catch (e) {
+          // A backend that rejects the page context answers 422 before a single event is
+          // sent. The question itself is fine, so ask it again without the hint rather than
+          // fail the turn over it.
+          if (!(ctx && e instanceof ApiError && e.status === 422)) throw e;
+          await streamFetch(url, { query, mode, ...source }, onEvent, ac.signal);
+        }
       }
     } catch (e) {
       // Stopped only when stop() cut it short; the idle watchdog's abort is a failure.

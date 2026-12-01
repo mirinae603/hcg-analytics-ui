@@ -1,8 +1,9 @@
 "use client";
-// The row at the top of the composer box while a hands-free conversation runs: what the
-// assistant is doing (with the chat's shimmer while it thinks, which during the
+// The row at the top of the composer box while a hands-free conversation runs, of either
+// kind (live or standard; it reads only the conversation's view, conversationView.ts): what
+// the assistant is doing (with the chat's shimmer while it thinks, which during the
 // conversation's own turn stands in for the chat's thinking line), a level meter while it
-// listens, the last thing it said, a question held for later, and Stop / End. A screen
+// listens, the last thing said, a question held for later, and Stop / End. A screen
 // reader hears the status from the chat's own live region (AiChat), which is on the page
 // before the bar appears, so even "Starting the microphone…" is read; nothing here is
 // live, so the buttons are not read over again.
@@ -14,9 +15,8 @@
 // resumes it, because the browser only allows that inside a tap.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { TbPlayerStopFilled, TbX } from "react-icons/tb";
-import {
-  canStop as stopOffered, pausedForTyping, phaseLabel, shownCaption, shownPhase, type ConvState, type Notice,
-} from "@/utils/voice/conversation";
+import type { Notice } from "@/utils/voice/conversation";
+import type { ConversationView } from "@/utils/voice/conversationView";
 import { focusLost } from "@/utils/voice/focus";
 import { T } from "./theme";
 
@@ -26,9 +26,8 @@ const METER = [0.55, 1, 0.75, 0.45];
 /** How long an info notice ("Conversation ended.") stays. */
 const NOTICE_MS = 6000;
 
-export default function ConversationBar({ state, speechOn, audioPaused, levelRef, endRef, onStop, onEnd, onResumeAudio }: {
-  state: ConvState;
-  speechOn: boolean;
+export default function ConversationBar({ view, audioPaused, levelRef, endRef, onStop, onEnd, onResumeAudio }: {
+  view: ConversationView;
   /** The browser has paused the conversation's sound: nothing is heard or played. */
   audioPaused: boolean;
   /** The meter; the conversation sets its `--lvl` (0..1) every frame. */
@@ -40,11 +39,7 @@ export default function ConversationBar({ state, speechOn, audioPaused, levelRef
   /** Resumes paused sound; must be called inside a tap. */
   onResumeAudio: () => void;
 }) {
-  const { phase, pending } = state;
-  // While a reply's voice is still being made it reads as thinking, with no words yet.
-  const shown = shownPhase(state);
-  const caption = shownCaption(state);
-  const canStop = stopOffered(state);
+  const { active, label, indicator, thinking, caption, pending, canStop, note } = view;
 
   // Whether Stop held the keyboard as it was taken off the page. A ref's cleanup runs while
   // the button is still in the page, before it is removed, so this is read in time.
@@ -59,36 +54,32 @@ export default function ConversationBar({ state, speechOn, audioPaused, levelRef
     if (focusLost(document.activeElement, document.body)) endRef.current?.focus({ preventScroll: true });
   }, [canStop, endRef]);
 
-  if (phase === "idle") return null;
-  const typing = pausedForTyping(state);
-  const label = phaseLabel(state);
-  const hearing = (phase === "listening" || phase === "capturing") && !typing;
-  const offNote = "Spoken replies are off on this server, so the reply is shown here.";
-  const line = caption || (speechOn ? "" : offNote);
+  if (!active) return null;
+  const meter = indicator === "meter" || indicator === "meter-hot";
   const tap = (fn: () => void) => () => { onResumeAudio(); fn(); };
 
   return (
     <div className="ai-pop px-3 py-2 min-h-[44px] flex items-center gap-2"
          style={{ background: T.sunk, borderBottom: `1px solid ${T.hair}`, borderRadius: `${T.r4 - 1}px ${T.r4 - 1}px 0 0` }}>
-      {hearing ? (
+      {meter ? (
         <span ref={levelRef as React.RefObject<HTMLSpanElement>} aria-hidden="true"
               className="flex items-center gap-[2px] h-[18px] w-[18px] flex-shrink-0" style={{ ["--lvl" as string]: 0 }}>
           {METER.map((k, i) => (
             <span key={i} className="w-[3px] rounded-full"
-                  style={{ background: phase === "capturing" ? T.bad : T.dark, height: `calc(4px + var(--lvl) * ${Math.round(14 * k)}px)`, transition: "height 80ms linear" }} />
+                  style={{ background: indicator === "meter-hot" ? T.bad : T.dark, height: `calc(4px + var(--lvl) * ${Math.round(14 * k)}px)`, transition: "height 80ms linear" }} />
           ))}
         </span>
       ) : (
         <span aria-hidden="true" className="ai-pulse w-2 h-2 mx-[5px] rounded-full flex-shrink-0"
-              style={{ background: shown === "speaking" ? T.good : T.dark }} />
+              style={{ background: indicator === "dot-speaking" ? T.good : T.dark }} />
       )}
 
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2 min-w-0">
           {/* While the answer is worked out the label shimmers, as the chat's own thinking
               line does; the shimmer gives it its colour. */}
-          <span className={`text-[12.5px] font-medium truncate${shown === "thinking" ? " ai-shimmer" : ""}`}
-                style={shown === "thinking" ? undefined : { color: T.ink }}>{label}</span>
+          <span className={`text-[12.5px] font-medium truncate${thinking ? " ai-shimmer" : ""}`}
+                style={thinking ? undefined : { color: T.ink }}>{label}</span>
           <span className="text-[10.5px] flex-shrink-0 hidden sm:inline" style={{ color: T.mut }}
                 title="A spoken conversation always asks quick questions, not deep analysis.">Quick answers only</span>
         </div>
@@ -99,8 +90,11 @@ export default function ConversationBar({ state, speechOn, audioPaused, levelRef
             Sound paused by the browser · tap to resume
           </button>
         ) : null}
-        {line ? (
-          <div className="text-[11.5px] truncate" style={{ color: T.mut }} title={line}>{line}</div>
+        {caption ? (
+          <div className="text-[11.5px] truncate" style={{ color: T.mut }} title={caption}>{caption}</div>
+        ) : null}
+        {note ? (
+          <div className="text-[11.5px] truncate" style={{ color: T.mut }} title={note}>{note}</div>
         ) : null}
         {pending ? (
           <div className="text-[11.5px] truncate" style={{ color: T.mut }} title={pending}>

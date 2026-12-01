@@ -12,8 +12,8 @@ import { useAiChat, AiMsg, AiPageContext } from "@/context/AiChatContext";
 import { getUser } from "@/utils/auth";
 import { exportExcel, exportPdf, type Turn } from "@/lib/aiExport";
 import { ConversationNotice } from "./ConversationBar";
-import { useVoiceConversation } from "@/hooks/useVoiceConversation";
-import { NO_ANNOUNCEMENT, nextAnnouncement, ownTurnRunning, type Announcement } from "@/utils/voice/conversation";
+import { useTalk } from "@/hooks/useTalk";
+import { NO_ANNOUNCEMENT, nextAnnouncement, type Announcement } from "@/utils/voice/conversationView";
 import { focusAfterConversation, focusLost } from "@/utils/voice/focus";
 import { T } from "./theme";
 import GlobalStyle from "./GlobalStyle";
@@ -178,11 +178,12 @@ export default function AiChat({ variant = "floater", onOpenSessions, sessionsOp
   const [dictating, setDictating] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
-  /** The hands-free conversation: Talk, the row at the top of the composer, spoken replies. */
-  const voice = useVoiceConversation({ composerHasText: !!input.trim(), dictating, rootRef });
-  const conversing = voice.state.phase !== "idle";
+  /** The hands-free conversation, live or standard: Talk, the row at the top of the
+   *  composer, spoken replies. */
+  const voice = useTalk({ composerHasText: !!input.trim(), dictating, rootRef });
+  const conversing = voice.view.active;
   // A conversation that ends on an error (mic blocked, voice down) says so in the error row.
-  const voiceNotice = voice.state.notice;
+  const voiceNotice = voice.view.notice;
   useEffect(() => { if (voiceNotice?.kind === "error") setSendErr(voiceNotice.text); }, [voiceNotice]);
   /** Dictated words join what is already typed, for the user to check; then the box takes
    *  the keyboard back. */
@@ -218,13 +219,13 @@ export default function AiChat({ variant = "floater", onOpenSessions, sessionsOp
    *  spoken aloud, once, when it arrives: on its own, so a status change does not read it
    *  again into the open mic. */
   const [announced, setAnnounced] = useState<Announcement>(NO_ANNOUNCEMENT);
-  const nextAnnounced = conversing ? nextAnnouncement(announced, voice.state) : NO_ANNOUNCEMENT;
+  const nextAnnounced = conversing ? nextAnnouncement(announced, voice.view) : NO_ANNOUNCEMENT;
   // Kept in state, set while rendering (React's "previous value" pattern), so the region
   // changes in the same render as the bar rather than one frame behind it.
   if (nextAnnounced !== announced) setAnnounced(nextAnnounced);
   const voiceAnnouncement = conversing ? nextAnnounced.text
     : voiceNotice?.kind === "info" ? voiceNotice.text : "";
-  const voiceCaption = conversing && !voice.speechOn ? voice.state.caption : "";
+  const voiceCaption = voice.view.unspoken;
   const [atBottom, setAtBottom] = useState(true);
   // The header is a hairline while the document is at rest and gains a shadow once
   // content runs under it — without that the sticky bar and the first question read as
@@ -243,7 +244,7 @@ export default function AiChat({ variant = "floater", onOpenSessions, sessionsOp
   const lastTurn = turns[turns.length - 1];
   const answerStarted = !!lastTurn?.texts.some((t) => (t.text || "").trim());
   /** The question being answered is the voice conversation's: its bar carries the thinking. */
-  const voiceTurn = ownTurnRunning(voice.state);
+  const voiceTurn = voice.view.ownTurn;
   const atBottomRef = useRef(true);
 
   /** Only a deliberate move UP detaches the view from the bottom.
