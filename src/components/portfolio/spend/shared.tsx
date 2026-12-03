@@ -7,9 +7,13 @@ import { pct, rupeesExact } from "@/components/portfolio/ledger/format";
 import { num } from "@/lib/kpiFormat";
 import type { Source, SourceSpec } from "@/components/portfolio/ledger/status";
 import { OOF_COL } from "../formulary/parts";
-import type { OofBucket, OofCoverage, SuggestedBy } from "./api";
+import type { Filters, Meta, OofBucket, OofCoverage, SuggestedBy } from "./api";
 
 export { payerLabel } from "../formulary/api";
+
+/** The material types a figure covers, in words: their labels joined, or `all` for every type. */
+export const materialOf = (meta: Meta, f: Filters, all: string) =>
+  f.segments.length ? f.segments.map((k) => meta.categories?.find((c) => c.key === k)?.label ?? k).join(" + ") : all;
 
 // COLOUR LAW on every Spend view, on the kit's WARM hues (ledger/kit.tsx) — one job per hue.
 // MEASURES, the same on every tile, chart and drawer:

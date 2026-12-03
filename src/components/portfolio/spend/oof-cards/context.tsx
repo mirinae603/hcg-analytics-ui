@@ -23,7 +23,8 @@ import { dayLabel, isNum, pct } from "@/components/portfolio/ledger/format";
 import { X_COL, NF_COL } from "../../formulary/parts";
 import { monthBefore, monthsLabel } from "../../formulary/api";
 import type { Filters, Meta, OofOverview, OofSwitch, OofWaiting, SuggestedBy, View } from "../api";
-import { OOF_COL, PROPOSED_COL, oofSourceOf } from "../shared";
+import { OOF_COL, PROPOSED_COL, materialOf, oofSourceOf } from "../shared";
+import { isOneUnit, scopeWhere } from "@/lib/dashboardFilters";
 
 export { USED_COL, PROPOSED_COL, LOSS_COL, RATE_COL, HOSPITAL_COL, BRAND_COL, OOF_COL } from "../shared";
 
@@ -110,11 +111,10 @@ export type Ctx = {
 };
 
 export function makeCtx(d: Data, meta: Meta, filters: Filters, params: Record<string, string>, onOpen: (v: View) => void): Ctx {
-  const network = !d.scope?.plant || d.scope.plant === "ALL";
-  const where = network ? "All hospitals" : (d.scope.his_name || d.scope.plant_name || d.scope.plant || "");
+  const network = !isOneUnit(d.scope?.plant);
+  const where = scopeWhere(d.scope);
   const when = monthsLabel(meta, d.scope?.months || []);
-  const segment = filters.segment === "ALL" ? "All material types"
-    : meta.categories?.find((c) => c.key === filters.segment)?.label ?? filters.segment;
+  const segment = materialOf(meta, filters, "All material types");
   const estimated = (d.headline.estimated_months ?? []).map((p) => monthsLabel(meta, [p]));
   // One month: "Estimated month"; a run of months: which of them are estimated.
   const tag = !estimated.length ? null : (d.scope?.months?.length ?? 0) > 1 ? `${estimated.join(", ")} estimated` : WORDS.estimatedMonth;

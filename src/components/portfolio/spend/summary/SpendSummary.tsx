@@ -20,7 +20,8 @@ import { OneScreenGrid, type Place } from "@/components/portfolio/ledger/onescre
 import { DrawerSection, type DrawerTab } from "@/components/portfolio/ledger/DetailDrawer";
 import { pct } from "@/components/portfolio/ledger/format";
 import { Notice } from "../../formulary/parts";
-import { oofMonthOf, oofMonths, sectionParams, useOverview, type CashOverview, type Filters, type Meta, type OofOverview, type Overview } from "../api";
+import { shownMonths } from "@/lib/dashboardFilters";
+import { OOF_STATUS, oofLeftOutBySegment, oofPart, sectionParams, useOverview, type CashOverview, type Filters, type Meta, type OofOverview, type Overview } from "../api";
 import { KIND, cashSection, oofSection, schemeSection, spendLoss, subLoss, whenOf, whereOf, type LossRow } from "./model";
 import { CombinedDrawer, SectionDrawer } from "./drawers";
 import { GoLinks, LossTable, type Go } from "./pieces";
@@ -52,14 +53,19 @@ const sameMonths = (a: string[], b: string[]) => a.length === b.length && [...a]
 /** The open drawer, kept (with open false) while it slides out so its tab does not change. */
 type DrawerState = { key: DrawerKey; tab?: string; open: boolean };
 
-export default function SpendSummary({ meta, filters, plant, onGo }: { meta: Meta; filters: Filters; plant: string; onGo: Go }) {
-  // Each section over its own payers: a payer picked in the Cash & TPA section is not carried here.
-  const f: Filters = { ...filters, payer: "ALL" };
-  const cash = useOverview<CashOverview>({ Plant: plant, ...sectionParams("cash", f) }, "cash");
-  const scheme = useOverview<Overview>({ Plant: plant, ...sectionParams("scheme", f) }, "scheme");
-  // Out of formulary for the same month, when its purchase build has that month; else none.
-  const oofMonth = oofMonthOf(meta, f.month);
-  const oof = useOverview<OofOverview>({ Plant: plant, ...sectionParams("oof", { ...f, month: oofMonth ?? f.month }) }, "oof", oofMonth != null);
+export default function SpendSummary({ meta, filters, plant, onGo }: {
+  meta: Meta;
+  /** The Summary's filters (shownFor "summary"): each section over its own payers, so a payer
+   *  picked in the Cash & TPA section is not carried here. */
+  filters: Filters;
+  plant: string;
+  onGo: Go;
+}) {
+  const cash = useOverview<CashOverview>({ Plant: plant, ...sectionParams("cash", filters) }, "cash");
+  const scheme = useOverview<Overview>({ Plant: plant, ...sectionParams("scheme", filters) }, "scheme");
+  // Out of formulary for the same months, those its purchase build has; else none.
+  const oofF = oofPart(meta, filters);
+  const oof = useOverview<OofOverview>({ Plant: plant, ...sectionParams("oof", oofF ?? filters) }, "oof", oofF != null);
   const [drawer, setDrawer] = useState<DrawerState | null>(null);
 
   if (cash.error || scheme.error) return <Notice title="Couldn't load the spend summary">{cash.error ?? scheme.error}</Notice>;
@@ -70,9 +76,9 @@ export default function SpendSummary({ meta, filters, plant, onGo }: { meta: Met
   const schemeSec = schemeSection(s, meta);
   // Out of formulary's answer for THESE months only: while another month loads, the previous
   // answer stays in `oof.data`, and its switches must not sit beside the new month's figures.
-  const oofWanted = oofMonth === "ALL" ? oofMonths(meta) : oofMonth != null ? [oofMonth] : [];
-  const oofHere = oof.data && oofMonth != null && sameMonths(oof.data.scope?.months ?? [], oofWanted) ? oof.data : null;
-  const oofLoading = oofMonth != null && oof.loading;
+  const oofWanted = oofF ? shownMonths(oofF, meta.months) : [];
+  const oofHere = oof.data && oofF != null && sameMonths(oof.data.scope?.months ?? [], oofWanted) ? oof.data : null;
+  const oofLoading = oofF != null && oof.loading;
   const oofSec = oofHere ? oofSection(oofHere, meta) : null;
   // HCG's combined table, where the selected months have out-of-formulary purchase data.
   const w = c.with_oof && (c.with_oof.oof_months ?? []).length > 0 ? c.with_oof : null;
@@ -86,7 +92,9 @@ export default function SpendSummary({ meta, filters, plant, onGo }: { meta: Met
   const schemeTop = schemeSwitches(s), cashTop = cashSwitches(c), oofTop = oofHere ? oofSwitches(oofHere) : null;
   const ranked = rankSwitches([schemeTop, cashTop, oofTop ?? []]);
   const oofMissing = !meta.oof_built ? null
-    : oofMonth == null ? `${KIND.oof.short} has no purchase data for ${when}.`
+    : filters.statuses.length && !filters.statuses.includes(OOF_STATUS) ? `${KIND.oof.short} is out-of-formulary purchases only, so the status picked leaves it out.`
+    : oofLeftOutBySegment(filters) ? `${KIND.oof.short} is purchases of drugs only, so the Consumables pick leaves it out.`
+    : oofF == null ? `${KIND.oof.short} has no purchase data for ${when}.`
     : oof.error ? `${KIND.oof.short} could not be loaded: ${oof.error}`
     : !oofHere ? `${KIND.oof.short} is still loading.` : null;
 
@@ -119,7 +127,7 @@ export default function SpendSummary({ meta, filters, plant, onGo }: { meta: Met
     ),
   }] : [];
 
-  const drawerProps = { meta, filters: f, open: !!drawer?.open, initialTab: drawer?.tab, onClose: close, onGo: go };
+  const drawerProps = { meta, filters, open: !!drawer?.open, initialTab: drawer?.tab, onClose: close, onGo: go };
 
   // The drawers render in a portal, so they take no place in the grid; they stay outside the
   // panels, whose bodies are buttons a click inside a drawer must not reach.

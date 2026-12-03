@@ -21,6 +21,7 @@ import {
   type RevScope,
 } from "./shared";
 import type { Block, BucketRow, TypeKey } from "./api";
+import { PAGE_NAMES } from "@/lib/appName";
 
 const blockOf = (b: BucketRow, t: TypeKey): Block => (t === "IP" ? b.ip : b.op);
 
@@ -126,7 +127,7 @@ function BucketsDrawer({ s, dr }: { s: RevScope; dr: DrawerCtl }) {
   const label = (b: BucketRow) => <span className="inline-flex items-center gap-1.5"><Swatch color={bucketCol(b.key)} />{b.label}</span>;
   return (
     <DetailDrawer open={dr.open} onClose={dr.close} initialTab={dr.tab} size="wide"
-      eyebrow="Revenue & margin · Overview" title={`Revenue by formulary bucket · ${s.where}`}
+      eyebrow={`${PAGE_NAMES.revenue} · Overview`} title={`Revenue by formulary bucket · ${s.where}`}
       kpi={{ value: rupeesExact(h.mrp), comparator: `revenue · margin ${pct(h.margin_pct)}` }}
       source="computed" asOf={s.asOf} filters={filterChips(s)}
       tabs={[

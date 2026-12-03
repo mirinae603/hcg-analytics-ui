@@ -26,6 +26,7 @@ import type { Place } from "@/components/portfolio/ledger/onescreen";
 import { isNum, lakhs, pct } from "@/components/portfolio/ledger/format";
 import { fitDomain } from "@/components/portfolio/ledger/scale";
 import { useSelectHospital } from "@/context/RegionContext";
+import { isOneUnit } from "@/lib/dashboardFilters";
 import { monthBefore, monthLabel } from "../../formulary/api";
 import type { CashOverview, Meta, Overview, WithOof } from "../api";
 import { CASH_COL, HOSPITAL_COL, LOSS_COL, OOF_COL, PROPOSED_COL, RATE_COL, SCHEME_COL, USED_COL, oofSource, salesAndPurchasesSource, sectionCol } from "../shared";
@@ -205,7 +206,7 @@ export function HospitalsTile({ place, cash, network, onShow }: {
 }) {
   const selectHospital = useSelectHospital();
   const all = cash.hospitals;
-  const one = !!cash.scope.plant && cash.scope.plant !== "ALL";
+  const one = isOneUnit(cash.scope.plant);
   const info = () => onShow("cash", "method");
   const open = () => onShow("cash", "hospitals");
 

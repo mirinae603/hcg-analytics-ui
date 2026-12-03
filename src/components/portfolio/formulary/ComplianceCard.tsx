@@ -26,6 +26,7 @@ import type { Place } from "@/components/portfolio/ledger/onescreen";
 import { STATUS_LABEL, WITHIN_PTS, classify } from "@/components/portfolio/ledger/status";
 import { isNum, pct } from "@/components/portfolio/ledger/format";
 import { num } from "@/lib/kpiFormat";
+import { oneSegment } from "@/lib/dashboardFilters";
 import { F_COL, OOF_COL, NF_COL, LinkButton, Pills, fmtPts, RATE_COL } from "./parts";
 import { HcgChart } from "./HcgTables";
 import { complianceSummary, type SegmentMove } from "./summaries";
@@ -56,7 +57,7 @@ export default function ComplianceTile({ s, place }: { s: OverviewScope; place: 
   const prior = prev ? { value: prev.row.compliance_pct, label: prev.label } : null;
 
   // With one material type chosen the overall figure IS that segment's: no segment rows.
-  const segments: BulletRow[] = filters.segment === "ALL"
+  const segments: BulletRow[] = !oneSegment(filters)
     ? (d.segments || []).map((g) => ({
         key: g.key, label: g.label, value: g.compliance_pct, valueLabel: pct(g.compliance_pct),
         prior: prev ? { value: prev.data?.segments?.find((p) => p.key === g.key)?.compliance_pct ?? null, label: prev.label } : null,
@@ -110,7 +111,7 @@ export function ComplianceDrawer({ s, open, first, onClose }: { s: OverviewScope
     : undefined;
 
   // The month before per segment, for the summary's "the fall is in non-onco" line.
-  const segments: SegmentMove[] = filters.segment === "ALL"
+  const segments: SegmentMove[] = !oneSegment(filters)
     ? (d.segments || []).map((g) => ({
         label: g.label,
         pct: g.compliance_pct,
@@ -181,7 +182,7 @@ function BreakdownTab({ s, onOpen }: { s: OverviewScope; onOpen: (v: View) => vo
   return (
     <>
       <DrawerSection title="Onco vs non-onco"
-        note={filters.segment === "ALL"
+        note={!oneSegment(filters)
           ? <>Each segment&apos;s own ratio. Pooled {pct(h.pooled_pct)} is HCG&apos;s current method; the mean of the two segments ({pct(h.mean_pct)}) was its earlier one.</>
           : "Material type is filtered to one segment, so only that segment has spend here."}>
         <SplitRows m={s.m} rows={(d.segments || []).map((g) => ({ key: g.key, label: g.label, s: g }))} />
@@ -211,7 +212,7 @@ function MethodTab({ s, budget }: { s: OverviewScope; budget: BudgetView }) {
           {method === "mean" ? (
             <>Mean = the average of the onco ratio and the non-onco ratio, each Formulary ÷ (Formulary + Out of formulary): HCG&apos;s earlier method. A segment with nothing in its ratio is skipped.</>
           ) : (
-            <>Pooled = Formulary ÷ (Formulary + Out of formulary){s.filters.segment === "ALL"
+            <>Pooled = Formulary ÷ (Formulary + Out of formulary){!oneSegment(s.filters)
               ? <> over onco and non-onco drugs together: HCG&apos;s current method.</>
               : <> for the selected material type.</>}
               {gap != null && (s.m.units

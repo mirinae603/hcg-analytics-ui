@@ -28,6 +28,7 @@ import { dayLabel, isNum, lakhs, pct, rupeesExact } from "@/components/portfolio
 import { csvCell, saveBlob } from "@/components/portfolio/table/exportCsv";
 import { useSelectHospital } from "@/context/RegionContext";
 import { BASIS_OPTIONS, type Basis } from "@/context/BasisContext";
+import { PAGE_NAMES } from "@/lib/appName";
 import { count } from "@/components/portfolio/formulary/measure";
 import { countShort, BUCKET_COL, IP_COL, OP_COL, RATE_COL, bucketCol } from "@/components/portfolio/margin/shared";
 import type { ExecOverview, ExecScope, Filters, Kpi, KpiKey, Segment, UnitRow } from "./api";
@@ -59,15 +60,15 @@ export const QUANTITY_LC = QUANTITY.toLowerCase();
 // ─────────────────────────────────────────────────────────────────────────────
 /** The page that shows a KPI in full: its link and its name on the button. */
 export const KPI_PAGE: Record<KpiKey, { href: string; name: string }> = {
-  sales: { href: "/revenue", name: "Revenue & margin" },
-  margin_pct: { href: "/revenue", name: "Revenue & margin" },
+  sales: { href: "/revenue", name: PAGE_NAMES.revenue },
+  margin_pct: { href: "/revenue", name: PAGE_NAMES.revenue },
   compliance: { href: "/formulary?view=overview", name: "Formulary compliance" },
   oof_share: { href: "/formulary?view=overview", name: "Formulary compliance" },
   losses: { href: "/spend", name: "Spend analysis" },
   extra_paid: { href: "/spend?section=prices", name: "Prices" },
 };
 export const PAGES = {
-  revenue: { href: "/revenue", name: "Revenue & margin" },
+  revenue: { href: "/revenue", name: PAGE_NAMES.revenue },
   formulary: { href: "/formulary?view=overview", name: "Formulary compliance" },
   items: { href: "/formulary?view=items", name: "Formulary items" },
   spend: { href: "/spend", name: "Spend analysis" },
@@ -102,7 +103,7 @@ export function pageName(href: string): string {
       : section === "scheme" ? "Scheme brands" : section === "prices" ? "Prices" : section === "generic" ? "Generic vs branded" : "Spend analysis";
   }
   if (u.pathname === "/formulary") return u.searchParams.get("view") === "items" ? "Formulary items" : "Formulary compliance";
-  if (u.pathname === "/revenue") return "Revenue & margin";
+  if (u.pathname === "/revenue") return PAGE_NAMES.revenue;
   if (u.pathname === "/exports") return "Data exports";
   return "the page";
 }

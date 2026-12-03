@@ -19,7 +19,7 @@ import { num } from "@/lib/kpiFormat";
 import { OOF_COL } from "../parts";
 import { count, type Measure } from "../measure";
 import { HowBuilt, MethodText, filterChips, type OverviewScope } from "./shared";
-import { effectiveMethod, filterParams, type View } from "../api";
+import { OUT_OF_FORMULARY, effectiveMethod, filterParams } from "../api";
 
 type ItemRow = {
   material: string; material_desc: string | null; generic_name: string | null; manufacturer: string | null;
@@ -81,7 +81,7 @@ export function TopItemsTile({ s, place }: { s: OverviewScope; place: Place }) {
   const tail = tailOf(page, field, "items", m);
   const title = "Top out-of-formulary brands";
   const empty = `No out-of-formulary ${m.noun} in this selection.`;
-  const go = (v: View) => { dr.close(); s.onOpen(v); };
+  const go: OverviewScope["onOpen"] = (v, patch) => { dr.close(); s.onOpen(v, patch); };
 
   return (
     <>
@@ -113,7 +113,7 @@ export function TopItemsTile({ s, place }: { s: OverviewScope; place: Place }) {
           { label: "Hospitals", value: (r) => num(r.hospitals) },
         ]}
         linkTitle="Every item" linkNote="The Items tab lists them all, searchable; click an item there to see the doctors who prescribed it."
-        linkLabel="All out-of-formulary items" onOpenTab={() => go("items")}
+        linkLabel="All out-of-formulary items" onOpenTab={() => go("items", { statuses: [OUT_OF_FORMULARY] })}
         method={(
           <>
             <MethodText>
@@ -146,7 +146,7 @@ export function TopDoctorsTile({ s, place }: { s: OverviewScope; place: Place })
   const tail = tailOf(page, "out_of_formulary", "doctors", m);
   const title = "Out of formulary by doctor";
   const empty = `No out-of-formulary ${m.noun} in this selection.`;
-  const go = (v: View) => { dr.close(); s.onOpen(v); };
+  const go: OverviewScope["onOpen"] = (v, patch) => { dr.close(); s.onOpen(v, patch); };
   const method = effectiveMethod(s.filters) === "mean" ? "mean of onco & non-onco" : "pooled";
   // Column names say "units sold" on the quantity view, so the list reads right on its own.
   const u = m.units ? " units sold" : "";

@@ -23,6 +23,7 @@ import {
   atWhere, blankCostWords, changeOf, deltaOf, filterChips, ptsChange, unitsExact, type RevScope,
 } from "./shared";
 import type { Block, TypeKey, TypeRow } from "./api";
+import { PAGE_NAMES } from "@/lib/appName";
 
 /** One figure on the face: its key, its name, the figure and its change. */
 type Fig = { key: string; label: string; color: string; value: string; delta?: DeltaProps; said: string };
@@ -172,7 +173,7 @@ function HeadlineDrawer({ s, dr }: { s: RevScope; dr: DrawerCtl }) {
   const goItems = () => { dr.close(); s.onOpen("items"); };
   return (
     <DetailDrawer open={dr.open} onClose={dr.close} initialTab={dr.tab} size="wide"
-      eyebrow="Revenue & margin · Overview" title={`Revenue and margin · ${s.where}`}
+      eyebrow={`${PAGE_NAMES.revenue} · Overview`} title={`Revenue and margin · ${s.where}`}
       kpi={{
         value: rupeesExact(h.mrp),
         comparator: `revenue · margin ${rupeesExact(h.margin)}, ${pct(h.margin_pct)}`,

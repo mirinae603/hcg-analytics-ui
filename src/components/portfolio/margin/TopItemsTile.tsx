@@ -16,6 +16,7 @@ import { pct, rupeesExact } from "@/components/portfolio/ledger/format";
 import { num } from "@/lib/kpiFormat";
 import { ACCENT, RUPEES_ONLY, BUCKET_COL, HowBuilt, MethodText, bucketCol, filterChips, sizeOf, sizeShort, sizeWord, type RevScope } from "./shared";
 import { MATERIALS_PATH, filterParams, type BucketKey, type MaterialRow } from "./api";
+import { PAGE_NAMES } from "@/lib/appName";
 
 const COLUMNS: TopColumn<MaterialRow>[] = [
   { label: "Material code", value: (r) => r.material, text: true },
@@ -56,7 +57,7 @@ export function TopItemsTile({ s, place }: { s: RevScope; place: Place }) {
           : <RankBars ariaLabel={`${title}, ${s.context}`} rows={rows} format={(v) => sizeShort(v, s.basis)} color={ACCENT} empty="No item sold in this selection." />}
       </ChartPanel>
       <TopListDrawer<MaterialRow> open={dr.open} onClose={dr.close} initialTab={dr.tab}
-        eyebrow="Revenue & margin · Overview" title={`${title} · ${s.where}`}
+        eyebrow={`${PAGE_NAMES.revenue} · Overview`} title={`${title} · ${s.where}`}
         kpi={{ value: rupeesExact(s.d.headline.mrp), comparator: `revenue of every item · margin ${pct(s.d.headline.margin_pct)}` }}
         asOf={s.asOf} filters={filterChips(s)}
         listTitle={`The ${TOP_N} largest by ${word}`} listNote="Exact rupees. An item whose Item Master class changed between the selected months has a row per bucket."

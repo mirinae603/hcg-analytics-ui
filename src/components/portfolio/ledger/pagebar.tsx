@@ -4,16 +4,19 @@
 //   PageBar     — one 40px row: the page title with an (i) holding what the page measures, the
 //                 tabs (Spend adds its section's views as a second, smaller group), and on the
 //                 right the source and "data as of", said once per page rather than per chart.
-//   FilterStrip — one 36px row of compact chip selects ("Month  Aug-26 ▾"), and on the right
-//                 the selection in words. A filter that does not apply to the open tab shows as a
-//                 locked chip whose title says why.
+//   FilterStrip — one 36px row of compact chips ("Month  Aug-26 ▾"), and on the right the
+//                 selection in words. A chip is a single choice (a native select) or a searchable
+//                 multi-select (common/MultiSelectFilterWithSearch). A filter that does not apply
+//                 to the open tab shows as a locked chip whose title says why.
 // Neither wraps: on a narrow screen each row scrolls sideways inside itself. Both wear the
 // "Current stock value" page's type: a bold charcoal title, the open tab in the coral accent,
 // white pill chips with grey labels.
 import React, { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { TbChevronDown, TbInfoCircle, TbLock } from "react-icons/tb";
-import { CARD, INK, SUB, RULE, LEDGER_2, CORAL, CORAL_SOFT, CORAL_INK } from "./kit";
+import MultiSelectFilterWithSearch, { type MultiSelectProps } from "@/components/common/MultiSelectFilterWithSearch";
+import { CARD, INK, SUB, RULE, CORAL, CORAL_SOFT, CORAL_INK } from "./kit";
+import { CHIP_CLASS, chipStyle } from "./chip";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PageBar
@@ -147,7 +150,9 @@ export function PageBar<T extends string, U extends string = string>({ title, ab
 // FilterStrip
 // ─────────────────────────────────────────────────────────────────────────────
 export type FilterOption = { key: string; label: string; disabled?: boolean };
-export type FilterControl = {
+/** A single-choice chip (a native select). */
+export type SingleControl = {
+  kind?: "single";
   key: string;
   /** The muted word inside the chip: "Month". */
   label: string;
@@ -158,13 +163,15 @@ export type FilterControl = {
    *  chip shows `value` (the fixed one) and cannot be changed. */
   locked?: string;
 };
+/** A searchable multi-select chip: its props as the component takes them. */
+export type MultiControl = { kind: "multi"; key: string; props: MultiSelectProps };
+export type FilterControl = SingleControl | MultiControl;
 
-function Chip({ c }: { c: FilterControl }) {
+function Chip({ c }: { c: SingleControl }) {
   const id = useId();
   const locked = c.locked != null;
   return (
-    <label htmlFor={id} title={c.locked} className="hcg-chip relative inline-flex items-center h-7 flex-shrink-0 rounded-full pl-3 pr-7 text-[12px]"
-      style={{ background: locked ? LEDGER_2 : CARD, border: `1px ${locked ? "dashed" : "solid"} ${RULE}`, cursor: locked ? "not-allowed" : "pointer" }}>
+    <label htmlFor={id} title={c.locked} className={CHIP_CLASS} style={chipStyle(locked)} data-locked={locked ? "" : undefined}>
       <span style={{ color: SUB }}>{c.label}</span>
       <select id={id} value={c.value} disabled={locked} onChange={(e) => c.onChange(e.target.value)}
         aria-describedby={locked ? `${id}-why` : undefined}
@@ -189,13 +196,13 @@ export function FilterStrip({ controls, selection, children }: {
 }) {
   return (
     <div role="group" aria-label="Filters" className="flex items-center gap-2 h-9 min-w-0 overflow-x-auto no-scrollbar">
-      {controls.map((c) => <Chip key={c.key} c={c} />)}
+      {controls.map((c) => (c.kind === "multi" ? <MultiSelectFilterWithSearch key={c.key} {...c.props} /> : <Chip key={c.key} c={c} />))}
       {children}
       <div className="ml-auto pl-2 min-w-0 truncate text-[11.5px]" style={{ color: SUB }}>{selection}</div>
       <style jsx global>{`
         .hcg-chip{transition:border-color .15s ease}
-        .hcg-chip:hover:not(:has(select:disabled)){border-color:${CORAL_SOFT}!important}
-        .hcg-chip:has(select:focus-visible){outline:2px solid ${INK};outline-offset:1px}
+        .hcg-chip:hover:not([data-locked]){border-color:${CORAL_SOFT}!important}
+        .hcg-chip:has(select:focus-visible),button.hcg-chip:focus-visible{outline:2px solid ${INK};outline-offset:1px}
       `}</style>
     </div>
   );

@@ -18,6 +18,7 @@ import {
   type RevScope,
 } from "./shared";
 import type { CategoryRow } from "./api";
+import { PAGE_NAMES } from "@/lib/appName";
 
 /** The material types the selection has sales in (all three, or the one the Material filter picks). */
 const typesOf = (s: RevScope): CategoryRow[] => (s.d.by_category ?? []).filter((c) => c.lines > 0);
@@ -56,7 +57,7 @@ function MaterialDrawer({ s, dr }: { s: RevScope; dr: DrawerCtl }) {
   const cats = s.d.by_category ?? [];
   return (
     <DetailDrawer open={dr.open} onClose={dr.close} initialTab={dr.tab} size="wide"
-      eyebrow="Revenue & margin · Overview" title={`Margin by material type · ${s.where}`}
+      eyebrow={`${PAGE_NAMES.revenue} · Overview`} title={`Margin by material type · ${s.where}`}
       kpi={{ value: pct(h.margin_pct), comparator: `margin on ${lakhs(h.mrp)} of revenue` }}
       source="computed" asOf={s.asOf} filters={filterChips(s)}
       tabs={[

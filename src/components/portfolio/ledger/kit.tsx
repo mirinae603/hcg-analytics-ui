@@ -83,6 +83,15 @@ export const HERO_BG = "linear-gradient(158deg, #46413B 0%, #322D28 100%)";
 //                                adjacent CVD 8.6, normal 17.2
 //   earned · possible · missed   SAGE CORAL_SOFT CORAL_MARK, all pairs         CVD 8.6, normal 16.3
 //   met · within · below         SAGE HONEY CORAL_MARK, all pairs              CVD 8.6, normal 18.4
+//   consumption parts, in the Consumption tab's order: formulary · non-formulary · out of
+//   formulary · (not in Item Master) · consumables
+//                                SAGE STONE_LIGHT CORAL_MARK (TEAL_LIGHT) UMBER, adjacent
+//                                CVD 14.0, normal 16.8
+//   MNC groups: MNC immunotherapy · Indian immunotherapy · MNC non-immunotherapy · not on list
+//                                TEAL OCHRE_LIGHT UMBER STONE_LIGHT, adjacent  CVD 22.6, normal
+//                                26.7 (SERIES' own order put OCHRE_LIGHT beside STONE_LIGHT,
+//                                normal 11.1: a FAIL, so the two series hues swap places; the
+//                                pair is 11.1 apart in the legend only, where the stone is hatched)
 //   CORAL_SOFT, STONE_LIGHT and HONEY sit under 3:1 on white: their marks print a value, carry a
 //   label or have the drawer's table beside them.
 export const CORAL_MARK = "#D3775E", SAGE = "#057558", HONEY = "#E2C06D";

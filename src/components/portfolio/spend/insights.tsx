@@ -27,6 +27,8 @@ import { CORAL_MARK, INK, MAUVE, SUB, TEAL } from "@/components/portfolio/ledger
 import { DrawerSection, type DrawerFilter } from "@/components/portfolio/ledger/DetailDrawer";
 import { dayLabel, isNum } from "@/components/portfolio/ledger/format";
 import { purchaseMonthsLabel, type Filters, type InsightScope, type Meta, type PriceRule, type PurchaseMonth } from "./api";
+import { isOneUnit, scopeWhere } from "@/lib/dashboardFilters";
+import { materialOf } from "./shared";
 
 export { HOSPITAL_COL, RATE_COL, plural } from "./shared";
 
@@ -151,12 +153,11 @@ export type InsightBase = {
 
 export function insightBase(d: { scope: InsightScope; months_available: PurchaseMonth[]; data_as_of: string | null },
   meta: Meta, filters: Filters, params: Record<string, string>): InsightBase {
-  const network = !d.scope?.plant || d.scope.plant === "ALL";
-  const where = network ? "All hospitals" : d.scope.plant_name || d.scope.plant;
+  const network = !isOneUnit(d.scope?.plant);
+  const where = scopeWhere(d.scope);
   const months = d.months_available || [];
   const when = purchaseMonthsLabel(months, d.scope?.months || []);
-  const segment = filters.segment === "ALL" ? "All drugs"
-    : meta.categories?.find((c) => c.key === filters.segment)?.label ?? filters.segment;
+  const segment = materialOf(meta, filters, "All drugs");
   return {
     where, when, network, months, params,
     context: `${where} · ${when}`,

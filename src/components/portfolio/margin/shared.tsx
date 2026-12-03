@@ -27,6 +27,7 @@ import { num } from "@/lib/kpiFormat";
 import type { Basis } from "@/context/BasisContext";
 import { F_COL, NF_COL, OOF_COL, X_COL } from "@/components/portfolio/formulary/parts";
 import { payerLabel } from "@/components/portfolio/formulary/api";
+import { EMPTY_FILTERS, isOneUnit, scopeWhere } from "@/lib/dashboardFilters";
 import type { Block, BucketKey, Filters, RevenueOverview, TrendRow, TypeKey, View } from "./api";
 
 export const IP_COL = TEAL;
@@ -102,7 +103,7 @@ export type RevScope = {
   filters: Filters;
   plant: string;
   basis: Basis;
-  /** "HCG KR, Bangalore", or "All hospitals". */
+  /** "HCG KR, Bangalore", "3 hospitals", the regions picked, or "All hospitals". */
   where: string;
   /** "Aug-26", or "Jun-26 – Aug-26". */
   when: string;
@@ -130,30 +131,28 @@ export function monthsLabelOf(d: RevenueOverview | null, months: string[]): stri
   return s.length === 1 ? monthLabelOf(d, s[0]) : `${monthLabelOf(d, s[0])} – ${monthLabelOf(d, s[s.length - 1])}`;
 }
 
-/** The hospital in words: HCG's own (HIS) name where the API has one. */
-export function whereOf(d: RevenueOverview, fallback: string): string {
-  const sc = d.scope;
-  return !sc?.plant || sc.plant === "ALL" ? "All hospitals" : sc.his_name || sc.plant_name || sc.plant || fallback;
-}
-
-const oneOf = <T extends string>(v: string | undefined, allowed: readonly T[]): T | "ALL" => (allowed.includes(v as T) ? (v as T) : "ALL");
-
 /** The filters an answer was computed under, from its own scope: while the next answer loads,
- *  the panels keep describing (and the top-items request keeps matching) the one on screen. */
+ *  the panels keep describing (and the top-items request keeps matching) the one on screen. Its
+ *  months are listed one by one, so no year is needed beside them. */
 export function answeredFilters(d: RevenueOverview): Filters {
   const sc = d.scope;
   return {
+    ...EMPTY_FILTERS,
+    units: sc?.plants ?? [],
+    regions: sc?.regions ?? [],
     month: (sc?.months ?? []).join(","),
-    type: oneOf(sc?.type, ["IP", "OP"] as const),
-    segment: oneOf(sc?.segment, ["onco", "non-onco", "consumables"] as const),
-    payer: oneOf(sc?.payer, ["CASH", "CASH(TPA)", "GOV"] as const),
+    type: sc?.type === "IP" || sc?.type === "OP" ? sc.type : "ALL",
+    segments: sc?.segments ?? [],
+    payers: sc?.payers ?? [],
+    statuses: sc?.statuses ?? [],
+    mnc: sc?.mnc ?? [],
   };
 }
 
 export function revScope(d: RevenueOverview, plant: string, basis: Basis, onOpen: (v: View) => void): RevScope {
   const filters = answeredFilters(d);
-  const network = !d.scope?.plant || d.scope.plant === "ALL";
-  const where = whereOf(d, plant);
+  const network = !isOneUnit(d.scope?.plant);
+  const where = scopeWhere(d.scope);
   const when = monthsLabelOf(d, d.scope?.months ?? []);
   const trend = [...(d.trend ?? [])].sort((a, b) => a.period.localeCompare(b.period));
   const p = d.prev_period;
@@ -174,8 +173,8 @@ export function filterChips(s: RevScope, o: { hospital?: boolean; months?: strin
     ...(o.hospital === false ? [] : [{ label: "Hospital", value: s.where }]),
     { label: "Month", value: o.months ?? s.when },
     { label: "Patients", value: f.type === "ALL" ? "IP + OP" : f.type },
-    { label: "Material", value: f.segment === "ALL" ? "All materials" : SEGMENT_LABEL[f.segment] ?? f.segment },
-    { label: "Payer", value: f.payer === "ALL" ? "All payers" : payerLabel(f.payer) },
+    { label: "Material", value: f.segments.length ? f.segments.map((k) => SEGMENT_LABEL[k] ?? k).join(" + ") : "All materials" },
+    { label: "Payer", value: f.payers.length ? f.payers.map(payerLabel).join(" + ") : "All payers" },
   ];
 }
 

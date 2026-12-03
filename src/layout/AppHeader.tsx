@@ -10,6 +10,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import React, { useState ,useEffect,useRef} from "react";
 import { parentOf } from "@/lib/nav";
+import { APP_NAME, isDashboardRoute } from "@/lib/appName";
 
 const AppHeader: React.FC = () => {
   const [isApplicationMenuOpen, setApplicationMenuOpen] = useState(false);
@@ -131,7 +132,7 @@ const AppHeader: React.FC = () => {
               width={154}
               height={32}
               src="/images/logo/logo.svg"
-              alt="HCG Supply Chain Analytics"
+              alt={`HCG ${APP_NAME}`}
             />
           </Link>
 
@@ -170,7 +171,10 @@ const AppHeader: React.FC = () => {
                 <span className="hidden text-sm font-medium sm:inline">{back.label}</span>
               </Link>
             )}
-            <RegionFilter />
+            {/* The header's hospital picker, on every page but the three dashboards: each of
+                those has its own Unit filter (several units, by region), so a second picker
+                there would be a filter that silently disagrees with it. */}
+            {!isDashboardRoute(pathname) && <RegionFilter />}
             {/* Value ↔ Quantity, beside the hospital: both choose what the pages show. The switch
                 shows itself only on the pages that read it (BASIS_PAGES in BasisToggle). On a
                 phone the row has no room, so it moves into the menu below. */}
@@ -228,7 +232,8 @@ const AppHeader: React.FC = () => {
                 {/* product name */}
                 <span className="hidden xl:flex items-center gap-2.5 pl-0.5">
                   <span className="w-px h-7" style={{ background: "#e5e7eb" }} />
-                  <span className="text-[12px] font-semibold leading-[1.15]" style={{ color: "#6b7280" }}>Supply&nbsp;Chain<br />Analytics</span>
+                  {/* narrow enough that the name wraps onto two lines, as the logo's height allows */}
+                  <span className="text-[12px] font-semibold leading-[1.15] max-w-[5.5rem]" style={{ color: "#6b7280" }}>{APP_NAME}</span>
                 </span>
               </span>
              

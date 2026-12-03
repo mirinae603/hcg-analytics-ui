@@ -14,8 +14,9 @@ import {
   type Block, type CashOverview, type Filters, type Margins, type Meta, type OofOverview, type Overview,
   type ScopeEcho, type Section, type SubBlock,
 } from "../api";
-import { CASH_COL, OOF_COL, SCHEME_COL, coverageWords, oofSourceOf, payerLabel, typeLabel, type LossKind } from "../shared";
+import { CASH_COL, OOF_COL, SCHEME_COL, coverageWords, materialOf, oofSourceOf, payerLabel, typeLabel, type LossKind } from "../shared";
 import { rankedHospitals } from "../oof-cards/context";
+import { scopeWhere } from "@/lib/dashboardFilters";
 
 export type { LossKind };
 
@@ -185,14 +186,13 @@ export function schemeSection(d: Overview, meta: Meta): SectionLoss {
   };
 }
 
-export const whereOf = (scope: ScopeEcho | undefined) =>
-  !scope?.plant || scope.plant === "ALL" ? "All hospitals" : (scope.his_name || scope.plant_name || scope.plant);
+export const whereOf = (scope: ScopeEcho | undefined) => scopeWhere(scope);
 export const whenOf = (meta: Meta, scope: ScopeEcho | undefined) => monthsLabel(meta, scope?.months || []);
 
 /** The filters a drawer's figures were computed under, read-only in its header. `patients`
  *  overrides the Patient type filter's value where a section has none (purchases). */
 export function filterChips(meta: Meta, filters: Filters, scope: ScopeEcho | undefined, payer: string, patients: string | null = null) {
-  const material = filters.segment === "ALL" ? "All" : meta.categories?.find((c) => c.key === filters.segment)?.label ?? filters.segment;
+  const material = materialOf(meta, filters, "All");
   return [
     { label: "Hospital", value: whereOf(scope) },
     { label: "Month", value: whenOf(meta, scope) },

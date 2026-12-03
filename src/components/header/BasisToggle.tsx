@@ -18,10 +18,11 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { usePathname } from 'next/navigation'
 import { BASIS_OPTIONS, useBasis } from '@/context/BasisContext'
+import { PAGE_NAMES } from '@/lib/appName'
 
 /** The pages that read the switch, by the first segment of their path (a tab lives in the
  *  query, so every tab of these pages is covered), each with its name and how it answers Quantity:
- *  the Executive overview, Formulary compliance and Revenue & margin count units sold where they
+ *  the Executive overview, Formulary compliance and IP & OP Revenue count units sold where they
  *  can ('units'); Spend analysis is rupees only and says so in its page bar when Quantity is on
  *  ('rupees'), so the switch there is answered rather than ignored. Every other page (inventory,
  *  procurement, consumption, forecasting, the KPI pages, the AI analyst, admin, data exports, the
@@ -30,7 +31,7 @@ import { BASIS_OPTIONS, useBasis } from '@/context/BasisContext'
 const BASIS_PAGE_LIST: readonly { segment: string; name: string; answers: 'units' | 'rupees' }[] = [
   { segment: 'executive', name: 'the Executive overview', answers: 'units' },
   { segment: 'formulary', name: 'Formulary', answers: 'units' },
-  { segment: 'revenue', name: 'Revenue & margin', answers: 'units' },
+  { segment: 'revenue', name: PAGE_NAMES.revenue, answers: 'units' },
   { segment: 'spend', name: 'Spend', answers: 'rupees' },
 ]
 

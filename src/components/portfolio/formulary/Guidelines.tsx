@@ -48,7 +48,7 @@ export default function Guidelines({ d, filters, plant, selected, onPick }: {
   // All-payer out-of-formulary spend and compliance for the same selection (guidelines 4 and 7):
   // the Overview's own answer, so the figure is the one the Overview tab shows with Payer = All.
   // In rupees always, like the rule measures beside it.
-  const { data: ov } = useOverview({ Plant: plant, ...filterParams(valueOnly({ ...filters, payer: "ALL" }), { method: true }) });
+  const { data: ov } = useOverview({ Plant: plant, ...filterParams(valueOnly({ ...filters, payers: [] }), { method: true }) });
   const byKey = new Map(d.measures.map((m) => [m.measure, m]));
   const h = ov?.headline;
 

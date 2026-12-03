@@ -6,6 +6,7 @@ import { ThemeProvider } from '@/context/ThemeContext';
 import { RegionProvider } from '@/context/RegionContext'; // ✅ import your new RegionProvider
 import { BasisProvider } from '@/context/BasisContext';
 import GlobalLoader from '@/components/common/GlobalLoader';
+import { APP_NAME } from '@/lib/appName';
 
 // Every route in the product shipped with NO browser tab title — browsers fell back to
 // the bare URL, so a user with the dashboard open in several tabs could not tell them
@@ -15,10 +16,10 @@ import GlobalLoader from '@/components/common/GlobalLoader';
 // client's name first; pages that want their own set `title` and it fills the %s.
 export const metadata: Metadata = {
   title: {
-    default: 'HCG Hospitals · Supply Chain Analytics',
-    template: '%s · HCG Supply Chain Analytics',
+    default: `HCG Hospitals · ${APP_NAME}`,
+    template: `%s · HCG ${APP_NAME}`,
   },
-  description: 'Inventory, consumption, procurement and demand-forecasting analytics for HCG Hospitals.',
+  description: 'Formulary compliance, spend analysis and IP & OP revenue for HCG Hospitals.',
 };
 
 // Outfit is loaded via a runtime stylesheet link (not next/font's build-time fetch)

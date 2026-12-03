@@ -5,20 +5,22 @@
 // percentages), so nothing here recomputes a figure: it shapes the query and carries the
 // answer. A % arrives as null when its MRP is 0 and must print as "—", never 0%.
 //
+//   GET /revenue/meta       — the filters' options: months, the units with sales (only those:
+//                             a unit without sales would show an all-zero page), regions,
+//                             material types, payers, formulary statuses, MNC groups.
 //   GET /revenue/overview   — the Overview tab: headline, previous month, IP / OP, buckets,
 //                             material types, every hospital, the trend, what HCG still owes.
 //   GET /revenue/materials  — the Items tab: one row per item and bucket, paged (KpiTable), so
 //                             its Export CSV pages through every row. (/revenue/items is the
 //                             older Dec–May page's endpoint and answers in another shape.)
 import { useEffect, useState } from "react";
-import { ApiError } from "@/utils/api";
-import { cachedFetch, toQuery } from "@/components/portfolio/formulary/api";
+import { ApiError, apiFetch } from "@/utils/api";
+import { cachedFetch, payerLabel, toQuery, type ScopeEcho } from "@/components/portfolio/formulary/api";
+import { apiParams, type DashboardFilters, type FilterOptions, type Option, type RegionOption, type UnitOption } from "@/lib/dashboardFilters";
 
 export type View = "overview" | "items";
-export type PatientType = "ALL" | "IP" | "OP";
 /** Material type. Unlike the Formulary page, revenue counts consumables too. */
-export type Segment = "ALL" | "onco" | "non-onco" | "consumables";
-export type Payer = "ALL" | "CASH" | "CASH(TPA)" | "GOV";
+export type Segment = "onco" | "non-onco" | "consumables";
 export type BucketKey = "formulary" | "out_of_formulary" | "non_formulary" | "consumables" | "not_in_master";
 export type TypeKey = "IP" | "OP";
 
@@ -34,11 +36,37 @@ export function readView(search: string): View | null {
   return VIEWS.some((x) => x.key === v) ? (v as View) : null;
 }
 
-/** Page-level filters. `month` is a period ('2026-08'), 'ALL', or '' until one is picked (the
- *  server then answers for the latest month it holds). */
-export type Filters = { month: string; type: PatientType; segment: Segment; payer: Payer };
+/** Page-level filters: the dashboards' shared ones (lib/dashboardFilters), every one of which
+ *  applies on both tabs. */
+export type Filters = DashboardFilters;
 
-export const DEFAULT_FILTERS: Filters = { month: "", type: "ALL", segment: "ALL", payer: "ALL" };
+/** The page's filter options (GET /revenue/meta). */
+export type RevenueMeta = {
+  months: string[];
+  latest: string | null;
+  month_labels: Record<string, string>;
+  /** The units with sales: the Unit filter offers these only. */
+  units: UnitOption[];
+  regions: RegionOption[];
+  types: string[];
+  segments: Option[];
+  payers: string[];
+  statuses: Option[];
+  /** [] until HCG's MNC list is built. */
+  mnc_groups: Option[];
+  built_at: string | null;
+};
+
+export const getRevenueMeta = () => apiFetch<RevenueMeta>("/revenue/meta");
+
+/** What the page's filters offer, from its meta. */
+export function optionsOf(meta: RevenueMeta): FilterOptions {
+  return {
+    units: meta.units ?? [], regions: meta.regions ?? [], months: meta.months ?? [], monthLabels: meta.month_labels ?? {},
+    segments: meta.segments ?? [], payers: (meta.payers ?? []).map((p) => ({ key: p, label: payerLabel(p) })),
+    statuses: meta.statuses ?? [], mnc: meta.mnc_groups ?? [],
+  };
+}
 
 /** The figures every breakdown carries: MRP (revenue), cost, margin = MRP − cost, margin % =
  *  margin ÷ MRP (null when MRP is 0), units sold, sales lines, and the lines whose cost price
@@ -58,7 +86,7 @@ export type IpOp = Block & { ip: Block; op: Block };
 
 export type TypeRow = Block & { type: TypeKey; label: string; share_pct: number | null };
 export type BucketRow = IpOp & { key: BucketKey; label: string; share_pct: number | null };
-export type CategoryRow = Block & { key: Exclude<Segment, "ALL">; label: string; share_pct: number | null };
+export type CategoryRow = Block & { key: Segment; label: string; share_pct: number | null };
 export type HospitalRow = IpOp & {
   plant: string; name: string; his_code: string | null; his_name: string | null;
   /** The unit's MRP ÷ the MRP of every listed unit. */
@@ -75,7 +103,8 @@ export type HospitalRow = IpOp & {
 export type TrendRow = IpOp & { period: string; label: string };
 
 export type RevenueOverview = {
-  scope: { plant: string; plant_name: string | null; his_name: string | null; months: string[]; type: string; segment: string; payer: string };
+  /** `segment` / `payer` are comma strings ("ALL" for none), `segments` / `payers` the lists. */
+  scope: ScopeEcho & { months: string[]; type: string; segment: string; payer: string; segments?: string[]; payers?: string[] };
   months_available: string[];
   month_labels: Record<string, string>;
   headline: Block;
@@ -101,15 +130,9 @@ export type MaterialRow = {
   hospitals: number; cost_missing_lines: number;
 };
 
-/** The global hospital selector travels separately (KpiTable's `plant`); these are the rest. */
-export function filterParams(f: Filters): Record<string, string> {
-  const p: Record<string, string> = {};
-  if (f.month) p.Month = f.month;
-  if (f.type !== "ALL") p.Type = f.type;
-  if (f.segment !== "ALL") p.Segment = f.segment;
-  if (f.payer !== "ALL") p.Payer = f.payer;
-  return p;
-}
+/** Query params for the page's shown filters (shownFilters). The units travel separately
+ *  (KpiTable's `plant`, unitsParam); these are the rest. */
+export const filterParams = (f: Filters): Record<string, string> => apiParams(f);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Fetching

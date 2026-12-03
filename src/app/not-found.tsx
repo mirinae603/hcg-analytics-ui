@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import React from "react";
+import { APP_NAME } from "@/lib/appName";
 
 export default function NotFound() {
   return (
@@ -18,7 +19,7 @@ export default function NotFound() {
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 18l-6-6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
         Back to home
       </Link>
-      <p className="mt-12 text-[12px]" style={{ color: "#b3b8c6" }}>HCG Hospitals · Supply Chain Analytics</p>
+      <p className="mt-12 text-[12px]" style={{ color: "#b3b8c6" }}>HCG Hospitals · {APP_NAME}</p>
     </div>
   );
 }

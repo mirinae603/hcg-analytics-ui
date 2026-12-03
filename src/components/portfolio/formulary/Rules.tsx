@@ -16,6 +16,7 @@ import { Card, Head, HeroShell, Skeleton, useArmed, INK, SUB, RULE, EASE, SEL_BG
 import { inr, num, pct } from "@/lib/kpiFormat";
 import { dayLabel } from "@/components/portfolio/ledger/format";
 import { useSelectHospital } from "@/context/RegionContext";
+import { LIST_SEP, oneSegment, scopeWhere } from "@/lib/dashboardFilters";
 import { Notice, Pills, SlideOver, F_COL, OOF_COL, NF_COL, VERDICT } from "./parts";
 import Guidelines from "./Guidelines";
 import { SHARES_NOTE } from "../table/query";
@@ -97,7 +98,7 @@ function Breaches({ meta, filters, plant }: { meta: Meta; filters: Filters; plan
   if (error) return <Notice title="Brand rules aren't available">{error}</Notice>;
   if (!data) return <Skeleton />;
   const sel = data.measures.find((m) => m.measure === (measure || data.selected)) ?? data.measures[0];
-  const where = !data.scope?.plant || data.scope.plant === "ALL" ? "All hospitals" : (data.scope.his_name || data.scope.plant_name || data.scope.plant);
+  const where = scopeWhere(data.scope);
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 md:gap-6" style={{ opacity: loading ? 0.6 : 1, transition: "opacity .2s ease" }}>
@@ -304,19 +305,22 @@ function Doctors({ m, params, plant }: { m: RuleMeasure; params: Record<string, 
 // ─────────────────────────────────────────────────────────────────────────────
 function Book({ meta, filters }: { meta: Meta; filters: Filters }) {
   const [letter, setLetter] = useState<(typeof LETTERS)[number]>("ALL");
-  const month = filters.month && filters.month !== "ALL" ? filters.month : (meta.latest || meta.months[meta.months.length - 1]);
+  // The rule book is one month's Item Master: the month picked, or the latest of several.
+  const picked = filters.month && filters.month !== "ALL" ? filters.month.split(LIST_SEP) : [];
+  const month = picked[picked.length - 1] ?? (meta.latest || meta.months[meta.months.length - 1]);
+  const segment = oneSegment(filters);
   const params: Record<string, string> = { Month: month };
-  if (filters.segment !== "ALL") params.Segment = filters.segment;
+  if (segment) params.Segment = segment;
   if (letter !== "ALL") params.Letter = letter;
   return (
     <Card delay={80}>
       <div className="flex items-center justify-between gap-3 flex-wrap mb-4">
         <Pills value={letter} onChange={setLetter} options={LETTERS.map((l) => ({ key: l, label: l === "ALL" ? "All letters" : l }))} />
-        <span className="text-[11.5px]" style={{ color: SUB }}>{monthLabel(meta, month)} Item Master{filters.month === "ALL" ? " (latest month — the rule book is per month)" : ""} · all hospitals</span>
+        <span className="text-[11.5px]" style={{ color: SUB }}>{monthLabel(meta, month)} Item Master{picked.length === 1 ? "" : " (latest month — the rule book is per month)"} · all hospitals</span>
       </div>
       <Head label="Rule book"
         note="Every formulary brand in the month's Item Master: its letter, what the rules say for each payer (breach / watch / info / ok), and its block of interchangeable brands in HCG's FY Main Sheet with SHARING and rank — rank 1 is the proposed P1. 'Main Sheet differs' flags the few brands whose Main Sheet letter disagrees with the month's Item Master. Search by molecule or brand." />
-      <KpiTable key={`${month}|${letter}|${filters.segment}`} kpiKey="rules-book" endpoint="/formulary/rules/book" columns={BOOK_COLS} extraParams={params} />
+      <KpiTable key={`${month}|${letter}|${segment}`} kpiKey="rules-book" endpoint="/formulary/rules/book" columns={BOOK_COLS} extraParams={params} />
       <p className="text-[11px] mt-3" style={{ color: SUB }}>
         Verdicts come from brand_rules.csv (backend). Letters: P = preferred for cash &amp; TPA · P-SCH = preferred for everyone · SCH = scheme brand · R / R-OPD = restricted · -OPD = outpatient.
       </p>

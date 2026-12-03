@@ -12,17 +12,23 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "@/utils/api";
 import type { Region } from "@/context/RegionContext";
 import { basisParam, type Basis } from "@/context/BasisContext";
+import {
+  EMPTY_FILTERS, apiParams, oneSegment,
+  type DashboardFilters, type FilterOptions, type Option, type RegionOption, type UnitOption,
+} from "@/lib/dashboardFilters";
+import type { ConsumptionAnswer, MncAnswer } from "./consumption";
 
-export type View = "overview" | "doctors" | "items" | "scheme" | "rules";
-export type PatientType = "ALL" | "IP" | "OP";
-export type Segment = "ALL" | "onco" | "non-onco";
-export type Payer = "ALL" | "CASH" | "CASH(TPA)" | "GOV";
+export type { ConsumptionAnswer, MncAnswer } from "./consumption";
+
+export type View = "overview" | "consumption" | "mnc" | "doctors" | "items" | "scheme" | "rules";
 export type Method = "pooled" | "mean";
 export type Group = "A" | "B" | "C";
 export type SchemeKind = "restricted" | "preferred";
 
 export const VIEWS: { key: View; label: string }[] = [
   { key: "overview", label: "Overview" },
+  { key: "consumption", label: "Consumption" },
+  { key: "mnc", label: "MNC products" },
   { key: "doctors", label: "Doctors" },
   { key: "items", label: "Items" },
   { key: "scheme", label: "Scheme brands" },
@@ -37,19 +43,34 @@ export function readView(search: string): View | null {
   return VIEWS.some((x) => x.key === v) ? (v as View) : null;
 }
 
-/** Page-level filters. `month` is a period ('2026-08') or 'ALL'. `basis` is the header's
- *  Value ↔ Quantity switch, copied in by the page (never set from the filter strip): value when
- *  absent, so a caller that predates the switch asks for what it always did. */
-export type Filters = { month: string; type: PatientType; segment: Segment; payer: Payer; method: Method; basis?: Basis };
+/** Page-level filters: the dashboards' shared ones (lib/dashboardFilters; a tab reads them as it
+ *  applies them, shownFilters: its month resolved to the months it covers, a filter it does not
+ *  apply cleared), the compliance method, and `basis`, the header's Value ↔ Quantity switch,
+ *  copied in by the page (never set from the filter strip): value when absent, so a caller that
+ *  predates the switch asks for what it always did. */
+export type Filters = DashboardFilters & { method: Method; basis?: Basis };
 
 export type Meta = {
   months: string[];
   latest: string | null;
   month_labels?: Record<string, string>;
   hospitals?: { plant: string; name: string; his_code: string; his_name: string }[];
+  /** The Unit and Region filters' lists: every unit with formulary data, with its region. */
+  units?: UnitOption[];
+  regions?: RegionOption[];
   types?: string[];
   segments?: { key: string; label: string }[];
+  /** The material types the item-level tabs take: onco, non-onco and consumables. */
+  consumption_segments?: Option[];
   payers?: string[];
+  /** The formulary statuses drug lines have (HCG's Item Master), for the Status filter. */
+  statuses?: Option[];
+  /** HCG's MNC list groups, for the MNC filter; [] until the MNC list is built. */
+  mnc_groups?: Option[];
+  /** HCG's MNC asks, each a set of the groups above; [] until the MNC list is built. */
+  mnc_measures?: { key: string; label: string; groups: string[]; to_confirm?: boolean }[];
+  /** Which MNC list the groups come from; null until it is built. */
+  mnc_list?: { source_file?: string | null; built_at?: string | null; items?: number | null } | null;
   methods?: { key: string; label: string }[];
   /** The default budget, used for every hospital until HCG's PAN MIS has been read. */
   target_pct?: number;
@@ -61,6 +82,15 @@ export type Meta = {
    *  notes for units (and adds the units note). The overview's ratio and method notes are these
    *  same strings for its basis, so a list of both drops the repeats. */
   notes?: string[];
+};
+
+/** The units and dashboard filters an answer was computed for, as the API echoes them. `plant` is
+ *  "ALL", one code or "HC05,HC06" (`plant_name` "N hospitals" then; `his_name` for one unit
+ *  only). `not_applied` names a filter sent that the endpoint does not apply, and why. */
+export type ScopeEcho = {
+  plant: string | null; plant_name: string | null; his_name: string | null;
+  plants?: string[]; regions?: string[]; fy?: string[]; statuses?: string[]; mnc?: string[];
+  not_applied?: { filter: string; why: string }[];
 };
 
 /** Formulary (A) / Out of Formulary (B) / Non Formulary (C) for one slice: cost, or units on
@@ -141,8 +171,8 @@ export type BudgetSource = "hcg_mis" | "default" | "differs";
 export type Overview = {
   /** `basis` is what every amount counts; `budget_judged` is false on units (no budget then,
    *  anywhere). Both are absent from an API that predates the switch: value, judged. */
-  scope: {
-    plant: string | null; plant_name: string | null; his_name: string | null; months: string[]; type: string; segment: string; payer: string; method: string;
+  scope: ScopeEcho & {
+    months: string[]; type: string; segment: string; payer: string; method: string;
     basis?: Basis; budget_judged?: boolean;
   };
   /** budget_pct is null for all hospitals together (HCG budgets each unit) and for a unit
@@ -178,7 +208,13 @@ export type Overview = {
   data_as_of?: string | null;
 };
 
-export const DEFAULT_FILTERS: Filters = { month: "", type: "ALL", segment: "ALL", payer: "ALL", method: "pooled", basis: "value" };
+export const DEFAULT_FILTERS: Filters = { ...EMPTY_FILTERS, method: "pooled", basis: "value" };
+
+/** The formulary statuses (the Status filter's keys, backend app/api/item_tags.py STATUSES) the
+ *  page names itself: the one that lowers compliance, and the two the doctor × item table holds
+ *  (the only rows with a doctor drill). */
+export const OUT_OF_FORMULARY = "out-of-formulary";
+export const DOCTOR_STATUSES: readonly string[] = [OUT_OF_FORMULARY, "non-formulary"];
 
 /** The global hospital selector as a `Plant=` value: the SAP code when there is one (HIS and
  *  SAP names differ for most sites), and 'ALL' for "All Plants". */
@@ -187,25 +223,30 @@ export function plantParam(region: Region): string {
   return !v || v === "All Plants" ? "ALL" : v;
 }
 
-/** The month the page shows for the month picked: kept when it is published (or 'ALL'),
- *  otherwise the latest. Until a month is picked the page opens on the latest. */
-export function monthFor(meta: Meta, month: string): string {
-  if (month === "ALL") return month;
-  return month && meta.months.includes(month) ? month : meta.months[meta.months.length - 1] ?? "ALL";
+/** What the page's filters offer, from /formulary/meta: its units and regions, its months, the
+ *  three material types (consumables are taken on the item-level tabs), the payers, the statuses
+ *  drug lines have and HCG's MNC groups. */
+export function optionsOf(meta: Meta): FilterOptions {
+  return {
+    units: meta.units ?? [],
+    regions: meta.regions ?? [],
+    months: meta.months ?? [],
+    monthLabels: meta.month_labels ?? {},
+    segments: meta.consumption_segments ?? meta.segments ?? [],
+    payers: (meta.payers ?? []).map((p) => ({ key: p, label: payerLabel(p) })),
+    statuses: meta.statuses ?? [],
+    mnc: meta.mnc_groups ?? [],
+  };
 }
 
 /** Mean-of-ratios only exists across both segments; with one segment chosen it IS pooled. */
-export const effectiveMethod = (f: Filters): Method => (f.segment === "ALL" ? f.method : "pooled");
+export const effectiveMethod = (f: Filters): Method => (oneSegment(f) ? "pooled" : f.method);
 
-/** Query params for the current filters. Plant travels separately (KpiTable's `plant`). The
- *  basis rides along only when it is units, so a value request is the same URL (and the same
- *  cache entry) it always was. */
+/** Query params for a tab's filters (the page's shownFilters for it). Plant travels separately
+ *  (KpiTable's `plant`, unitsParam). The basis rides along only when it is units, so a value
+ *  request is the same URL (and the same cache entry) it always was. */
 export function filterParams(f: Filters, opts: { method?: boolean; payer?: boolean } = {}): Record<string, string> {
-  const p: Record<string, string> = {};
-  if (f.month) p.Month = f.month;
-  if (f.type !== "ALL") p.Type = f.type;
-  if (f.segment !== "ALL") p.Segment = f.segment;
-  if (opts.payer !== false && f.payer !== "ALL") p.Payer = f.payer;
+  const p = apiParams(opts.payer === false ? { ...f, payers: [] } : f);
   if (opts.method) p.Method = effectiveMethod(f);
   return { ...p, ...basisParam(f.basis ?? "value") };
 }
@@ -242,23 +283,46 @@ export function cachedFetch<T>(cache: Map<string, Promise<T>>, path: string): Pr
   return p;
 }
 
-export type Fetched<T> = { data: T | null; error: string | null; loading: boolean };
+export type Fetched<T> = {
+  data: T | null; error: string | null; loading: boolean;
+  /** The answer on screen is an earlier query's (a new one is on its way): set from the very
+   *  render the query changes, before `loading` turns on, so a tab can dim it at once. */
+  stale: boolean;
+};
+type FetchState<T> = Omit<Fetched<T>, "stale"> & { answered: string | null };
 
 /** `get(query)` as state; keeps the previous answer on screen while a new one loads.
  *  `enabled: false` holds the request back (a drawer tab that is not open yet). `get` must be
  *  a module-level function: it is an effect dependency. */
 export function useFetched<T>(get: (query: string) => Promise<T>, query: string, enabled = true): Fetched<T> {
-  const [state, setState] = useState<Fetched<T>>({ data: null, error: null, loading: enabled });
+  const [state, setState] = useState<FetchState<T>>({ data: null, error: null, loading: enabled, answered: null });
   useEffect(() => {
     if (!enabled) return;
     let dead = false;
     setState((s) => ({ ...s, loading: true, error: null }));
     get(query)
-      .then((d) => { if (!dead) setState({ data: d, error: null, loading: false }); })
-      .catch((e) => { if (!dead) setState({ data: null, error: errText(e), loading: false }); });
+      .then((d) => { if (!dead) setState({ data: d, error: null, loading: false, answered: query }); })
+      .catch((e) => { if (!dead) setState({ data: null, error: errText(e), loading: false, answered: query }); });
     return () => { dead = true; };
   }, [get, query, enabled]);
-  return state;
+  const { answered, ...fetched } = state;
+  return { ...fetched, stale: fetched.data != null && answered !== query };
+}
+
+/** The column totals a list endpoint returns (Contract A `sums`), for a header that states the
+ *  total. Asks for one row only; null until it arrives, or when the API sends no sums. */
+export function useTableSums(endpoint: string, params: Record<string, string>) {
+  const url = `${endpoint}?${toQuery({ ...params, page: "0", page_size: "1" })}`;
+  const [sums, setSums] = useState<Record<string, number> | null>(null);
+  useEffect(() => {
+    let dead = false;
+    setSums(null);
+    apiFetch<{ sums?: Record<string, number> | null }>(url)
+      .then((d) => { if (!dead) setSums(d?.sums ?? null); })
+      .catch(() => { if (!dead) setSums(null); });
+    return () => { dead = true; };
+  }, [url]);
+  return sums;
 }
 
 const overviewCache = new Map<string, Promise<Overview>>();
@@ -266,6 +330,18 @@ export const getOverview = (query: string) => cachedFetch(overviewCache, `/formu
 
 /** The overview for `params`; `enabled: false` holds the request back. */
 export const useOverview = (params: Record<string, string>, enabled = true) => useFetched(getOverview, toQuery(params), enabled);
+
+// ── Consumption and MNC products (/formulary/consumption, /formulary/mnc) ──────
+const consumptionCache = new Map<string, Promise<ConsumptionAnswer>>();
+const getConsumption = (query: string) => cachedFetch(consumptionCache, `/formulary/consumption?${query}`);
+/** IP and OP consumption by formulary status for `params`; keeps the last answer while loading. */
+export const useConsumption = (params: Record<string, string>) => useFetched(getConsumption, toQuery(params));
+
+const mncCache = new Map<string, Promise<MncAnswer>>();
+const getMnc = (query: string) => cachedFetch(mncCache, `/formulary/mnc?${query}`);
+/** HCG's MNC and immunotherapy measures for `params`; `enabled: false` (the list is not built)
+ *  holds the request back. */
+export const useMnc = (params: Record<string, string>, enabled = true) => useFetched(getMnc, toQuery(params), enabled);
 
 // ── Brand rules (/formulary/rules/*, Task 4) ──────────────────────────────────
 export type Verdict = "breach" | "watch" | "info";
@@ -279,7 +355,7 @@ export type RuleMeasure = {
   alternative: { yes: number; no: number; "not in list": number } | null;
 };
 export type RulesOverview = {
-  scope: { plant: string | null; plant_name: string | null; his_name: string | null; months: string[]; type: string; segment: string };
+  scope: ScopeEcho & { months: string[]; type: string; segment: string };
   drug_spend: { total: number; onco: number; non_onco: number };
   measures: RuleMeasure[];
   selected: string;

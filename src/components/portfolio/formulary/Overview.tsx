@@ -30,8 +30,9 @@ import { ClassesTile, DrugSpendTile, MonthTrendTile } from "./overview-cards/Dru
 import { MixTile } from "./overview-cards/Consumption";
 import { MIX_LINK_H, PositionTile, UnitRankTile } from "./overview-cards/UnitsCard";
 import { TopDoctorsTile, TopItemsTile } from "./overview-cards/TopLists";
-import { overviewScope, useMonthBefore } from "./overview-cards/shared";
-import { filterParams, useOverview, type Filters, type Meta, type View } from "./api";
+import { overviewScope, useMonthBefore, type OverviewScope } from "./overview-cards/shared";
+import { isOneUnit } from "@/lib/dashboardFilters";
+import { filterParams, useOverview, type Filters, type Meta } from "./api";
 
 const ONE_UNIT = {
   compliance: { col: 1, span: 4, row: 1 },
@@ -68,11 +69,11 @@ export function OverviewSkeleton({ network }: { network: boolean }) {
   return <OneScreenGrid ariaLabel="Formulary compliance, loading" loading skeleton={placesOf(network)}>{null}</OneScreenGrid>;
 }
 
-export default function Overview({ meta, filters, plant, onOpen }: { meta: Meta; filters: Filters; plant: string; onOpen: (v: View) => void }) {
+export default function Overview({ meta, filters, plant, onOpen }: { meta: Meta; filters: Filters; plant: string; onOpen: OverviewScope["onOpen"] }) {
   const { data, error, loading } = useOverview({ Plant: plant, ...filterParams(filters, { method: true }) });
   const before = useMonthBefore(meta, filters, plant);
   if (error) return <Notice title="Couldn't load formulary compliance">{error}</Notice>;
-  if (!data) return <OverviewSkeleton network={plant === "ALL"} />;
+  if (!data) return <OverviewSkeleton network={!isOneUnit(plant)} />;
   const s = overviewScope(data, meta, filters, plant, before, onOpen);
   const ariaLabel = `Formulary compliance${s.m.units ? " on quantity" : ""}, ${s.context}`;
   // The top-five panels ask their own list in the unit on screen (s.filters.basis). Keyed on it,

@@ -24,7 +24,7 @@ import { lakhs, pct, withSign } from "@/components/portfolio/ledger/format";
 import { LinkButton } from "@/components/portfolio/ledger/panel";
 import { errText } from "../formulary/api";
 import { CASH_COL, OOF_COL, SCHEME_COL } from "./shared";
-import { filterParams, getBrand, getBrands, isPurchases, type BrandOption, type BrandPick, type BrandSide, type Filters, type Section } from "./api";
+import { getBrand, getBrands, isPurchases, sectionParams, type BrandOption, type BrandPick, type BrandSide, type Filters, type Section } from "./api";
 
 const POP_W = 420;
 const LIMIT = 20;
@@ -52,11 +52,12 @@ const gainOf = (side: BrandSide) => (side.suggested_material == null && side.mis
 /** A brand's name as the chip and the drawers print it. */
 export const brandName = (b: Pick<BrandOption, "material" | "material_desc">) => b.material_desc || b.material;
 
-/** The query the brand list and a brand's row are asked under: the page's hospital and the other
- *  filters the open tab takes (`section`; null on the Summary), never the brand itself. Out of
- *  formulary's brands are purchases, which have no payer or patient type. */
+/** The query the brand list and a brand's row are asked under: the page's units and the other
+ *  filters the open tab takes (`section`; null on the Summary; `filters` as that tab shows them),
+ *  never the brand itself. Out of formulary's brands are purchases, which have no payer or
+ *  patient type. */
 export const brandQuery = (filters: Filters, plant: string, section: Section | null): Record<string, string> =>
-  ({ Plant: plant, ...filterParams({ ...filters, brand: null }, { cash: section === "cash", patients: !isPurchases(section) }) });
+  ({ Plant: plant, ...sectionParams(section ?? "summary", { ...filters, brand: null }) });
 
 /** The picked brand's row under `params`: undefined while it loads (or if the request failed:
  *  then nothing is claimed about it), null when the brand has no use in them. */

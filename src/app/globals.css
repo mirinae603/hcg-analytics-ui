@@ -196,11 +196,56 @@
   If we ever want to remove these styles, we need to add an explicit border
   color utility to any element that depends on these defaults.
 */
+/* The sidebar tokens as Tailwind colours: bg-sidebar, text-sidebar-ink, border-sidebar-rule, … */
+@theme inline {
+  --color-sidebar: var(--sidebar-bg);
+  --color-sidebar-raised: var(--sidebar-raised);
+  --color-sidebar-ink: var(--sidebar-ink);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-rule: var(--sidebar-rule);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-active-ink: var(--sidebar-active-ink);
+  --color-sidebar-marker: var(--sidebar-marker);
+  --color-sidebar-ai: var(--sidebar-ai);
+  --color-sidebar-focus: var(--sidebar-focus);
+}
+
 @layer base {
   /* The app header's rendered height. AppHeader measures itself and writes the real value;
      this is its height at >= lg (44px controls + 2 x 16px padding + 1px border) until then. */
   :root {
     --app-header-h: 77px;
+  }
+  /* The main menu (layout/AppSidebar): HCG's SCM Report Repository navy, the one exception to the
+     warm palette, asked for by HCG on 01-12-2026. Every text pair clears WCAG AA (4.5:1) on
+     --sidebar-bg and on --sidebar-active, and the icon colours (the coral marker, the AI Analyst's
+     own blue) clear 3:1 (tests/dashboard/sidebarTokens checks both). The widths are
+     the open menu's and the collapsed rail's; SidebarContext writes --sidebar-w from them. */
+  :root {
+    --sidebar-bg: #0E2A47;
+    --sidebar-raised: #143558;
+    --sidebar-ink: #E8EEF6;
+    --sidebar-muted: #A9BBD1;
+    --sidebar-rule: rgba(255, 255, 255, 0.10);
+    --sidebar-active: #1F5A96;
+    --sidebar-active-ink: #FFFFFF;
+    --sidebar-marker: #F2A48F;
+    --sidebar-ai: #9DB2FF;
+    --sidebar-focus: #FFFFFF;
+    --sidebar-w-open: 272px;
+    --sidebar-w-collapsed: 72px;
+  }
+  .dark {
+    --sidebar-bg: #0A1A2E;
+    --sidebar-raised: #10243D;
+    --sidebar-ink: #E3EAF3;
+    --sidebar-muted: #9AAEC6;
+    --sidebar-rule: rgba(255, 255, 255, 0.08);
+    --sidebar-active: #1A4C80;
+    --sidebar-active-ink: #FFFFFF;
+    --sidebar-marker: #E9B6A6;
+    --sidebar-ai: #9DB2FF;
+    --sidebar-focus: #FFFFFF;
   }
   *,
   ::after,

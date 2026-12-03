@@ -12,7 +12,8 @@ import type { Col } from "@/lib/kpiRegistry";
 import { Card, Head, SUB } from "@/components/portfolio/ledger/kit";
 import { inr } from "@/lib/kpiFormat";
 import { Pills, SlideOver } from "../formulary/parts";
-import { sectionParams, useTableSums, type Filters, type PatientSection } from "./api";
+import { sectionParams, type Filters, type PatientSection } from "./api";
+import { useTableSums } from "../formulary/api";
 import { doctorCols } from "./Doctors";
 import { SHARES_NOTE } from "../table/query";
 

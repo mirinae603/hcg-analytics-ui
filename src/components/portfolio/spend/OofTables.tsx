@@ -18,7 +18,8 @@ import type { Col } from "@/lib/kpiRegistry";
 import { Card, Head } from "@/components/portfolio/ledger/kit";
 import { inr } from "@/lib/kpiFormat";
 import { SlideOver } from "../formulary/parts";
-import { sectionParams, useTableSums, type Filters } from "./api";
+import { sectionParams, type Filters } from "./api";
+import { useTableSums } from "../formulary/api";
 import { codesText } from "./shared";
 import { SHARES_NOTE } from "../table/query";
 

@@ -31,9 +31,10 @@ import {
   measureOf, measureShort, plural, type Measure, type RevScope,
 } from "./shared";
 import type { Block, BucketRow, HospitalRow, TypeKey } from "./api";
+import { PAGE_NAMES } from "@/lib/appName";
 
 /** The page's name on a downloaded table. */
-const PAGE = "Revenue & margin";
+const PAGE = PAGE_NAMES.revenue;
 
 const nameOf = (u: HospitalRow) => u.his_name || u.name || u.plant;
 
@@ -142,7 +143,7 @@ export function PositionTile({ s, place }: { s: RevScope; place: Place }) {
 function HospitalsDrawer({ s, title, dr }: { s: RevScope; title: string; dr: DrawerCtl }) {
   return (
     <DetailDrawer open={dr.open} onClose={dr.close} initialTab={dr.tab} size="wide"
-      eyebrow="Revenue & margin · Overview" title={`${title} · ${s.when}`}
+      eyebrow={`${PAGE_NAMES.revenue} · Overview`} title={`${title} · ${s.when}`}
       source="computed" asOf={s.asOf} filters={filterChips(s, { hospital: false })}
       tabs={[
         { key: "units", label: "Every hospital", render: () => <UnitTable s={s} onPicked={dr.close} /> },

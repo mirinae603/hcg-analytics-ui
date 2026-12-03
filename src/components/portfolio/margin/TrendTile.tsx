@@ -16,6 +16,7 @@ import {
   type RevScope,
 } from "./shared";
 import type { TrendRow, TypeKey } from "./api";
+import { PAGE_NAMES } from "@/lib/appName";
 
 /** A trend panel shows a year at most, ending at the selected month (MonthCombo's window). */
 const TREND_MONTHS = 12;
@@ -57,7 +58,7 @@ function TrendDrawer({ s, dr }: { s: RevScope; dr: DrawerCtl }) {
   const every = monthsLabelOf(s.d, s.trend.map((r) => r.period));
   return (
     <DetailDrawer open={dr.open} onClose={dr.close} initialTab={dr.tab} size="wide"
-      eyebrow="Revenue & margin · Overview" title={`Revenue by month · ${s.where}`}
+      eyebrow={`${PAGE_NAMES.revenue} · Overview`} title={`Revenue by month · ${s.where}`}
       source="computed" asOf={s.asOf} filters={filterChips(s, { months: `${every} (every month)` })}
       tabs={[
         {

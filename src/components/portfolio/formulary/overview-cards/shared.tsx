@@ -12,6 +12,7 @@ import { F_COL, OOF_COL, NF_COL, Swatch, fmtPts, RATE_COL, FORMULARY_PAGE } from
 import { DownloadCsv, type CsvColumn } from "@/components/portfolio/table/DownloadCsv";
 import { complianceMonths, type CompMonth } from "../HcgTables";
 import { measureOf, type Measure } from "../measure";
+import { isOneUnit, oneSegment, scopeWhere, type DashboardFilters } from "@/lib/dashboardFilters";
 import {
   effectiveMethod, filterParams, gapOf, inRatioOf, monthBefore, monthLabel, monthsLabel, niceMax, payerLabel, useOverview,
   type Filters, type Meta, type Overview as OverviewData, type Split, type TrendRow, type View,
@@ -35,13 +36,14 @@ export type OverviewScope = {
   meta: Meta;
   filters: Filters;
   plant: string;
-  /** "KR Bangalore", or "All hospitals". */
+  /** "KR Bangalore", "3 hospitals", the regions picked, or "All hospitals". */
   where: string;
   /** "Aug-26", or "Apr-26 – Sep-26". */
   when: string;
   /** "KR Bangalore · Aug-26": the context after a panel's title. */
   context: string;
-  /** All hospitals together: HCG budgets each unit, so there is no budget to compare with. */
+  /** All hospitals, or several, together: HCG budgets each unit, so there is no budget to
+   *  compare with, and the layout ranks the units. */
   network: boolean;
   /** "2026-10-10". */
   asOf: string | null;
@@ -52,8 +54,8 @@ export type OverviewScope = {
   /** What the answer's amounts count (rupees or units) and how they print. `filters.basis` is
    *  the same basis, so a panel's own request (a top-five list) asks in the unit on screen. */
   m: Measure;
-  /** Moves to another tab of the page. */
-  onOpen: (v: View) => void;
+  /** Moves to another tab of the page, with a filter it asks for (a status for Items). */
+  onOpen: (v: View, patch?: Partial<DashboardFilters>) => void;
 };
 
 /** The period before `month` among the published ones; none for "All months" or the first. */
@@ -61,20 +63,21 @@ const periodBefore = (meta: Meta, month: string): string | null =>
   monthBefore([...(meta.months || [])].sort().map((period) => ({ period })), [month])?.period ?? null;
 
 /** The overview for the month before the selected one, same hospital and filters. It is the
- *  same cached query the page sends when that month is picked, so moving back costs nothing. */
+ *  same cached query the page sends when that month is picked, so moving back costs nothing.
+ *  Asked without the year: the month before April is in the year before. */
 export function useMonthBefore(meta: Meta, filters: Filters, plant: string): OverviewData | null {
   const period = periodBefore(meta, filters.month);
-  const q = useOverview({ Plant: plant, ...filterParams({ ...filters, month: period ?? "" }, { method: true }) }, period != null);
+  const q = useOverview({ Plant: plant, ...filterParams({ ...filters, month: period ?? "", fys: [] }, { method: true }) }, period != null);
   // useOverview keeps its last answer while a new one loads and after it is switched off:
   // only a settled answer for exactly that month counts.
   return period && !q.loading && q.data?.scope?.months?.length === 1 && q.data.scope.months[0] === period ? q.data : null;
 }
 
 export function overviewScope(
-  d: OverviewData, meta: Meta, filters: Filters, plant: string, before: OverviewData | null, onOpen: (v: View) => void,
+  d: OverviewData, meta: Meta, filters: Filters, plant: string, before: OverviewData | null, onOpen: OverviewScope["onOpen"],
 ): OverviewScope {
-  const network = !d.scope?.plant || d.scope.plant === "ALL";
-  const where = network ? "All hospitals" : (d.scope.his_name || d.scope.plant_name || d.scope.plant || plant);
+  const network = !isOneUnit(d.scope?.plant);
+  const where = scopeWhere(d.scope);
   const sel = d.scope?.months || [];
   const when = monthsLabel(meta, sel);
   const trend = [...(d.trend || [])].sort((a, b) => a.period.localeCompare(b.period));
@@ -99,7 +102,7 @@ export function overviewScope(
 /** HCG sets a hospital's budget for its whole drug spend, pooled. Under a narrower filter the
  *  figure is not the one the budget was set for, so it is not judged against it. */
 export const wholeSpend = (f: Filters) =>
-  f.type === "ALL" && f.segment === "ALL" && f.payer === "ALL" && effectiveMethod(f) === "pooled";
+  f.type === "ALL" && !f.segments.length && !f.payers.length && effectiveMethod(f) === "pooled";
 
 /** What formulary's share of Formulary + Out of formulary is, for a note beside that amount.
  *  Under the mean method the compliance % averages the onco and non-onco ratios and is no
@@ -143,8 +146,8 @@ export function filterChips(s: OverviewScope, o: { payer?: string; material?: st
     ...(o.hospital === false ? [] : [{ label: "Hospital", value: s.where }]),
     { label: "Month", value: s.when },
     { label: "Patients", value: f.type === "ALL" ? "IP + OP" : f.type },
-    { label: "Material", value: o.material ?? (f.segment === "ALL" ? "Onco + non-onco" : f.segment === "onco" ? "Onco" : "Non-onco") },
-    { label: "Payer", value: o.payer ?? (f.payer === "ALL" ? "All payers" : payerLabel(f.payer)) },
+    { label: "Material", value: o.material ?? (oneSegment(f) === "onco" ? "Onco" : oneSegment(f) === "non-onco" ? "Non-onco" : "Onco + non-onco") },
+    { label: "Payer", value: o.payer ?? (f.payers.length ? f.payers.map(payerLabel).join(" + ") : "All payers") },
     ...(o.method === false ? [] : [{ label: "Method", value: effectiveMethod(f) === "mean" ? "Mean of onco & non-onco" : "Pooled" }]),
     ...(s.m.units ? [{ label: "Counted in", value: s.m.label }] : []),
   ];

@@ -35,7 +35,7 @@ export function SplitTile({ d, meta, filters, scope, place }: {
   const drawer = useDrawer();
   const w = WORDS;
   const groups = groupsOf(d);
-  const filtered = filters.segment !== "ALL" || filters.type !== "ALL";
+  const filtered = filters.segments.length > 0 || filters.type !== "ALL";
   const rows: RankRow[] = groups.flatMap((g) => g.parts.map((p) => ({
     key: `${g.key}-${p.key}`, label: p.label, group: g.title, value: p.b.saving_missed, valueLabel: lakhs(p.b.saving_missed),
     aside: isNum(p.b.saving_pct) ? `${pct(p.b.saving_pct, 1)} ${w.pctWord}` : undefined,

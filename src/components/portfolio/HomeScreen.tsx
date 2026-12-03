@@ -10,6 +10,7 @@
 // rather than shown as a guess.
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { APP_NAME } from "@/lib/appName";
 import { inr } from "@/lib/kpiFormat";
 import { DASHBOARD_API_BASE_URL } from "@/utils/config";
 import { monthLabel, snapshotLabel, useWindows, windowLabel, type Window, type WindowKey, type Windows } from "@/lib/useWindows";
@@ -216,7 +217,7 @@ export default function HomeScreen() {
         </div>
 
         <div className="hm-in mt-10 pt-6 flex items-center justify-between flex-wrap gap-2" style={{ borderTop: "1px solid #e0e3eb", animationDelay: "720ms" }}>
-          <span className="text-[11.5px]" style={{ color: "#9aa0b0" }}>HCG Hospitals · Supply Chain Analytics</span>
+          <span className="text-[11.5px]" style={{ color: "#9aa0b0" }}>HCG Hospitals · {APP_NAME}</span>
           <span className="text-[11.5px]" style={{ color: "#b3b8c6" }}>Powered by Bidezy</span>
         </div>
       </div>

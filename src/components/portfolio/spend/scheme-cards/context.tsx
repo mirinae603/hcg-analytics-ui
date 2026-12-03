@@ -11,6 +11,8 @@ import { dayLabel } from "@/components/portfolio/ledger/format";
 import { monthLabel, monthsLabel } from "../../formulary/api";
 import type { TrendRow } from "../Trend";
 import type { Filters, Meta, Overview } from "../api";
+import { isOneUnit, scopeWhere } from "@/lib/dashboardFilters";
+import { materialOf } from "../shared";
 
 export { USED_COL, PROPOSED_COL, LOSS_COL, RATE_COL, SCHEME_COL, HOSPITAL_COL, BRAND_COL, DOCTOR_COL } from "../shared";
 
@@ -54,16 +56,15 @@ export type Scope = {
 };
 
 export function scopeOf(d: Overview, meta: Meta): Scope {
-  const plant = d.scope?.plant;
-  const network = !plant || plant === "ALL";
-  const where = !plant || plant === "ALL" ? "All hospitals" : (d.scope.his_name || d.scope.plant_name || plant);
+  const network = !isOneUnit(d.scope?.plant);
+  const where = scopeWhere(d.scope);
   const when = monthsLabel(meta, d.scope?.months || []);
   return { where, when, network, context: `${where} · ${when} · scheme patients`, asOf: dayLabel(d.data_as_of || meta.built_at) };
 }
 
 /** The filters a drawer's figure was computed under, shown read-only in its header. */
 export function filterChips(f: Filters, s: Scope, meta: Meta, payer = "Scheme patients (GOV)"): DrawerFilter[] {
-  const material = f.segment === "ALL" ? "All types" : (meta.categories?.find((c) => c.key === f.segment)?.label ?? f.segment);
+  const material = materialOf(meta, f, "All types");
   return [
     { label: "Hospital", value: s.where },
     { label: "Month", value: s.when },

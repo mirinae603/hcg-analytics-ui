@@ -10,6 +10,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { apiFetch, streamFetch, ApiError } from "@/utils/api";
 import { getUser } from "@/utils/auth";
 import { BASIS_OPTIONS, type Basis } from "@/context/BasisContext";
+import { PAGE_NAMES } from "@/lib/appName";
 
 const ACTIVE_KEY = "hcg_ai_active_session_v3"; // which tab was open — NOT chat content
 /** How long a FAST turn may go without a single event before it is called hung. Every step,
@@ -62,7 +63,10 @@ export type AiMsg = {
  *  defaults for the Jun–Aug 2026 report tools only, so a sales question asked from the
  *  Formulary page is not clamped to a month the sales tables do not have. `filters.basis` is
  *  the Value ↔ Quantity switch as the screen applies it: "value" on a tab that is rupees only
- *  whatever the switch says (Brand rules, a list ranked by rupees). */
+ *  whatever the switch says (Brand rules, a list ranked by rupees). `plant` is "ALL", one SAP code
+ *  or a comma list of them. `segment` and `payer` are one key or, when several are picked, a comma
+ *  list; `region`, `status`, `mnc` and `fy` are the dashboards' list filters, each a comma list (the
+ *  backend keeps a list as a screen-only fact the report tools cannot apply). */
 export type AiPageContext = {
   page: "formulary" | "spend" | "executive" | "revenue";
   label: string;
@@ -72,7 +76,10 @@ export type AiPageContext = {
   monthLabel?: string;
   plant?: string;
   hospital?: string;
-  filters?: { type?: string; segment?: string; payer?: string; method?: string; basis?: Basis };
+  filters?: {
+    type?: string; segment?: string; payer?: string; method?: string; basis?: Basis;
+    region?: string; status?: string; mnc?: string; fy?: string;
+  };
 };
 
 /** Each page's name, for a context sent without a label of its own: the chat's pill and its
@@ -82,7 +89,7 @@ const PAGE_LABELS: Record<AiPageContext["page"], string> = {
   formulary: "Formulary compliance",
   spend: "Spend analysis",
   executive: "Executive overview",
-  revenue: "Revenue & margin",
+  revenue: PAGE_NAMES.revenue,
 };
 
 // The backend keeps only fixed values from the context (app/ai/page_context.py normalise drops
@@ -99,17 +106,25 @@ function ctxText(v: unknown, max: number, span = false): string | undefined {
     .replace(/\s+/g, " ").trim().slice(0, max).trim();
   return s || undefined;
 }
+// A list (several units, regions or statuses) is longer than one value: up to the backend's 40
+// parts (app/ai/page_context.py _LIST_MAX), so a long pick is never cut mid-code, which would make
+// the backend drop the whole list.
+const CTX_LIST_MAX = 240;
 function cleanPageContext(c: AiPageContext): AiPageContext {
   // The label is always a string: the chat splits it to word its prompt.
   const out: AiPageContext = { page: c.page, label: ctxText(c.label, 80) || PAGE_LABELS[c.page] || "This page" };
   for (const k of ["section", "view", "month", "monthLabel", "plant", "hospital"] as const) {
-    const v = ctxText(c[k], 80, k === "monthLabel");
+    const v = ctxText(c[k], k === "plant" ? CTX_LIST_MAX : 80, k === "monthLabel");
     if (v) out[k] = v;
   }
   if (c.filters) {
     const f: NonNullable<AiPageContext["filters"]> = {};
     for (const k of ["type", "segment", "payer", "method"] as const) {
       const v = ctxText(c.filters[k], 40);
+      if (v) f[k] = v;
+    }
+    for (const k of ["region", "status", "mnc", "fy"] as const) {
+      const v = ctxText(c.filters[k], CTX_LIST_MAX);
       if (v) f[k] = v;
     }
     // The basis is one of the switch's own keys, so it is matched, not cleaned: any other

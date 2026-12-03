@@ -13,9 +13,10 @@ export default function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  // Slim icon rail is a fixed 86px; the KPI flyout panel floats over content as an
-  // overlay, so the main area only ever offsets by the rail width.
-  const mainContentMargin = "lg:ml-[88px]";
+  // The main menu is open (272px) or collapsed to an icon rail (72px) on a desktop; SidebarContext
+  // publishes its width as --sidebar-w, so the page moves with it. Below lg the menu is
+  // off-canvas and the page keeps the whole width.
+  const mainContentMargin = "lg:ml-[var(--sidebar-w,272px)]";
 
   // Gate every dashboard route — redirect to /signin when there is no valid session.
   const { isLoggedIn, isChecking } = useAuth();
@@ -35,7 +36,7 @@ export default function AdminLayout({
         <Backdrop />
         {/* Main Content Area */}
         <div
-          className={`flex-1 min-w-0 transition-all  duration-300 ease-in-out ${mainContentMargin}`}
+          className={`flex-1 min-w-0 transition-[margin-left] duration-300 ease-in-out ${mainContentMargin}`}
         >
           {/* Header */}
           <AppHeader />

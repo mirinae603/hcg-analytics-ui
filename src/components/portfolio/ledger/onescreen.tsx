@@ -100,6 +100,9 @@ export function PanelSkeleton({ place }: { place: Place }) {
   return <div aria-hidden="true" className={`${p.className} rounded-[20px] animate-pulse`} style={{ ...p.style, background: SKELETON }} />;
 }
 
+/** How an answer still on screen while a new one loads is drawn: dimmed (with aria-busy on it). */
+export const staleStyle = (stale: boolean): React.CSSProperties => ({ opacity: stale ? 0.6 : 1, transition: "opacity .2s ease" });
+
 export function OneScreenGrid({ ariaLabel, loading = false, stale = false, skeleton = [], children }: {
   /** What the grid shows, for screen readers: "Formulary compliance, KR Bangalore, Aug-26". */
   ariaLabel: string;
@@ -114,7 +117,7 @@ export function OneScreenGrid({ ariaLabel, loading = false, stale = false, skele
   return (
     <div role="region" aria-label={ariaLabel} aria-busy={loading || stale || undefined}
       className="grid gap-3 grid-cols-1 md:grid-cols-2 md:grid-flow-dense fit:grid-cols-12 fit:grid-rows-3 fit:h-full fit:min-h-0"
-      style={{ opacity: stale ? 0.6 : 1, transition: "opacity .2s ease" }}>
+      style={staleStyle(stale)}>
       {loading ? skeleton.map((p) => <PanelSkeleton key={`${p.row}-${p.col}`} place={p} />) : children}
     </div>
   );
