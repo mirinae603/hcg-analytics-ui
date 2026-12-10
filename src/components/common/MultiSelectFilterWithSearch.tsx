@@ -1,6 +1,6 @@
 "use client";
 // The searchable multi-select every dashboard filter uses (Year, Month, Region, Unit, Patients,
-// Material, Payer, Formulary status, MNC), as in HCG's payer list: a chip in the filter strip's
+// Material, Payer, Payer group, Formulary status, MNC), as in HCG's payer list: a chip in the filter strip's
 // style ("Unit  3 units ▾") that opens a panel with a search box, a "Select All" box over the
 // options the search shows, and a ticked list. Edits are staged in the panel: Apply, or closing it
 // by a click outside, commits them; Escape leaves the filter as it was. Nothing ticked cannot be
@@ -11,18 +11,20 @@
 // A filter the open tab does not apply is drawn as the strip's locked chip (dashed, with a lock,
 // the reason as its title and read out to a screen reader), never as a chip that changes nothing.
 // The panel is anchored with Headless UI (portalled, so the strip's sideways scroll cannot clip
-// it, and flipped when it would run off the screen). Search, Select All and the words on the chip
-// are ./multiSelect, which the node tests check.
+// it, and flipped when it would run off the screen). A filter may offer presets above the list
+// (the MNC chip's "Overall MNC products"): a click sets the panel's pick to that preset. Search,
+// Select All, presets and the words on the chip are ./multiSelect, which the node tests check.
 import React, { useEffect, useId, useRef, useState } from "react";
 import { Popover, PopoverButton, PopoverPanel } from "@headlessui/react";
 import { TbChevronDown, TbLock, TbSearch } from "react-icons/tb";
 import { CARD, CORAL, CORAL_INK, INK, LINE, RULE, SUB } from "@/components/portfolio/ledger/kit";
 import { CHIP_CLASS, chipStyle } from "@/components/portfolio/ledger/chip";
 import {
-  SEARCH_FROM, chipText, committed, draftOf, filterOptions, selectAllState, toggleAllVisible, toggleOne, type MultiOption,
+  SEARCH_FROM, applyPreset, chipText, committed, draftOf, filterOptions, isPreset, selectAllState, toggleAllVisible, toggleOne,
+  type MultiOption, type MultiPreset,
 } from "./multiSelect";
 
-export type { MultiOption };
+export type { MultiOption, MultiPreset };
 
 export type MultiSelectProps = {
   /** The muted word on the chip: "Unit". */
@@ -47,9 +49,13 @@ export type MultiSelectProps = {
   /** False when [] means nothing picked rather than every option (the Year: a year picked shows
    *  its every month, no year the latest). A whole pick then stays a pick. Default true. */
   emptyMeansAll?: boolean;
+  /** Ready-made picks offered above the list. */
+  presets?: MultiPreset[];
 };
 
-function LockedChip({ label, shows, why }: { label: string; shows: string; why: string }) {
+/** A filter the open tab does not apply: dashed, with a lock, the reason as its title (shared with
+ *  the search filters, SearchSelectFilter). */
+export function LockedChip({ label, shows, why }: { label: string; shows: string; why: string }) {
   const id = useId();
   return (
     <span className={CHIP_CLASS} style={chipStyle(true)} title={why} data-locked="" aria-describedby={id}>
@@ -104,6 +110,20 @@ function Panel({ p, close }: { p: MultiSelectProps; close: () => void }) {
               placeholder="Search" className="w-full h-8 rounded-lg pl-8 pr-2 text-[12.5px] focus:outline-none"
               style={{ border: `1px solid ${RULE}`, color: INK }} />
           </div>
+        </div>
+      )}
+      {!!p.presets?.length && (
+        <div role="group" aria-label={`${p.label} presets`} className="flex flex-wrap gap-1.5 px-3 pt-2.5">
+          {p.presets.map((pre) => {
+            const on = isPreset(draft, pre, p.options);
+            return (
+              <button key={pre.key} type="button" aria-pressed={on} onClick={() => setDraft(applyPreset(pre, p.options))}
+                className="h-6 rounded-full px-2.5 text-[11.5px] font-semibold"
+                style={{ border: `1px solid ${on ? INK : RULE}`, background: on ? INK : CARD, color: on ? CARD : INK }}>
+                {pre.label}
+              </button>
+            );
+          })}
         </div>
       )}
       <label className="flex items-center gap-2 px-3.5 pt-2.5 pb-2 text-[12.5px] font-semibold cursor-pointer" style={{ color: INK, borderBottom: `1px solid ${LINE}` }}>

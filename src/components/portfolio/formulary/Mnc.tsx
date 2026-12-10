@@ -1,10 +1,11 @@
 "use client";
 // Formulary Compliance — MNC products tab. HCG's list of MNC and immunotherapy products (received
 // 31-10-2026) applied to the IP and OP sales lines of every month, at cost (units sold on the
-// quantity view), for HCG's four asks: MNC Immunotherapy, Indian Immunotherapy, Overall
-// Immunotherapy, and "Overall MNC Products" served both ways, Overall MNC (incl. MNC
-// immunotherapy) and MNC (excl. immunotherapy), because HCG has not said which it means; those
-// two cards say so. Every filter on the strip applies, the MNC filter included.
+// quantity view), for HCG's measures in HCG's order: Overall MNC products (the whole list: MNC
+// immunotherapy + Indian immunotherapy + MNC non-immunotherapy — HCG: "overall is 100; within
+// that split"), MNC immunotherapy, Indian immunotherapy, Overall immunotherapy and MNC
+// (non-immunotherapy), each named as the answer names it. Every filter on the strip applies, the
+// MNC filter included (its presets pick a measure's groups).
 //
 // From one /formulary/mnc answer: the five measure cards, a 100% bar of the four disjoint groups
 // for the selection and for each region, then unit-wise and region-wise tables of the five
@@ -26,7 +27,7 @@ import { Notice, SlideOver } from "./parts";
 import { measureOf, perBasis, type Measure } from "./measure";
 import SplitFigure from "./SplitFigure";
 import { Notes } from "./Consumption";
-import { drillGroups, listedPlaces, readingNote, regionGroups, type MncAnswer, type MncMeasure } from "./consumption";
+import { drillGroups, listedPlaces, regionGroups, type MncAnswer, type MncMeasure } from "./consumption";
 import { filterParams, useMnc, type Filters, type Meta } from "./api";
 
 const KpiTable = dynamic(() => import("../KpiTable"), { ssr: false, loading: () => <div className="p-6">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-10 rounded-lg bg-gray-50 animate-pulse mb-2" />)}</div> });
@@ -113,7 +114,7 @@ export default function Mnc({ meta, filters, plant, options }: { meta: Meta; fil
 
       <section aria-label="HCG's MNC measures" className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
         {data.measures.map((x) => (
-          <SplitFigure key={x.key} label={x.label} all={x.amount} ip={x.ip} op={x.op} m={m} note={readingNote(x)}
+          <SplitFigure key={x.key} label={x.label} all={x.amount} ip={x.ip} op={x.op} m={m}
             share={{ pct: x.share_pct, of: "the selection's sales" }}
             onOpen={!stale && drillGroups(x.groups, filters.mnc) ? () => openMeasure(x) : undefined} opens="its items" />
         ))}
@@ -189,13 +190,11 @@ function MncTable({ caption, slice, d, m, mnc, busy = false, rows, total, onMeas
             <th scope="col" className="px-2.5 py-1.5 text-[10.5px] font-semibold uppercase text-left align-bottom" style={{ ...sticky, background: CARD, letterSpacing: ".08em" }}>{slice}</th>
             {d.measures.map((x) => {
               const can = !busy && !!drillGroups(x.groups, mnc);
-              const note = readingNote(x);
               return (
                 <th key={x.key} scope="col" className={th} style={{ letterSpacing: ".06em", minWidth: 112 }}>
-                  <button type="button" disabled={!can} onClick={() => onMeasure(x)} title={note ?? undefined}
-                    aria-label={`${x.label}${note ? ` (${note})` : ""}. Opens its items`}
+                  <button type="button" disabled={!can} onClick={() => onMeasure(x)} aria-label={`${x.label}. Opens its items`}
                     className="text-right uppercase font-semibold rounded-[6px] hover:underline focus-visible:outline focus-visible:outline-2">
-                    {x.label}{note ? " *" : ""}
+                    {x.label}
                   </button>
                 </th>
               );
@@ -233,9 +232,6 @@ function MncTable({ caption, slice, d, m, mnc, busy = false, rows, total, onMeas
           )}
         </tbody>
       </table>
-      {d.measures.some((x) => readingNote(x)) && (
-        <p className="text-[11px] mt-2" style={{ color: SUB }}>* Two readings of HCG&apos;s &ldquo;Overall MNC Products&rdquo;: HCG to confirm which.</p>
-      )}
     </div>
   );
 }

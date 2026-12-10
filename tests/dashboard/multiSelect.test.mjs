@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  SEARCH_FROM, chipText, committed, draftOf, filterOptions, normalise, selectAllState, toggleAllVisible, toggleOne,
+  SEARCH_FROM, applyPreset, chipText, committed, draftOf, filterOptions, isPreset, normalise, selectAllState, toggleAllVisible, toggleOne,
 } from "../../src/components/common/multiSelect.ts";
 
 const UNITS = [
@@ -71,4 +71,20 @@ test("the chip says all, one name, or how many", () => {
   assert.equal(chipText(["HC06"], UNITS, "All units", "units"), "HCG DR, Bangalore");
   assert.equal(chipText(["HC05", "HS01", "HC06"], UNITS, "All units", "units"), "3 units");
   assert.equal(chipText(["ZZ01"], UNITS, "All units", "units"), "ZZ01");
+});
+
+test("a preset sets the pick to its groups that can be picked, in the options' order, and shows pressed while the pick is it", () => {
+  const MNC = [
+    { key: "mnc-immuno", label: "MNC immunotherapy" }, { key: "indian-immuno", label: "Indian immunotherapy" },
+    { key: "mnc-other", label: "MNC non-immunotherapy" }, { key: "not-listed", label: "Not on MNC list" },
+  ];
+  const overall = { key: "overall-mnc", label: "Overall MNC products", keys: ["mnc-other", "mnc-immuno", "indian-immuno"] };
+  const immuno = { key: "immuno-all", label: "Overall immunotherapy", keys: ["mnc-immuno", "indian-immuno", "gone"] };
+  assert.deepEqual(applyPreset(overall, MNC), ["mnc-immuno", "indian-immuno", "mnc-other"]);
+  assert.deepEqual(applyPreset(immuno, MNC), ["mnc-immuno", "indian-immuno"], "a key the list does not offer is left out");
+  assert.equal(isPreset(["indian-immuno", "mnc-immuno"], immuno, MNC), true, "in any order");
+  assert.equal(isPreset(["mnc-immuno", "indian-immuno", "mnc-other"], immuno, MNC), false);
+  assert.equal(isPreset(applyPreset(overall, MNC), overall, MNC), true);
+  // Applied, the preset is a pick like any other: committed as the filter's value.
+  assert.deepEqual(committed(applyPreset(overall, MNC), [], MNC), ["mnc-immuno", "indian-immuno", "mnc-other"]);
 });

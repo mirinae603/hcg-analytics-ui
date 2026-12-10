@@ -25,8 +25,9 @@ test("group one is the Compliance Dashboard: three dashboards and their tabs, ex
     ["Spend Analysis", "/spend", [
       "Summary /spend", "Scheme brands /spend?section=scheme", "Cash & TPA margin /spend?section=cash",
       "Out of formulary /spend?section=oof", "Prices /spend?section=prices", "Generic vs branded /spend?section=generic",
+      "Duplicate molecules /spend?section=duplicates",
     ]],
-    ["IP & OP Revenue", "/revenue", ["Overview /revenue", "Items /revenue?view=items"]],
+    ["IP & OP Revenue", "/revenue", ["Overview /revenue", "Items /revenue?view=items", "Molecule margin /revenue?view=molecules"]],
   ]);
   assert.equal(menu[1].key, "other");
   assert.equal(menu[1].label, "Other analytics");
@@ -80,6 +81,9 @@ test("the trail names the group, the dashboard and the tab on screen", () => {
   assert.deepEqual(activeTrail(menu, "/formulary", "?view=scheme"), { group: "compliance", item: "/formulary", leaf: "/formulary?view=scheme" });
   assert.deepEqual(activeTrail(menu, "/spend", ""), { group: "compliance", item: "/spend", leaf: "/spend" });
   assert.deepEqual(activeTrail(menu, "/revenue", "?view=items&unit=HC05"), { group: "compliance", item: "/revenue", leaf: "/revenue?view=items" });
+  // The two views added 09-12: Duplicate molecules (Spend) and Molecule margin (Revenue).
+  assert.deepEqual(activeTrail(menu, "/spend", "?section=duplicates&month=2026-08"), { group: "compliance", item: "/spend", leaf: "/spend?section=duplicates" });
+  assert.deepEqual(activeTrail(menu, "/revenue", "?view=molecules"), { group: "compliance", item: "/revenue", leaf: "/revenue?view=molecules" });
   assert.deepEqual(activeTrail(menu, "/executive", ""), { group: "other", item: "/executive" });
   assert.deepEqual(activeTrail(menu, "/inventory", ""), { group: "other", item: "/inventory" });
   assert.deepEqual(activeTrail(menu, "/kpi/near-expiry", ""), { group: "other", item: "/inventory", leaf: "/kpi/near-expiry" });

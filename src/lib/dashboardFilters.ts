@@ -4,7 +4,9 @@
 //
 // One parameter per filter in the address bar and in the API, a comma list for several values
 // (?unit=HC05,HC06&region=Karnataka&fy=2026-27&month=2026-07,2026-08&type=IP&segment=onco
-// &payer=CASH&status=out-of-formulary&mnc=mnc-immuno). An empty list is every value, and so is
+// &payer=GOV&pgroup=GOV:cghs&status=out-of-formulary&mnc=mnc-immuno&item=101158), or a "|" list
+// where the values are names that may hold a comma (&mfr=PFIZER|ZYDUS&generic=VITAMIN B1, B6, B12).
+// An empty list is every value, and so is
 // picking every value, so a default leaves its parameter out of the link and of the request (and
 // the request keeps the cache key it always had). The names are the ones the Executive overview's
 // drill links already carry (?month=&type=&segment=), so those links open here unchanged.
@@ -16,7 +18,7 @@
 //
 // Pure (no React, relative imports only): the node tests load it.
 import { fyLabel, fyOptions, monthsIn, parseFy } from "./fiscalYear";
-import type { Applicability, FilterKey } from "./filterApplicability";
+import { WHY, type Applicability, type FilterKey } from "./filterApplicability";
 
 export type PatientType = "ALL" | "IP" | "OP";
 
@@ -33,28 +35,58 @@ export type DashboardFilters = {
   /** Material types: onco, non-onco, consumables. */
   segments: string[];
   payers: string[];
+  /** Payer groups within the payers picked (HCG's 'Payer Group Mapping'), as `<BUCKET>:<slug>`
+   *  keys ("GOV:cghs"): a payer with none of its groups picked stays whole (backend
+   *  app/api/line_filters.py). */
+  payerGroups: string[];
   /** Formulary statuses: formulary, non-formulary, out-of-formulary, not-in-master. */
   statuses: string[];
   /** MNC list groups: mnc-immuno, indian-immuno, mnc-other, not-listed. */
   mnc: string[];
+  /** The search picks, each narrowing to the items it selects (fields AND, values OR): SAP
+   *  material codes, manufacturer names and generic (molecule) names as /search/options names
+   *  them. */
+  items: string[];
+  manufacturers: string[];
+  generics: string[];
 };
 
 export const EMPTY_FILTERS: DashboardFilters = {
-  units: [], regions: [], fys: [], month: "", type: "ALL", segments: [], payers: [], statuses: [], mnc: [],
+  units: [], regions: [], fys: [], month: "", type: "ALL", segments: [], payers: [], payerGroups: [], statuses: [], mnc: [],
+  items: [], manufacturers: [], generics: [],
 };
 
 /** Each filter's name in the address bar. */
 export const URL_KEYS = {
   units: "unit", regions: "region", fys: "fy", month: "month", type: "type",
-  segments: "segment", payers: "payer", statuses: "status", mnc: "mnc",
+  segments: "segment", payers: "payer", payerGroups: "pgroup", statuses: "status", mnc: "mnc",
+  items: "item", manufacturers: "mfr", generics: "generic",
 } as const;
 
 export const LIST_SEP = ",";
+/** The separator of a list of names (manufacturers, generics), which may hold a comma
+ *  ("VITAMIN B1, B6, B12"); the backend refuses a name holding it. */
+export const NAME_SEP = "|";
+/** At most this many values per search filter, as the backend's SEARCH_MAX_PICKS. */
+export const SEARCH_MAX_PICKS = 50;
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 const PLANT = /^[A-Z]{2}\d{2}$/;
+const MATERIAL = /^\d{5,8}$/;
+const PAYER_GROUP = /^([^:]+):([a-z0-9-]+)$/;
 
-type ListKey = "units" | "regions" | "fys" | "segments" | "payers" | "statuses" | "mnc";
-const LIST_KEYS: readonly ListKey[] = ["units", "regions", "fys", "segments", "payers", "statuses", "mnc"];
+type ListKey = "units" | "regions" | "fys" | "segments" | "payers" | "payerGroups" | "statuses" | "mnc" | "items" | "manufacturers" | "generics";
+const LIST_KEYS: readonly ListKey[] = ["units", "regions", "fys", "segments", "payers", "payerGroups", "statuses", "mnc", "items", "manufacturers", "generics"];
+/** The search filters, each typed ahead against /search/options. */
+export type SearchKey = "items" | "manufacturers" | "generics";
+const SEARCH_KEYS: readonly SearchKey[] = ["items", "manufacturers", "generics"];
+/** Each list's separator, in the link and in the request. */
+export const LIST_SEP_OF: Record<ListKey, string> = {
+  units: LIST_SEP, regions: LIST_SEP, fys: LIST_SEP, segments: LIST_SEP, payers: LIST_SEP, payerGroups: LIST_SEP,
+  statuses: LIST_SEP, mnc: LIST_SEP, items: LIST_SEP, manufacturers: NAME_SEP, generics: NAME_SEP,
+};
+
+/** The payer (bucket) a payer-group key is under: "GOV" for "GOV:cghs". */
+export const bucketOf = (groupKey: string): string => groupKey.slice(0, groupKey.indexOf(":"));
 
 /** How a link's value is read, per list: the spelling the options use, or null for a value that
  *  cannot be one. Whether the tab offers it is fitFilters' to check. */
@@ -64,11 +96,18 @@ const READ: Record<ListKey, (s: string) => string | null> = {
   fys: parseFy,
   segments: (s) => s.toLowerCase(),
   payers: (s) => s.toUpperCase(),
+  payerGroups: (s) => {
+    const m = PAYER_GROUP.exec(s.trim().replace(/:\s*/, ":").toLowerCase());
+    return m ? `${m[1].trim().toUpperCase()}:${m[2]}` : null;
+  },
   statuses: (s) => s.toLowerCase(),
   mnc: (s) => s.toLowerCase(),
+  items: (s) => (MATERIAL.test(s) ? s : null),
+  manufacturers: (s) => s.replace(/\s+/g, " "),
+  generics: (s) => s.replace(/\s+/g, " "),
 };
 
-const parts = (v: string | null | undefined) => (v ?? "").split(LIST_SEP).map((s) => s.trim()).filter(Boolean);
+const parts = (v: string | null | undefined, sep = LIST_SEP) => (v ?? "").split(sep).map((s) => s.trim()).filter(Boolean);
 const unique = (xs: string[]) => [...new Set(xs)];
 
 function readMonth(v: string | null): string | null {
@@ -85,8 +124,8 @@ export function readFilters(search: string): Partial<DashboardFilters> {
   const q = new URLSearchParams(search);
   const out: Partial<DashboardFilters> = {};
   for (const k of LIST_KEYS) {
-    const v = unique(parts(q.get(URL_KEYS[k])).map(READ[k]).filter((x): x is string => !!x));
-    if (v.length) out[k] = v;
+    const v = unique(parts(q.get(URL_KEYS[k]), LIST_SEP_OF[k]).map(READ[k]).filter((x): x is string => !!x));
+    if (v.length) out[k] = (SEARCH_KEYS as readonly string[]).includes(k) ? v.slice(0, SEARCH_MAX_PICKS) : v;
   }
   const month = readMonth(q.get(URL_KEYS.month));
   if (month) out.month = month;
@@ -101,7 +140,7 @@ export function readFilters(search: string): Partial<DashboardFilters> {
  *  open on next month). */
 export function writeFilters(url: URL, f: DashboardFilters, o: { latest: string | null }): void {
   const set = (key: string, value: string) => (value ? url.searchParams.set(key, value) : url.searchParams.delete(key));
-  for (const k of LIST_KEYS) set(URL_KEYS[k], f[k].join(LIST_SEP));
+  for (const k of LIST_KEYS) set(URL_KEYS[k], f[k].join(LIST_SEP_OF[k]));
   set(URL_KEYS.month, !f.fys.length && f.month === o.latest ? "" : f.month);
   set(URL_KEYS.type, f.type === "ALL" ? "" : f.type);
 }
@@ -112,6 +151,14 @@ export function writeFilters(url: URL, f: DashboardFilters, o: { latest: string 
 export type Option = { key: string; label: string };
 export type UnitOption = { plant: string; name: string; his_name?: string | null; region: string };
 export type RegionOption = { key: string; label: string; units: string[] };
+/** A payer group, under the payer (bucket) it belongs to; a group HCG lists under two payers
+ *  (Corporate PSU) is one option per payer. Payers with one group (Cash, Not in payer master) have
+ *  none: their payer is the pick. */
+export type PayerGroupOption = { bucket: string; key: string; label: string };
+/** An MNC measure holding several MNC groups ("Overall MNC products"), offered as a preset. */
+export type MncPreset = { key: string; label: string; groups: string[] };
+/** An option with the muted words after it (the payer a group is under). */
+export type HintedOption = Option & { hint?: string };
 
 /** What a tab offers, from its own meta answer: every list as the API sends it. `months` oldest
  *  first. */
@@ -122,8 +169,10 @@ export type FilterOptions = {
   monthLabels: Record<string, string>;
   segments: Option[];
   payers: Option[];
+  payerGroups: PayerGroupOption[];
   statuses: Option[];
   mnc: Option[];
+  mncPresets: MncPreset[];
 };
 
 /** `picked` in `allowed`'s order; [] when every allowed value is picked (no filter). */
@@ -165,13 +214,58 @@ export function fitFilters(f: DashboardFilters, o: FilterOptions, applies?: Appl
   const month = f.month === "ALL" ? "ALL" : picked.join(LIST_SEP);
   const list = (k: "segments" | "payers" | "statuses" | "mnc", key: FilterKey, opts: Option[]) =>
     (on(key) ? keepIn(f[k], allowedOf(opts, key, applies)) : f[k]);
+  const payers = list("payers", "payer", o.payers);
+  // Only the payers the tab applies decide its groups: a payer held for other tabs while this one
+  // locks Payer must not (the tab's fixed payers do: the scheme views' GOV).
+  const groupBuckets = impliedBuckets({ payers: on("payer") ? payers : [] }, applies);
   return {
     units, regions, fys, month, type: f.type,
     segments: list("segments", "segment", o.segments),
-    payers: list("payers", "payer", o.payers),
+    payers,
+    payerGroups: on("payerGroup") ? fitPayerGroups(f.payerGroups, o, groupBuckets) : f.payerGroups,
     statuses: list("statuses", "status", o.statuses),
     mnc: list("mnc", "mnc", o.mnc),
+    // The server checks search picks (an unknown one is a 400 naming it); the chip asks for their
+    // names and drops a pick the data no longer holds (SearchSelectFilter, searchSelect.reconcilePicks).
+    items: f.items, manufacturers: f.manufacturers, generics: f.generics,
   };
+}
+
+/** The payer-group picks a tab can take: only groups it offers, under the payers in play
+ *  (`buckets`), in the options' order; a payer whose every group is picked is the payer whole, so
+ *  its groups are dropped (the request then keeps the cache key it always had). */
+function fitPayerGroups(picked: readonly string[], o: Pick<FilterOptions, "payerGroups">, buckets: readonly string[]): string[] {
+  const want = new Set(picked);
+  const offered = o.payerGroups.filter((g) => buckets.includes(g.bucket));
+  const kept = offered.filter((g) => want.has(g.key));
+  const whole = new Set(buckets.filter((b) => {
+    const of = offered.filter((g) => g.bucket === b);
+    return of.length > 0 && of.every((g) => want.has(g.key));
+  }));
+  return kept.filter((g) => !whole.has(g.bucket)).map((g) => g.key);
+}
+
+/** The payers (buckets) whose groups the Payer group filter offers on a tab: the payers picked;
+ *  with none picked, the tab's fixed payers (the payerGroup rule's `only`: the scheme views' GOV,
+ *  Cash & TPA's two) when its Payer rule is fixed or locked; else none, and the filter waits for a
+ *  payer to be picked. */
+export function impliedBuckets(f: Pick<DashboardFilters, "payers">, applies?: Applicability): string[] {
+  if (f.payers.length) return [...f.payers];
+  const payer = applies?.payer, group = applies?.payerGroup;
+  const fixed = !!payer && (!payer.applies || !!payer.only);
+  return fixed && group?.applies && group.only ? [...group.only] : [];
+}
+
+/** What the Payer group chip offers: the groups of the payers in play (impliedBuckets), each with
+ *  its payer's name as a hint (a group under two payers is listed under each), or, when there is
+ *  none to offer, why it is locked (`locked`) and what the locked chip shows (`shows`). */
+export function payerGroupChoices(o: Pick<FilterOptions, "payers" | "payerGroups">, f: Pick<DashboardFilters, "payers">,
+  applies?: Applicability): { options: HintedOption[]; locked?: string; shows?: string } {
+  const buckets = impliedBuckets(f, applies);
+  if (!buckets.length) return { options: [], locked: WHY.payerGroupNeedsPayer, shows: "Pick a payer first" };
+  const payerName = (b: string) => o.payers.find((p) => p.key === b)?.label ?? b;
+  const options = o.payerGroups.filter((g) => buckets.includes(g.bucket)).map((g) => ({ key: g.key, label: g.label, hint: payerName(g.bucket) }));
+  return options.length ? { options } : { options, locked: WHY.payerGroupOneGroup, shows: "One group" };
 }
 
 /** The months a selection covers among `months` (oldest first): the months picked, every month
@@ -208,22 +302,27 @@ export function shownFilters<F extends DashboardFilters>(f: F, o: FilterOptions,
     type: off("type") ? "ALL" : fitted.type,
     segments: off("segment") ? [] : fitted.segments,
     payers: off("payer") ? [] : fitted.payers,
+    payerGroups: off("payerGroup") ? [] : fitted.payerGroups,
     statuses: off("status") ? [] : fitted.statuses,
     mnc: off("mnc") ? [] : fitted.mnc,
+    items: off("item") ? [] : fitted.items,
+    manufacturers: off("manufacturer") ? [] : fitted.manufacturers,
+    generics: off("generic") ? [] : fitted.generics,
   };
 }
 
 /** The query parameters of a tab's filters, only those that narrow: Month, FY, Region, Type,
- *  Segment, Payer, Status, Mnc; with `applies`, only the filters the tab applies (and the values
- *  its rule allows). A tab's shownFilters already hold nothing else, so they need no `applies`.
- *  The unit travels on its own (`Plant`, unitsParam: KpiTable's `plant`). */
+ *  Segment, Payer, PayerGroup, Status, Mnc, Item, Manufacturer, Generic; with `applies`, only the
+ *  filters the tab applies (and the values its rule allows: for a payer group, the payers it may be
+ *  under). A tab's shownFilters already hold nothing else, so they need no `applies`. The unit
+ *  travels on its own (`Plant`, unitsParam: KpiTable's `plant`). */
 export function apiParams(f: DashboardFilters, applies?: Applicability): Record<string, string> {
   const p: Record<string, string> = {};
-  const put = (key: FilterKey, param: string, values: readonly string[]) => {
+  const put = (key: FilterKey, param: string, values: readonly string[], sep = LIST_SEP, ruled: (v: string) => string = (v) => v) => {
     const rule = applies?.[key] ?? { applies: true };
     if (!rule.applies) return;
-    const v = rule.only ? values.filter((x) => rule.only!.includes(x)) : values;
-    if (v.length) p[param] = v.join(LIST_SEP);
+    const v = rule.only ? values.filter((x) => rule.only!.includes(ruled(x))) : values;
+    if (v.length) p[param] = v.join(sep);
   };
   if (f.month) p.Month = f.month;
   put("year", "FY", f.fys);
@@ -231,8 +330,12 @@ export function apiParams(f: DashboardFilters, applies?: Applicability): Record<
   if ((applies?.type.applies ?? true) && f.type !== "ALL") p.Type = f.type;
   put("segment", "Segment", f.segments);
   put("payer", "Payer", f.payers);
+  put("payerGroup", "PayerGroup", f.payerGroups, LIST_SEP_OF.payerGroups, bucketOf);
   put("status", "Status", f.statuses);
   put("mnc", "Mnc", f.mnc);
+  put("item", "Item", f.items, LIST_SEP_OF.items);
+  put("manufacturer", "Manufacturer", f.manufacturers, LIST_SEP_OF.manufacturers);
+  put("generic", "Generic", f.generics, LIST_SEP_OF.generics);
   return p;
 }
 
@@ -245,16 +348,21 @@ export const unitsParam = listParam;
 /** The list filters the AI chat's page context carries, as the screen applies them. Segment and
  *  payer are "ALL", one key or a comma list: the backend (app/ai/page_context.py) passes one value
  *  on to the report tools and names a list as a screen filter they cannot apply, so a pick of two
- *  payers is never read as every payer. Region, status, MNC group and year are left out when none
- *  is picked. A page with its own payer rule (Scheme brands, Brand rules, Spend) overrides payer. */
-export function aiListFilters(f: Pick<DashboardFilters, "segments" | "payers" | "regions" | "statuses" | "mnc" | "fys">) {
+ *  payers is never read as every payer. Region, payer group, status, MNC group, year and the
+ *  search picks are left out when none is picked; manufacturers and generics are "|" lists, as in
+ *  the request. A page with its own payer rule (Scheme brands, Brand rules, Spend) overrides payer. */
+export function aiListFilters(f: Pick<DashboardFilters, "segments" | "payers" | "payerGroups" | "regions" | "statuses" | "mnc" | "fys" | SearchKey>) {
   return {
     segment: listParam(f.segments),
     payer: listParam(f.payers),
     region: f.regions.join(LIST_SEP) || undefined,
+    pgroup: f.payerGroups.join(LIST_SEP_OF.payerGroups) || undefined,
     status: f.statuses.join(LIST_SEP) || undefined,
     mnc: f.mnc.join(LIST_SEP) || undefined,
     fy: f.fys.join(LIST_SEP) || undefined,
+    item: f.items.join(LIST_SEP_OF.items) || undefined,
+    mfr: f.manufacturers.join(LIST_SEP_OF.manufacturers) || undefined,
+    generic: f.generics.join(LIST_SEP_OF.generics) || undefined,
   };
 }
 
@@ -270,6 +378,9 @@ function listWords(keys: readonly string[], opts: readonly Option[], noun: strin
   const label = (k: string) => opts.find((o) => o.key === k)?.label ?? k;
   return keys.length <= 2 ? keys.map(label).join(" + ") : `${keys.length} ${noun}`;
 }
+
+/** A count with its noun: "1 item", "3 items". */
+const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** The units in words: one unit's HCG (HIS) name, "Karnataka · 3 units", "Karnataka", or
  *  "All hospitals". */
@@ -296,9 +407,10 @@ export function monthsWords(list: readonly string[], o: Pick<FilterOptions, "mon
 }
 
 /** The selection a tab shows, in words, for the right end of its filter strip: "Karnataka ·
- *  3 units · FY 2026-27: Jun-26 – Aug-26 · IP only · Onco · Out of formulary · MNC
- *  immunotherapy". Only the filters the tab applies; `extra` words go after (a page's own: the
- *  method, "₹ in lakhs"). `f` is the tab's shown filters (shownFilters). */
+ *  3 units · FY 2026-27: Jun-26 – Aug-26 · IP only · Onco · GOV · Payer group: CGHS · Out of
+ *  formulary · MNC immunotherapy · 2 items · PFIZER · PACLITAXEL". Only the filters the tab
+ *  applies; `extra` words go after (a page's own: the method, "₹ in lakhs"). `f` is the tab's
+ *  shown filters (shownFilters). Manufacturers and generics are their own names. */
 export function selectionWords(f: DashboardFilters, o: FilterOptions, applies: Applicability, extra: (string | null | undefined)[] = []): string {
   const on = (k: FilterKey) => applies[k].applies;
   const months = monthsWords(shownMonths(f, o.months), o);
@@ -309,8 +421,13 @@ export function selectionWords(f: DashboardFilters, o: FilterOptions, applies: A
     on("type") && f.type !== "ALL" ? `${f.type} only` : null,
     on("segment") && f.segments.length ? listWords(f.segments, o.segments, "material types") : null,
     on("payer") && f.payers.length ? listWords(f.payers, o.payers, "payers") : null,
+    on("payerGroup") && f.payerGroups.length
+      ? (f.payerGroups.length <= 2 ? `Payer group: ${listWords(f.payerGroups, o.payerGroups, "")}` : `${f.payerGroups.length} payer groups`) : null,
     on("status") && f.statuses.length ? listWords(f.statuses, o.statuses, "statuses") : null,
     on("mnc") && f.mnc.length ? listWords(f.mnc, o.mnc, "MNC groups") : null,
+    on("item") && f.items.length ? counted(f.items.length, "item", "items") : null,
+    on("manufacturer") && f.manufacturers.length ? listWords(f.manufacturers, [], "manufacturers") : null,
+    on("generic") && f.generics.length ? listWords(f.generics, [], "molecules") : null,
     ...extra,
   ].filter(Boolean).join(" · ");
 }

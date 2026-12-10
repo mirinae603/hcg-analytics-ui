@@ -147,7 +147,7 @@ export function filterChips(s: OverviewScope, o: { payer?: string; material?: st
     { label: "Month", value: s.when },
     { label: "Patients", value: f.type === "ALL" ? "IP + OP" : f.type },
     { label: "Material", value: o.material ?? (oneSegment(f) === "onco" ? "Onco" : oneSegment(f) === "non-onco" ? "Non-onco" : "Onco + non-onco") },
-    { label: "Payer", value: o.payer ?? (f.payers.length ? f.payers.map(payerLabel).join(" + ") : "All payers") },
+    { label: "Payer", value: o.payer ?? (f.payers.length ? f.payers.map((p) => payerLabel(p)).join(" + ") : "All payers") },
     ...(o.method === false ? [] : [{ label: "Method", value: effectiveMethod(f) === "mean" ? "Mean of onco & non-onco" : "Pooled" }]),
     ...(s.m.units ? [{ label: "Counted in", value: s.m.label }] : []),
   ];

@@ -44,6 +44,7 @@ export function buildMenu(o: { isAdmin: boolean; revenueHistoryName: string; rev
         { name: "Out of formulary", title: "Margin missed on brands outside the formulary", href: "/spend?section=oof", icon: "oof" },
         { name: "Prices", title: "The same product bought at different prices, by supplier and hospital", href: "/spend?section=prices", icon: "prices" },
         { name: "Generic vs branded", title: "What originator brands cost above generics, and where they sit in the formulary", href: "/spend?section=generic", icon: "generic" },
+        { name: "Duplicate molecules", title: "The same molecule, strength and form under several brands: cost per unit and an indicative saving", href: "/spend?section=duplicates", icon: "duplicates" },
       ],
     },
     {
@@ -51,6 +52,7 @@ export function buildMenu(o: { isAdmin: boolean; revenueHistoryName: string; rev
       children: [
         { name: "Overview", title: "Revenue and margin on one screen", href: "/revenue", icon: "overview" },
         { name: "Items", title: "Every item sold, with its revenue, cost and margin", href: "/revenue?view=items", icon: "items" },
+        { name: "Molecule margin", title: "Revenue, cost and margin per molecule, with its brands", href: "/revenue?view=molecules", icon: "molecules" },
       ],
     },
   ];

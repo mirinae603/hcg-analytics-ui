@@ -1,8 +1,9 @@
 "use client";
-// IP & OP Revenue — ONE static page with in-page tabs (Overview | Items), framed like the
-// Formulary page: one slim bar with the title and the tabs, one strip of filters, then the
-// content. The Overview fills exactly one desktop screen with charts; the Items tab scrolls
-// under the same bar and strip. The active tab lives in `?view=` and is synced with
+// IP & OP Revenue — ONE static page with in-page tabs (Overview | Items | Molecule margin), framed
+// like the Formulary page: one slim bar with the title and the tabs, one strip of filters, then
+// the content. The Overview fills exactly one desktop screen with charts; Items and Molecule
+// margin (HCG's new list #4: revenue, cost and margin per molecule, with its brands) scroll under
+// the same bar and strip. The active tab lives in `?view=` and is synced with
 // history.replaceState (lib/urlState replaceUrl; no useSearchParams, which needs a Suspense
 // boundary under static export).
 //
@@ -10,8 +11,8 @@
 // sheet's method: revenue = total MRP of the HIS pharmacy sales lines, margin = MRP − cost,
 // margin % = margin ÷ MRP. The older Dec–May page (/revenueMargin) stays as the history.
 //
-// The filters are the dashboards' shared ones (lib/dashboardFilters), all of them applied on both
-// tabs; their options come from GET /revenue/meta, so the Unit filter offers only the units with
+// The filters are the dashboards' shared ones (lib/dashboardFilters), all of them applied on every
+// tab; their options come from GET /revenue/meta, so the Unit filter offers only the units with
 // sales. They live in the address bar beside ?view= (a link opens the page on them: the Executive
 // overview's drill links carry ?month=&type=&segment=); a link's month the sales do not hold
 // falls back to the latest. The Value ↔ Quantity switch is the header's global basis (volume views
@@ -38,6 +39,7 @@ import { replaceUrl } from "@/lib/urlState";
 import FilterBar from "./FilterBar";
 import Overview, { OverviewSkeleton } from "./Overview";
 import Items from "./Items";
+import Molecules from "./Molecules";
 import {
   VIEWS, filterParams, getRevenueMeta, optionsOf, overviewQuery, readView, useRevenueOverview,
   type Filters, type LoadError, type RevenueMeta, type View,
@@ -125,9 +127,10 @@ export default function RevenuePage() {
   // from here is read against it. A soft hint the user can remove from the chat. A hook: it
   // runs before anything below decides what to render.
   const months = shown && meta ? shownMonths(shown, meta.months) : [];
-  // The switch reaches the Overview's size views only; the Items list shows value and units side
-  // by side, ranked by MRP, so it is sent as value there (what the tab applies, as Formulary does).
-  const inUnits = basis === "qty" && view === "overview";
+  // The switch reaches the Overview's size views and Molecule margin's amounts; the Items list
+  // shows value and units side by side, ranked by MRP, so it is sent as value there (what the tab
+  // applies, as Formulary does).
+  const inUnits = basis === "qty" && (view === "overview" || view === "molecules");
   useAiPageContext(d && options && shown && view && months.length ? {
     page: "revenue",
     label: `${TITLE} · ${VIEWS.find((v) => v.key === view)?.label ?? view}${inUnits ? " · by quantity" : ""}`,
@@ -173,8 +176,8 @@ export default function RevenuePage() {
   } else if (!d || !view || !shown) {
     content = tab === "overview" ? <OverviewSkeleton network={network} /> : <Skeleton />;
   } else {
-    content = view === "overview"
-      ? <Overview d={d} plant={plant} basis={basis} stale={q.loading} onOpen={setPicked} />
+    content = view === "overview" ? <Overview d={d} plant={plant} basis={basis} stale={q.loading} onOpen={setPicked} />
+      : view === "molecules" ? <Molecules filterParams={filterParams(shown)} plant={plant} basis={basis} context={`${whereWords(shown, options!)} · ${monthsWords(months, options!)}`} />
       : <Items d={d} filters={shown} plant={plant} />;
   }
 

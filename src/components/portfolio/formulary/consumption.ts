@@ -104,12 +104,11 @@ export function segmentBars(a: Pick<ConsumptionAnswer, "columns" | "by_segment">
 // ─────────────────────────────────────────────────────────────────────────────
 // MNC products
 // ─────────────────────────────────────────────────────────────────────────────
-/** One of HCG's asks, the sum of its groups: `amount` on the basis, `share_pct` of the total. */
+/** One of HCG's measures, the sum of its groups, in HCG's order (backend item_tags MNC_MEASURES):
+ *  Overall MNC products (the whole list), MNC immunotherapy, Indian immunotherapy, Overall
+ *  immunotherapy, MNC (non-immunotherapy). `amount` on the basis, `share_pct` of the total. */
 export type MncMeasure = {
   key: string; label: string; groups: string[];
-  /** One of the two readings of "Overall MNC Products" HCG is to confirm (backend item_tags
-   *  MNC_TO_CONFIRM). */
-  to_confirm?: boolean;
   amount: number; ip: number; op: number; lines: number; items: number; share_pct: number | null;
 };
 /** One of the four disjoint groups (the three on HCG's list, and "Not on MNC list"). */
@@ -128,12 +127,6 @@ export type MncAnswer = {
   notes?: string[];
   data_as_of?: string | null;
 };
-
-/** HCG has not said whether "Overall MNC Products" includes MNC immunotherapy, so both readings
- *  are served, flagged `to_confirm` by the answer, and each card says the reading is still to be
- *  confirmed. */
-export const READING_NOTE = "HCG to confirm which reading";
-export const readingNote = (x: Pick<MncMeasure, "to_confirm">): string | null => (x.to_confirm ? READING_NOTE : null);
 
 /** Each group's place among the groups on HCG's list (those a measure counts), in the answer's
  *  order; null for a group no measure counts (Not on MNC list). The tab colours by this place, not

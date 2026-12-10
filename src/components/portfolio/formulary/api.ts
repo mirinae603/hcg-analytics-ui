@@ -14,7 +14,7 @@ import type { Region } from "@/context/RegionContext";
 import { basisParam, type Basis } from "@/context/BasisContext";
 import {
   EMPTY_FILTERS, apiParams, oneSegment,
-  type DashboardFilters, type FilterOptions, type Option, type RegionOption, type UnitOption,
+  type DashboardFilters, type FilterOptions, type MncPreset, type Option, type PayerGroupOption, type RegionOption, type UnitOption,
 } from "@/lib/dashboardFilters";
 import type { ConsumptionAnswer, MncAnswer } from "./consumption";
 
@@ -50,7 +50,35 @@ export function readView(search: string): View | null {
  *  predates the switch asks for what it always did. */
 export type Filters = DashboardFilters & { method: Method; basis?: Basis };
 
-export type Meta = {
+/** How each month's payers were found: by the bill's payer id in HCG's payer master ("id"), or,
+ *  for a month whose sales file carries no payer id, by name (HCG's earlier method, no payer
+ *  group). */
+export type PayerMethod = "id" | "name";
+
+/** The payer and MNC options every dashboard's meta sends (/formulary/meta, /revenue/meta,
+ *  /spend/meta; backend app/api/line_filters.py): the payers the data holds, with their names;
+ *  the payer groups under each (none for a payer with one group); HCG's MNC measures that hold
+ *  several groups; and each month's payer method. Optional: an older API sends none. */
+export type LineMeta = {
+  payers?: string[];
+  payer_options?: Option[];
+  payer_groups?: (PayerGroupOption & { bucket_label?: string })[];
+  mnc_presets?: MncPreset[];
+  payer_methods?: Record<string, PayerMethod>;
+};
+
+/** The Payer, Payer group and MNC presets a page's filters offer, from its meta: the payers the
+ *  data holds (an older API's bare keys otherwise), each named as every chart names it. */
+export function lineOptions(meta: LineMeta): Pick<FilterOptions, "payers" | "payerGroups" | "mncPresets"> {
+  const payers = meta.payer_options ?? (meta.payers ?? []).map((p) => ({ key: p, label: p }));
+  return {
+    payers: payers.map((o) => ({ key: o.key, label: payerLabel(o.key, o.label) })),
+    payerGroups: (meta.payer_groups ?? []).map((g) => ({ bucket: g.bucket, key: g.key, label: g.label })),
+    mncPresets: meta.mnc_presets ?? [],
+  };
+}
+
+export type Meta = LineMeta & {
   months: string[];
   latest: string | null;
   month_labels?: Record<string, string>;
@@ -62,13 +90,13 @@ export type Meta = {
   segments?: { key: string; label: string }[];
   /** The material types the item-level tabs take: onco, non-onco and consumables. */
   consumption_segments?: Option[];
-  payers?: string[];
   /** The formulary statuses drug lines have (HCG's Item Master), for the Status filter. */
   statuses?: Option[];
   /** HCG's MNC list groups, for the MNC filter; [] until the MNC list is built. */
   mnc_groups?: Option[];
-  /** HCG's MNC asks, each a set of the groups above; [] until the MNC list is built. */
-  mnc_measures?: { key: string; label: string; groups: string[]; to_confirm?: boolean }[];
+  /** HCG's MNC measures in HCG's order (Overall MNC products — the whole list — first), each a set
+   *  of the groups above; [] until the MNC list is built. */
+  mnc_measures?: { key: string; label: string; groups: string[] }[];
   /** Which MNC list the groups come from; null until it is built. */
   mnc_list?: { source_file?: string | null; built_at?: string | null; items?: number | null } | null;
   methods?: { key: string; label: string }[];
@@ -142,14 +170,24 @@ export type UnitMixTotal = {
   nf_share_pct: number | null;
 };
 
-/** One payer's consumption (the spend email's payer-wise view; HCG's S5 'Summary' sheet). */
+/** One payer group within a payer (HCG's 'Payer Group Mapping'): `key` is `<BUCKET>:<slug>`, the
+ *  Payer group filter's. */
+export type PayerGroupRow = {
+  key: string; label: string; total: number; drugs: number; consumables: number;
+  share_pct: number | null; compliance_pct: number | null;
+};
+/** One payer's consumption (the spend email's payer-wise view; HCG's S5 'Summary' sheet), with
+ *  its payer groups ([] for a payer with one group). `label` and `groups` are absent from an older
+ *  API. */
 export type PayerRow = {
-  payer: "CASH" | "CASH(TPA)" | "GOV" | "ALL" | string;
+  payer: "CASH" | "CASH(TPA)" | "GOV" | "NOT IN PAYER MASTER" | "ALL" | string;
+  label?: string;
   onco: number; non_onco: number; consumables: number; drugs: number; total: number;
   share_pct: number | null;
   onco_ip: number; onco_op: number; non_onco_ip: number; non_onco_op: number;
   formulary: number; out_of_formulary: number; non_formulary: number;
   compliance_pct: number | null;
+  groups?: PayerGroupRow[];
 };
 export type PayerClassRow = {
   formulary_class: string; payer: string;
@@ -224,8 +262,8 @@ export function plantParam(region: Region): string {
 }
 
 /** What the page's filters offer, from /formulary/meta: its units and regions, its months, the
- *  three material types (consumables are taken on the item-level tabs), the payers, the statuses
- *  drug lines have and HCG's MNC groups. */
+ *  three material types (consumables are taken on the item-level tabs), the payers and their
+ *  groups, the statuses drug lines have, and HCG's MNC groups with the measures holding several. */
 export function optionsOf(meta: Meta): FilterOptions {
   return {
     units: meta.units ?? [],
@@ -233,9 +271,9 @@ export function optionsOf(meta: Meta): FilterOptions {
     months: meta.months ?? [],
     monthLabels: meta.month_labels ?? {},
     segments: meta.consumption_segments ?? meta.segments ?? [],
-    payers: (meta.payers ?? []).map((p) => ({ key: p, label: payerLabel(p) })),
     statuses: meta.statuses ?? [],
     mnc: meta.mnc_groups ?? [],
+    ...lineOptions(meta),
   };
 }
 
@@ -309,21 +347,32 @@ export function useFetched<T>(get: (query: string) => Promise<T>, query: string,
   return { ...fetched, stale: fetched.data != null && answered !== query };
 }
 
-/** The column totals a list endpoint returns (Contract A `sums`), for a header that states the
- *  total. Asks for one row only; null until it arrives, or when the API sends no sums. */
-export function useTableSums(endpoint: string, params: Record<string, string>) {
+/** What a list endpoint answers beside its rows, for a header that states it: the column totals
+ *  (Contract A `sums`) and any block of its own (/formulary/items' `compliance`). Asks for one row
+ *  only; null until it arrives, or when the request fails. */
+export function useTableHead<T extends object = object>(endpoint: string, params: Record<string, string>) {
   const url = `${endpoint}?${toQuery({ ...params, page: "0", page_size: "1" })}`;
-  const [sums, setSums] = useState<Record<string, number> | null>(null);
+  const [head, setHead] = useState<(T & { sums?: Record<string, number> | null }) | null>(null);
   useEffect(() => {
     let dead = false;
-    setSums(null);
-    apiFetch<{ sums?: Record<string, number> | null }>(url)
-      .then((d) => { if (!dead) setSums(d?.sums ?? null); })
-      .catch(() => { if (!dead) setSums(null); });
+    setHead(null);
+    apiFetch<T & { sums?: Record<string, number> | null }>(url)
+      .then((d) => { if (!dead) setHead(d ?? null); })
+      .catch(() => { if (!dead) setHead(null); });
     return () => { dead = true; };
   }, [url]);
-  return sums;
+  return head;
 }
+
+/** The column totals a list endpoint returns (Contract A `sums`); null until they arrive, or when
+ *  the API sends none. */
+export const useTableSums = (endpoint: string, params: Record<string, string>) => useTableHead(endpoint, params)?.sums ?? null;
+
+/** The compliance of the items a /formulary/items list holds (whatever statuses it lists), on the
+ *  basis: Formulary ÷ (Formulary + Out of formulary). */
+export type ItemsCompliance = {
+  formulary: number; out_of_formulary: number; non_formulary: number; pooled_pct: number | null; basis?: Basis; note?: string;
+};
 
 const overviewCache = new Map<string, Promise<Overview>>();
 export const getOverview = (query: string) => cachedFetch(overviewCache, `/formulary/overview?${query}`);
@@ -372,9 +421,14 @@ const getRulesOverview = (query: string) => cachedFetch(rulesCache, `/formulary/
 /** The brand-rules overview for `params` (+ Measure); keeps the last answer while loading. */
 export const useRulesOverview = (params: Record<string, string>) => useFetched(getRulesOverview, toQuery(params));
 
-/** A payer code from HIS, spelt out for a reader: both pages' filters, charts and drawers name
- *  CASH(TPA) as "Insurance (TPA)". GOV schemes keep their code, as HCG's reports print it. */
-export const payerLabel = (p: string) => (p === "CASH" ? "Cash" : p === "CASH(TPA)" ? "Insurance (TPA)" : p);
+/** The payers (buckets) spelt out for a reader: every page's filters, charts and drawers name
+ *  CASH(TPA) as "Insurance (TPA)"; credit bills whose payer id is not in HCG's payer master are
+ *  "Not in payer master". GOV schemes keep their code, as HCG's reports print it. The server's
+ *  labels (app/api/line_filters.py PAYER_LABELS: its columns, facets and scope chips) are the same;
+ *  this map names the payers of the answers that send a code only (the charts' rows). */
+const PAYER_LABELS: Record<string, string> = { CASH: "Cash", "CASH(TPA)": "Insurance (TPA)", "NOT IN PAYER MASTER": "Not in payer master" };
+/** A payer's name: the page's own, else `fallback` (the server's), else the code. */
+export const payerLabel = (p: string, fallback?: string) => PAYER_LABELS[p] ?? fallback ?? p;
 
 /** "Aug-26" for '2026-08' (from meta), else the period itself. */
 export const monthLabel = (meta: Meta | null, m: string) => meta?.month_labels?.[m] ?? m;

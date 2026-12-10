@@ -11,7 +11,7 @@ import { Swatch } from "./parts";
 import type { Measure } from "./measure";
 import { IP_COL, OP_COL } from "../margin/shared";
 
-export default function SplitFigure({ label, color, hatched, all, ip, op, m, note, share, strong, onOpen, opens }: {
+export default function SplitFigure({ label, color, hatched, all, ip, op, m, share, strong, onOpen, opens }: {
   label: string;
   /** The series hue the figure is drawn in elsewhere on the tab (its legend key); none for a total. */
   color?: string;
@@ -20,8 +20,6 @@ export default function SplitFigure({ label, color, hatched, all, ip, op, m, not
   ip: number;
   op: number;
   m: Measure;
-  /** A small line under the parts ("HCG to confirm which reading"). */
-  note?: string | null;
   /** The figure's share of the whole, said after the parts. */
   share?: { pct: number | null; of: string };
   /** The total card: on the selection wash. */
@@ -48,7 +46,6 @@ export default function SplitFigure({ label, color, hatched, all, ip, op, m, not
         <span className="flex items-center gap-1.5 min-w-0" title={`OP ${m.exact(op)}`}><Swatch color={OP_COL} /><span style={{ color: SUB }}>OP</span><span className="truncate" style={{ color: INK }}>{m.short(op)}</span></span>
       </span>
       {share && <span className="block text-[11px] mt-1.5 tabular-nums" style={{ color: SUB }}>{pct(share.pct, 1)} of {share.of}</span>}
-      {note && <span className="block text-[11px] mt-1 font-medium" style={{ color: SUB }}>{note}</span>}
     </>
   );
   const style: React.CSSProperties = { background: strong ? SEL_BG : CARD, border: `1px solid ${LINE}`, boxShadow: SH_CARD };
@@ -56,7 +53,7 @@ export default function SplitFigure({ label, color, hatched, all, ip, op, m, not
   if (!onOpen) return <div className={cls} style={style}>{body}</div>;
   return (
     <button type="button" onClick={onOpen} className={`${cls} hcg-row focus-visible:outline focus-visible:outline-2`} style={style}
-      aria-label={`${label}: ${m.exact(all)}; IP ${m.exact(ip)}, OP ${m.exact(op)}${share ? `; ${pct(share.pct, 1)} of ${share.of}` : ""}${note ? `; ${note}` : ""}${opens ? `. Opens ${opens}` : ""}`}>
+      aria-label={`${label}: ${m.exact(all)}; IP ${m.exact(ip)}, OP ${m.exact(op)}${share ? `; ${pct(share.pct, 1)} of ${share.of}` : ""}${opens ? `. Opens ${opens}` : ""}`}>
       {body}
     </button>
   );

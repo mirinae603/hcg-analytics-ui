@@ -25,7 +25,8 @@ import { TbDownload } from "react-icons/tb";
 import { CARD, CORAL, CORAL_INK, CORAL_MARK, INK, LINE, PILL_SHADOW, PILL_TRACK, RULE, SAGE, SEL_BG, STONE, SUB } from "@/components/portfolio/ledger/kit";
 import { DrawerSection, type DrawerFilter } from "@/components/portfolio/ledger/DetailDrawer";
 import { dayLabel, isNum, lakhs, pct, rupeesExact } from "@/components/portfolio/ledger/format";
-import { csvCell, saveBlob } from "@/components/portfolio/table/exportCsv";
+import { saveBlob } from "@/components/portfolio/table/exportCsv";
+import { csvCell } from "@/components/portfolio/table/csvText";
 import { useSelectHospital } from "@/context/RegionContext";
 import { BASIS_OPTIONS, type Basis } from "@/context/BasisContext";
 import { PAGE_NAMES } from "@/lib/appName";
@@ -329,7 +330,7 @@ export type ExactColumn<T> = {
 const csvHeading = (col: Pick<ExactColumn<unknown>, "label" | "unit">) =>
   col.unit && !col.label.toLowerCase().includes(col.unit) ? `${col.label}, ${col.unit}` : col.label;
 
-/** An ExactTable as CSV text, by the app's export rules (table/exportCsv): a BOM so Excel reads
+/** An ExactTable as CSV text, by the app's export rules (table/csvText): a BOM so Excel reads
  *  ₹, CRLF line ends, RFC 4180 quoting, raw numbers, and text a spreadsheet would run as a
  *  formula defused. */
 export function exactCsv<T>(rows: T[], columns: ExactColumn<T>[]): string {

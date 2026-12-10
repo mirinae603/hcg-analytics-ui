@@ -5,7 +5,8 @@ import type { AiMsg } from "@/context/AiChatContext";
 // its own way, which is why the export shipped "2,025", "total_qty" and "plant" long after
 // the screen was correct.
 import { codeFirst, fmtValue, humanLabels, hospitalise, kindOf } from "@/lib/aiFormat";
-import { csvCell, saveBlob } from "@/components/portfolio/table/exportCsv";
+import { saveBlob } from "@/components/portfolio/table/exportCsv";
+import { csvCell } from "@/components/portfolio/table/csvText";
 
 export type Turn = { question: string; answer: string; figures: any[]; tables: NonNullable<AiMsg["table"]>[] };
 

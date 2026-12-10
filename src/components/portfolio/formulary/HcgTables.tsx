@@ -173,9 +173,9 @@ export function consumptionRows(d: OverviewData): ConsumptionRow[] {
 export const consumptionScope = (d: OverviewData) =>
   d.consumption?.scope_note || "Drugs only. Every payer and both segments; Month, hospital and patient type apply.";
 
-const PAYER_ORDER: Record<string, number> = { CASH: 0, "CASH(TPA)": 1, GOV: 2, ALL: 9 };
+const PAYER_ORDER: Record<string, number> = { CASH: 0, "CASH(TPA)": 1, GOV: 2, "NOT IN PAYER MASTER": 3, ALL: 9 };
 
-/** The payer rows in a fixed order (cash, cash TPA, GOV, then the total). */
+/** The payer rows in a fixed order (cash, cash TPA, GOV, not in payer master, then the total). */
 export function payerRows(d: OverviewData): PayerRow[] {
   return [...(d.by_payer?.rows ?? [])].sort((a, b) => (PAYER_ORDER[a.payer] ?? 5) - (PAYER_ORDER[b.payer] ?? 5));
 }

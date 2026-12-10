@@ -3,8 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  CONSUMABLES, READING_NOTE, columnGroups, drillGroups, headlineCards, listedPlaces, readingNote,
-  regionGroups, segmentBars, tableColumns,
+  CONSUMABLES, columnGroups, drillGroups, headlineCards, listedPlaces, regionGroups, segmentBars, tableColumns,
 } from "../../src/components/portfolio/formulary/consumption.ts";
 
 const block = (o) => ({ lines: 1, ...o });
@@ -59,12 +58,13 @@ test("segment bars carry every column's amount and the segment's own total", () 
 });
 
 // ── MNC ──────────────────────────────────────────────────────────────────────
+// HCG's measures in HCG's order, as /formulary/mnc sends them: Overall MNC products is the whole list.
 const MEASURES = [
-  { key: "mnc-immuno", label: "MNC Immunotherapy", groups: ["mnc-immuno"] },
-  { key: "indian-immuno", label: "Indian Immunotherapy", groups: ["indian-immuno"] },
-  { key: "immuno-all", label: "Overall Immunotherapy", groups: ["mnc-immuno", "indian-immuno"] },
-  { key: "mnc-incl-immuno", label: "Overall MNC (incl. MNC immunotherapy)", groups: ["mnc-immuno", "mnc-other"], to_confirm: true },
-  { key: "mnc-excl-immuno", label: "MNC (excl. immunotherapy)", groups: ["mnc-other"], to_confirm: true },
+  { key: "overall-mnc", label: "Overall MNC products", groups: ["mnc-immuno", "indian-immuno", "mnc-other"] },
+  { key: "mnc-immuno", label: "MNC immunotherapy", groups: ["mnc-immuno"] },
+  { key: "indian-immuno", label: "Indian immunotherapy", groups: ["indian-immuno"] },
+  { key: "immuno-all", label: "Overall immunotherapy", groups: ["mnc-immuno", "indian-immuno"] },
+  { key: "mnc-other", label: "MNC (non-immunotherapy)", groups: ["mnc-other"] },
 ];
 const GROUPS = [
   { key: "mnc-immuno", label: "MNC immunotherapy" },
@@ -72,13 +72,6 @@ const GROUPS = [
   { key: "mnc-other", label: "MNC non-immunotherapy" },
   { key: "not-listed", label: "Not on MNC list" },
 ];
-
-test("both readings of 'Overall MNC' say HCG is to confirm, as the answer flags them; the others say nothing", () => {
-  assert.deepEqual(MEASURES.filter((m) => readingNote(m)).map((m) => m.key), ["mnc-incl-immuno", "mnc-excl-immuno"]);
-  assert.equal(readingNote(MEASURES[4]), READING_NOTE);
-  assert.equal(readingNote({ to_confirm: false }), null);
-  assert.equal(readingNote({}), null, "an answer without the flag says nothing");
-});
 
 test("groups are coloured by their place on HCG's list, whatever their keys; the rest has no place", () => {
   assert.deepEqual(listedPlaces({ measures: MEASURES, groups: GROUPS }),
@@ -95,11 +88,11 @@ test("a measure opens on its groups, narrowed to the MNC filter's; nothing when 
 });
 
 test("a region's four groups: the single-group measures, and the rest of its total not on the list", () => {
-  const row = { measures: { "mnc-immuno": 30, "indian-immuno": 12, "immuno-all": 42, "mnc-incl-immuno": 38, "mnc-excl-immuno": 8 }, total: 100 };
+  const row = { measures: { "overall-mnc": 50, "mnc-immuno": 30, "indian-immuno": 12, "immuno-all": 42, "mnc-other": 8 }, total: 100 };
   const g = regionGroups({ measures: MEASURES, groups: GROUPS }, row);
   assert.deepEqual(g, { "mnc-immuno": 30, "indian-immuno": 12, "mnc-other": 8, "not-listed": 50 });
   assert.equal(Object.values(g).reduce((a, b) => a + b, 0), row.total, "the four add up to the region's total");
   // The MNC filter picks only listed groups: the region's total is theirs, nothing is left over.
-  const only = regionGroups({ measures: MEASURES, groups: GROUPS }, { measures: { "mnc-immuno": 30, "indian-immuno": 0, "immuno-all": 30, "mnc-incl-immuno": 30, "mnc-excl-immuno": 0 }, total: 30 });
+  const only = regionGroups({ measures: MEASURES, groups: GROUPS }, { measures: { "overall-mnc": 30, "mnc-immuno": 30, "indian-immuno": 0, "immuno-all": 30, "mnc-other": 0 }, total: 30 });
   assert.equal(only["not-listed"], 0);
 });

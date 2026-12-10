@@ -1,7 +1,8 @@
 "use client";
 // The formulary filters, as the one slim strip under the page bar: the dashboards' shared chips
 // (portfolio/dashboard/DashboardFilterBar: year, months, region, units, patients, material, payer,
-// formulary status, MNC group) and this page's own, the compliance Method. Page-level on purpose
+// payer group, formulary status, MNC group, item, manufacturer, generic: the search chips search
+// the sales) and this page's own, the compliance Method. Page-level on purpose
 // (like ScopeToggle, not CardCategoryFilter): each one changes what "compliance" MEANS, so every
 // chart on the Overview must always be answering the same question. Options come from
 // /formulary/meta; what the figures count is the header's Value ↔ Quantity switch, said in the
@@ -60,7 +61,7 @@ export default function FilterBar({ meta, options, filters, onChange, view }: {
   ];
 
   return (
-    <DashboardFilterBar options={options} filters={filters} applies={applies} extra={[methodChip]} tail={tail}
+    <DashboardFilterBar options={options} filters={filters} applies={applies} extra={[methodChip]} tail={tail} searchSource="sales"
       onChange={(f) => onChange({ ...filters, ...f })} />
   );
 }

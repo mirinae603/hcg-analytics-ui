@@ -10,12 +10,13 @@
 // still render — the cards that need them hide.
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/utils/api";
-import { errText, payerLabel, toQuery, type ScopeEcho as UnitsEcho } from "../formulary/api";
+import { errText, lineOptions, toQuery, type LineMeta, type ScopeEcho as UnitsEcho } from "../formulary/api";
 import {
   EMPTY_FILTERS, LIST_SEP, apiParams, shownFilters, shownMonths,
   type DashboardFilters, type FilterOptions, type Option, type RegionOption, type UnitOption,
 } from "@/lib/dashboardFilters";
 import { leavesNothing, spendApplies } from "@/lib/filterApplicability";
+import type { DuplicatesMeta } from "./duplicates/api";
 
 /** The sections read from patients' bills (HIS sales lines): they have doctors, payers and
  *  patient types. Out of formulary is read from purchases (GRN) and has vendors instead. */
@@ -74,18 +75,28 @@ export const INSIGHT_VIEWS: Record<InsightSection, { key: View; label: string }[
 };
 export const isInsight = (s: string | null): s is InsightSection => s === "prices" || s === "generic";
 
+/** Duplicate molecules (backend app/api/duplicates.py, HCG's new list #2): the same molecule,
+ *  strength and form sold under several brands, read from patients' bills (every payer, drugs
+ *  only) with an options list of its own (/spend/duplicates/meta) and no brand switch: the Item
+ *  chip is its item pick, and the Brand filter does not apply. */
+export const DUPLICATES = "duplicates";
+export type DuplicatesSection = typeof DUPLICATES;
+
 /** What the page's section tabs offer: the Summary first (HCG's KR spend mail on one screen of
- *  charts, read from the margin sections' overviews), the three margin sections, then the two
- *  purchase analyses. `Section` stays the three with a margin of their own, so the tables keyed
- *  on it need no Summary or purchase-analysis entry. */
-export type PageSection = "summary" | Section | InsightSection;
+ *  charts, read from the margin sections' overviews), the three margin sections, the two
+ *  purchase analyses, then Duplicate molecules. `Section` stays the three with a margin of their
+ *  own, so the tables keyed on it need no Summary, purchase-analysis or duplicates entry. */
+export type PageSection = "summary" | Section | InsightSection | DuplicatesSection;
 export const PAGE_SECTIONS: { key: PageSection; label: string; title: string }[] = [
   { key: "summary", label: "Summary", title: "Every part of HCG's spend margin missed report, on one screen" },
   ...SECTIONS,
   ...INSIGHT_SECTIONS,
+  { key: DUPLICATES, label: "Duplicate molecules", title: "The same molecule, strength and form under several brands: cost per unit and an indicative saving" },
 ];
 const SUMMARY_VIEWS: { key: View; label: string }[] = [{ key: "overview", label: "Summary" }];
-export const pageViews = (s: PageSection) => (s === "summary" ? SUMMARY_VIEWS : isInsight(s) ? INSIGHT_VIEWS[s] : VIEWS[s]);
+const DUPLICATES_VIEWS: { key: View; label: string }[] = [{ key: "overview", label: "Duplicate molecules" }];
+export const pageViews = (s: PageSection) =>
+  (s === "summary" ? SUMMARY_VIEWS : s === DUPLICATES ? DUPLICATES_VIEWS : isInsight(s) ? INSIGHT_VIEWS[s] : VIEWS[s]);
 
 /** `?section=&view=` as the page's state. No section is the Summary. A link written while the
  *  page had an Attis section ('?section=attis', or '?view=consumption' from when it was the
@@ -123,7 +134,11 @@ export const DEFAULT_FILTERS: Filters = { ...EMPTY_FILTERS, brand: null };
 
 export type SchemeList = { file?: string | null; financial_year?: string | null; switches?: number | null; attis_switches?: number | null; attis_brands?: number | null };
 
-export type Meta = {
+/** `payers` (keys) are the bills' payers; `payer_options` and `payer_groups` (LineMeta) add the
+ *  "Not in payer master" bucket and each payer's groups. No formulary statuses: HCG's spend
+ *  analysis splits by payer, never by status, so /spend/meta sends none and no Status chip is
+ *  drawn. */
+export type Meta = LineMeta & {
   months: string[];
   latest: string | null;
   month_labels?: Record<string, string>;
@@ -132,12 +147,10 @@ export type Meta = {
    *  has rows in (scheme, cash, attis, oof, prices, generic). */
   units?: (UnitOption & { sections: string[] })[];
   regions?: RegionOption[];
-  /** The formulary statuses the sales sections' rows have; HCG's MNC groups ([] until built). */
-  statuses?: Option[];
+  /** HCG's MNC groups ([] until built). */
   mnc_groups?: Option[];
   types?: string[];
   categories?: { key: string; label: string; note?: string | null }[];
-  payers?: string[];
   scheme_list?: SchemeList;
   cash_list?: { file?: string | null; financial_year?: string | null; switches?: number | null; bifurcated_brands?: number | null; bifurcation_source?: string | null };
   /** The out-of-formulary purchase build (python -m app.etl.purchase): whether it has run, its
@@ -159,6 +172,9 @@ export type Meta = {
   purchase_built_at?: string | null;
   built_at?: string | null;
   notes?: string[];
+  /** Duplicate molecules' own options (/spend/duplicates/meta), added by the page once that tab
+   *  is opened; absent until then (the tab waits for it). */
+  duplicates?: DuplicatesMeta | null;
 };
 
 /** Used brand vs suggested (Attis) brand for one slice, at FY list prices. */
@@ -343,7 +359,7 @@ export const oofMonths = (meta: Meta): string[] => meta.oof_months ?? [];
 // ─────────────────────────────────────────────────────────────────────────────
 /** The sections (backend /spend/meta units[].sections) whose units a tab's Unit filter offers:
  *  Scheme carries HCG's Attis slice, and the Summary reads Scheme, Cash & TPA and out of formulary. */
-const UNIT_SECTIONS: Record<PageSection, readonly string[]> = {
+const UNIT_SECTIONS: Record<Exclude<PageSection, DuplicatesSection>, readonly string[]> = {
   summary: ["scheme", "attis", "cash", "oof"], scheme: ["scheme", "attis"], cash: ["cash"], oof: ["oof"],
   prices: ["prices"], generic: ["generic"],
 };
@@ -351,14 +367,19 @@ const UNIT_SECTIONS: Record<PageSection, readonly string[]> = {
 /** A tab's months, oldest first: the sales months for the sections read from bills, the purchase
  *  build's own for the purchase sections. */
 export function monthsOf(meta: Meta, section: PageSection): string[] {
+  if (section === DUPLICATES) return meta.duplicates?.months ?? [];
   if (section === "oof") return oofMonths(meta);
   if (isInsight(section)) return (purchaseMonthsOf(meta, section) ?? []).map((m) => m.period);
   return meta.months ?? [];
 }
 
 /** What a tab's filters offer: the units with rows in its sections (and the regions holding
- *  them), its months, the material types, the payers, the statuses and HCG's MNC groups. */
+ *  them), its months, the material types (consumables too: Scheme and Cash & TPA count them), the
+ *  payers and their groups, and HCG's MNC groups with their presets. No statuses (Spend takes
+ *  none). Duplicate molecules offers its own meta's (the sales units, every payer, the drug
+ *  segments). */
 export function optionsFor(meta: Meta, section: PageSection): FilterOptions {
+  if (section === DUPLICATES) return duplicatesOptions(meta.duplicates ?? null);
   const wanted = UNIT_SECTIONS[section];
   const units = (meta.units ?? []).filter((u) => u.sections.some((s) => wanted.includes(s)));
   const plants = new Set(units.map((u) => u.plant));
@@ -369,9 +390,18 @@ export function optionsFor(meta: Meta, section: PageSection): FilterOptions {
     months: monthsOf(meta, section),
     monthLabels: { ...purchaseLabels, ...(meta.month_labels ?? {}) },
     segments: meta.categories?.map((c) => ({ key: c.key, label: c.label })) ?? [],
-    payers: (meta.payers ?? []).map((p) => ({ key: p, label: payerLabel(p) })),
-    statuses: meta.statuses ?? [],
+    statuses: [],
     mnc: meta.mnc_groups ?? [],
+    ...lineOptions(meta),
+  };
+}
+
+/** Duplicate molecules' filter options, from its meta (nothing until it has arrived). */
+function duplicatesOptions(d: DuplicatesMeta | null): FilterOptions {
+  return {
+    units: d?.units ?? [], regions: d?.regions ?? [], months: d?.months ?? [], monthLabels: d?.month_labels ?? {},
+    segments: d?.segments ?? [], statuses: [], mnc: d?.mnc_groups ?? [],
+    ...lineOptions(d ?? {}),
   };
 }
 
@@ -386,29 +416,28 @@ export const shownFor = (meta: Meta, section: PageSection, f: Filters): Filters 
 export const oofLeftOutBySegment = (f: Pick<Filters, "segments">): boolean =>
   leavesNothing(spendApplies("oof").segment, f.segments);
 
-/** The formulary status out-of-formulary purchases have, by definition (the Status filter's key). */
-export const OOF_STATUS = "out-of-formulary";
-
 /** The Summary's filters as its out-of-formulary part reads them: the Summary's months that the
- *  purchase build has; null when it has none of them, when a formulary status is picked that
- *  leaves out of formulary out (every purchase there is out of formulary), or when the material
- *  types picked are none it holds (Consumables alone: the purchases are drugs only). */
+ *  purchase build has; null when it has none of them, or when the material types picked are none
+ *  it holds (Consumables alone: HCG's out-of-formulary report is on drug purchases). */
 export function oofPart(meta: Meta, f: Filters): Filters | null {
   if (!meta.oof_built) return null;
-  if (f.statuses.length && !f.statuses.includes(OOF_STATUS)) return null;
   if (oofLeftOutBySegment(f)) return null;
   const oof = oofMonths(meta);
   const months = shownMonths(f, meta.months).filter((m) => oof.includes(m));
   return months.length ? { ...f, month: months.join(LIST_SEP), fys: [] } : null;
 }
 
+/** The tabs with a brand switch, which the Brand filter narrows: not the purchase analyses (they
+ *  compare products) nor Duplicate molecules (it compares brands; its Item chip picks items). */
+export const takesBrand = (section: PageSection): boolean => !isInsight(section) && section !== DUPLICATES;
+
 /** The query params a tab's endpoints take, for its filters as shownFor gives them (the Summary
  *  passes its own to each section it reads: each section's rule then applies). Plant travels
  *  separately (KpiTable's `plant`). The brand rides along as Material on the tabs with a brand
- *  switch; the purchase analyses compare products, not one brand's switch. */
+ *  switch (takesBrand). */
 export function sectionParams(section: PageSection, f: Filters): Record<string, string> {
   const p = apiParams(f, spendApplies(section));
-  if (f.brand && !isInsight(section)) p.Material = f.brand.material;
+  if (f.brand && takesBrand(section)) p.Material = f.brand.material;
   return p;
 }
 

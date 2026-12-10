@@ -34,13 +34,15 @@ function scopeParams(plant?: string, category?: string, extra?: Record<string, s
   return p;
 }
 
-export default function KpiTable({ kpiKey, plant, columns, endpoint, category, extraParams, onRowClick }: {
+export default function KpiTable({ kpiKey, plant, columns, endpoint, category, extraParams, csvNote, onRowClick }: {
   kpiKey: string;
   plant?: string;
   columns: Col[];
   endpoint?: string;
   category?: string;
   extraParams?: Record<string, string>;
+  /** A line the Export writes above the header row (what one row is); none when absent. */
+  csvNote?: string | null;
   onRowClick?(row: Row): void;
 }) {
   // `endpoint` overrides the default `/kpi/{kpiKey}/table` URL — needed for KPIs whose
@@ -144,7 +146,7 @@ export default function KpiTable({ kpiKey, plant, columns, endpoint, category, e
     setExporting({ done: 0, total: rowCount });
     try {
       await exportAll({
-        base, params: [...filters, ...sortParams], columns, signal: ctrl.signal,
+        base, params: [...filters, ...sortParams], columns, note: csvNote, signal: ctrl.signal,
         fileName: exportFileName(kpiKey, namedScope(opts?.scope ?? null, scope), opts?.facets ?? [], selection, globalFilter, localDate()),
         onProgress: (done, total) => setExporting({ done, total }),
       });

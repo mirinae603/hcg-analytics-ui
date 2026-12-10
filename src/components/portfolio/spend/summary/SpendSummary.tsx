@@ -21,7 +21,7 @@ import { DrawerSection, type DrawerTab } from "@/components/portfolio/ledger/Det
 import { pct } from "@/components/portfolio/ledger/format";
 import { Notice } from "../../formulary/parts";
 import { shownMonths } from "@/lib/dashboardFilters";
-import { OOF_STATUS, oofLeftOutBySegment, oofPart, sectionParams, useOverview, type CashOverview, type Filters, type Meta, type OofOverview, type Overview } from "../api";
+import { oofLeftOutBySegment, oofPart, sectionParams, useOverview, type CashOverview, type Filters, type Meta, type OofOverview, type Overview } from "../api";
 import { KIND, cashSection, oofSection, schemeSection, spendLoss, subLoss, whenOf, whereOf, type LossRow } from "./model";
 import { CombinedDrawer, SectionDrawer } from "./drawers";
 import { GoLinks, LossTable, type Go } from "./pieces";
@@ -92,7 +92,6 @@ export default function SpendSummary({ meta, filters, plant, onGo }: {
   const schemeTop = schemeSwitches(s), cashTop = cashSwitches(c), oofTop = oofHere ? oofSwitches(oofHere) : null;
   const ranked = rankSwitches([schemeTop, cashTop, oofTop ?? []]);
   const oofMissing = !meta.oof_built ? null
-    : filters.statuses.length && !filters.statuses.includes(OOF_STATUS) ? `${KIND.oof.short} is out-of-formulary purchases only, so the status picked leaves it out.`
     : oofLeftOutBySegment(filters) ? `${KIND.oof.short} is purchases of drugs only, so the Consumables pick leaves it out.`
     : oofF == null ? `${KIND.oof.short} has no purchase data for ${when}.`
     : oof.error ? `${KIND.oof.short} could not be loaded: ${oof.error}`

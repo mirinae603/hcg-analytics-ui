@@ -174,7 +174,7 @@ export function filterChips(s: RevScope, o: { hospital?: boolean; months?: strin
     { label: "Month", value: o.months ?? s.when },
     { label: "Patients", value: f.type === "ALL" ? "IP + OP" : f.type },
     { label: "Material", value: f.segments.length ? f.segments.map((k) => SEGMENT_LABEL[k] ?? k).join(" + ") : "All materials" },
-    { label: "Payer", value: f.payers.length ? f.payers.map(payerLabel).join(" + ") : "All payers" },
+    { label: "Payer", value: f.payers.length ? f.payers.map((p) => payerLabel(p)).join(" + ") : "All payers" },
   ];
 }
 

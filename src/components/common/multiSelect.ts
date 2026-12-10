@@ -76,6 +76,17 @@ export function committed(draft: readonly string[], value: readonly string[], op
 export const draftOf = (value: readonly string[], options: readonly MultiOption[], emptyMeansAll = true): string[] =>
   (value.length || !emptyMeansAll ? [...value] : pickable(options));
 
+/** A ready-made pick offered above the list ("Overall MNC products" = every MNC list group). */
+export type MultiPreset = { key: string; label: string; keys: readonly string[] };
+
+/** The draft a preset sets: its keys that can be picked, in the options' order. */
+export const applyPreset = (preset: MultiPreset, options: readonly MultiOption[]): string[] =>
+  pickable(options).filter((k) => preset.keys.includes(k));
+
+/** Whether the draft is exactly the preset's pick (its button then shows pressed). */
+export const isPreset = (draft: readonly string[], preset: MultiPreset, options: readonly MultiOption[]): boolean =>
+  sameKeys(normalise(draft, options, false), applyPreset(preset, options));
+
 /** The chip's words for a value: `allLabel` for every option, the one option's label, or
  *  "3 units". */
 export function chipText(value: readonly string[], options: readonly MultiOption[], allLabel: string, noun: string): string {

@@ -1,11 +1,13 @@
 "use client";
 // Data exports: HCG asked for its IP & OP sales consolidated report and its GRN report as
 // exports, separately. ONE static page with a tab each:
-//   IP & OP sales by item — HIS pharmacy sales, one row per month × hospital × IP/OP × payer ×
-//                           item × formulary class, with units, cost, revenue (MRP) and margin;
+//   IP & OP sales by item — HIS pharmacy sales summed per month × hospital × IP/OP × payer and
+//                           payer group × item × formulary class (never bill by bill), with the
+//                           region, material type, MNC group and formulary status, units, cost,
+//                           revenue (MRP), margin and margin %;
 //   GRN purchases         — SAP goods-receipt lines, every plant, prices as SAP holds them.
-// Each tab is a short header in plain words and the table itself, whose Export button writes
-// the whole selection as a CSV (DatasetPanel). What a tab offers — its months, rows per month,
+// Each tab is a short header in plain words, with the whole month picked as one file, and the
+// table itself, whose Export button writes the whole selection as a CSV (DatasetPanel). What a tab offers — its months, rows per month,
 // columns and filters — comes from GET /export/meta, so a new month or column needs no change
 // here.
 //
@@ -30,7 +32,7 @@ import {
 } from "./api";
 
 const TITLE = "Data exports";
-const ABOUT = "HCG's IP & OP sales by item and its GRN purchases as CSV files, a tab each. Pick the hospital in the header and the month and filters here: the table shows the rows, and its Export button writes every row it matches.";
+const ABOUT = "HCG's IP & OP sales by item (a monthly summary per item, not bill by bill) and its GRN purchases as CSV files, a tab each. Download a whole month at once, or pick the hospital in the header and the month and filters here: the table shows the rows, and its Export button writes every row it matches.";
 
 export default function ExportsPage() {
   const { selectedRegion } = useRegion();

@@ -23,7 +23,7 @@ import {
   TbPill, TbBuildingHospital, TbTargetArrow, TbRadar2, TbChartDots3, TbChartLine, TbCashBanknote, TbReload,
   TbHome, TbLogout2, TbMessage2, TbShieldCheck, TbClipboardList, TbStethoscope, TbBuildingBank, TbCoinRupee,
   TbReplace, TbListCheck, TbTags, TbPills, TbPresentationAnalytics, TbDownload, TbHistory, TbLayoutDashboard,
-  TbChartBar, TbVaccine, TbX,
+  TbChartBar, TbVaccine, TbX, TbCopy, TbAtom2,
 } from "react-icons/tb";
 import { useSidebar } from "@/context/SidebarContext";
 import { useAuth } from "@/hooks/useAuth";
@@ -37,6 +37,7 @@ const ICONS: Record<string, IconType> = {
   formulary: TbClipboardList, spend: TbCoinRupee, revenue: TbReportMoney,
   overview: TbLayoutDashboard, consumption: TbChartBar, mnc: TbVaccine, doctors: TbStethoscope, items: TbPill,
   scheme: TbBuildingBank, rules: TbListCheck, cash: TbCoinRupee, oof: TbReplace, prices: TbTags, generic: TbPills,
+  duplicates: TbCopy, molecules: TbAtom2,
   home: TbHome, executive: TbPresentationAnalytics, ai: TbMessage2, inventory: TbPackage, procurement: TbShoppingCart,
   consumptionRevenue: TbReportMedical, history: TbHistory, forecasting: TbTelescope, demand: TbChartLine,
   cashflow: TbCashBanknote, replenish: TbReload, exports: TbDownload, admin: TbShieldCheck,

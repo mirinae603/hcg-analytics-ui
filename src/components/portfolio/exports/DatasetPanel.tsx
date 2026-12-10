@@ -5,14 +5,18 @@
 // The table is the shared KpiTable on the dataset's endpoint, with meta's columns: its Export
 // button pages the server 5,000 rows at a time and writes every row the page filters, the
 // table's own filters and the search match — the whole selection, not the page on screen — and
-// asks first above CONFIRM_ROWS (table/exportCsv). The title wears the "Current stock value"
-// page's header, as the analysis screens' headline tiles do: a coral icon chip beside it.
+// asks first above CONFIRM_ROWS (table/exportCsv). Beside it the header offers the whole month
+// picked as one file (WholeMonthDownload: every hospital, no filter). Both files start with the
+// dataset's note line (meta's csv_note: a monthly summary per item, not bill by bill), then the
+// columns' plain labels. The title wears the "Current stock value" page's header, as the
+// analysis screens' headline tiles do: a coral icon chip beside it.
 import React, { useMemo } from "react";
 import dynamic from "next/dynamic";
 import { TbFileSpreadsheet } from "react-icons/tb";
 import { Card, Head, INK, SUB, CORAL, CORAL_TINT, num } from "@/components/portfolio/ledger/kit";
 import { CONFIRM_ROWS } from "../table/exportCsv";
 import { exportParams, monthWords, monthsHeld, narrowing, rowsIn, tableColumns, type ExportDataset, type Filters } from "./api";
+import WholeMonthDownload from "./WholeMonthDownload";
 
 const KpiTable = dynamic(() => import("../KpiTable"), { ssr: false, loading: () => <div className="p-6">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-10 rounded-lg bg-gray-50 animate-pulse mb-2" />)}</div> });
 
@@ -41,9 +45,10 @@ export default function DatasetPanel({ ds, notes, filters, plant }: {
   const params = exportParams(ds, filters);
   const hospital = plant !== "ALL", filtered = narrowing(ds, filters).length > 0;
   const narrowedBy = hospital && filtered ? "hospital and filters" : hospital ? "hospital" : filtered ? "filters" : null;
-  const facts: [string, string][] = [
+  const facts: [string, React.ReactNode][] = [
     ["Months held", monthsHeld(ds)],
     ["This selection", selectionWords(ds, filters, narrowedBy)],
+    ["Whole month", <WholeMonthDownload key="whole-month" ds={ds} month={filters.month} columns={columns} />],
     ["Source", ds.source],
   ];
 
@@ -72,7 +77,8 @@ export default function DatasetPanel({ ds, notes, filters, plant }: {
       )}
       {/* Keyed by dataset: one table's sort, page and search name columns the other does not
           have, so a tab switch starts the table afresh instead of carrying them over. */}
-      <KpiTable key={ds.key} kpiKey={`export-${ds.key}`} endpoint={ds.endpoint} plant={plant} columns={columns} extraParams={params} />
+      <KpiTable key={ds.key} kpiKey={`export-${ds.key}`} endpoint={ds.endpoint} plant={plant} columns={columns} extraParams={params}
+        csvNote={ds.csv_note} />
     </Card>
   );
 }

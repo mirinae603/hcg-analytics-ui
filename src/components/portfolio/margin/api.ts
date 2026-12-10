@@ -13,12 +13,19 @@
 //   GET /revenue/materials  — the Items tab: one row per item and bucket, paged (KpiTable), so
 //                             its Export CSV pages through every row. (/revenue/items is the
 //                             older Dec–May page's endpoint and answers in another shape.)
+//   GET /revenue/molecules/overview, /revenue/molecules, /revenue/molecules/brands
+//                           — the Molecule margin tab (backend app/api/revenue_molecules.py, HCG's
+//                             new list #4): per molecule (the item's generic name) revenue, cost,
+//                             margin and margin %, the high- and low-margin molecules, and a
+//                             molecule's brands. Basis=qty counts units sold; margin and margin %
+//                             stay in rupees.
 import { useEffect, useState } from "react";
 import { ApiError, apiFetch } from "@/utils/api";
-import { cachedFetch, payerLabel, toQuery, type ScopeEcho } from "@/components/portfolio/formulary/api";
+import { basisParam, type Basis } from "@/context/BasisContext";
+import { cachedFetch, lineOptions, toQuery, type LineMeta, type ScopeEcho } from "@/components/portfolio/formulary/api";
 import { apiParams, type DashboardFilters, type FilterOptions, type Option, type RegionOption, type UnitOption } from "@/lib/dashboardFilters";
 
-export type View = "overview" | "items";
+export type View = "overview" | "items" | "molecules";
 /** Material type. Unlike the Formulary page, revenue counts consumables too. */
 export type Segment = "onco" | "non-onco" | "consumables";
 export type BucketKey = "formulary" | "out_of_formulary" | "non_formulary" | "consumables" | "not_in_master";
@@ -27,6 +34,7 @@ export type TypeKey = "IP" | "OP";
 export const VIEWS: { key: View; label: string }[] = [
   { key: "overview", label: "Overview" },
   { key: "items", label: "Items" },
+  { key: "molecules", label: "Molecule margin" },
 ];
 
 /** The tab named by a `?view=` query string; null when it names none (the page then opens on
@@ -41,7 +49,7 @@ export function readView(search: string): View | null {
 export type Filters = DashboardFilters;
 
 /** The page's filter options (GET /revenue/meta). */
-export type RevenueMeta = {
+export type RevenueMeta = LineMeta & {
   months: string[];
   latest: string | null;
   month_labels: Record<string, string>;
@@ -50,7 +58,6 @@ export type RevenueMeta = {
   regions: RegionOption[];
   types: string[];
   segments: Option[];
-  payers: string[];
   statuses: Option[];
   /** [] until HCG's MNC list is built. */
   mnc_groups: Option[];
@@ -63,8 +70,8 @@ export const getRevenueMeta = () => apiFetch<RevenueMeta>("/revenue/meta");
 export function optionsOf(meta: RevenueMeta): FilterOptions {
   return {
     units: meta.units ?? [], regions: meta.regions ?? [], months: meta.months ?? [], monthLabels: meta.month_labels ?? {},
-    segments: meta.segments ?? [], payers: (meta.payers ?? []).map((p) => ({ key: p, label: payerLabel(p) })),
-    statuses: meta.statuses ?? [], mnc: meta.mnc_groups ?? [],
+    segments: meta.segments ?? [], statuses: meta.statuses ?? [], mnc: meta.mnc_groups ?? [],
+    ...lineOptions(meta),
   };
 }
 
@@ -181,3 +188,41 @@ export const useRevenueOverview = (params: Record<string, string>, enabled = tru
 
 /** The endpoint the Items tab and the top-items tile page through. */
 export const MATERIALS_PATH = "/revenue/materials";
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Molecule margin
+// ─────────────────────────────────────────────────────────────────────────────
+/** The endpoints the Molecule margin tab's tables page through. */
+export const MOLECULES_PATH = "/revenue/molecules";
+export const MOLECULE_BRANDS_PATH = "/revenue/molecules/brands";
+
+/** One molecule over the selection: its brands, manufacturers and hospitals ("units"), revenue
+ *  (MRP), cost, margin and margin %, and its share of the selection's revenue. `segment` is the
+ *  material type holding most of its cost. */
+export type MoleculeRow = Block & {
+  molecule: string; segment: Segment | null; segment_label: string | null;
+  brands: number; manufacturers: number; units: number; revenue_share_pct: number | null;
+};
+
+export type MoleculesOverview = {
+  scope: RevenueOverview["scope"] & { basis?: Basis };
+  basis: Basis;
+  headline: Block & { molecules: number };
+  /** The molecules of the highest and the lowest margin %, among those with at least
+   *  `floor_share_pct` % of the selection's revenue; `top_n` each. */
+  high: MoleculeRow[];
+  low: MoleculeRow[];
+  floor_share_pct: number;
+  top_n: number;
+  notes: string[];
+  data_as_of: string | null;
+};
+
+const moleculesCache = new Map<string, Promise<MoleculesOverview>>();
+const getMolecules = (query: string) => cachedFetch(moleculesCache, `/revenue/molecules/overview?${query}`);
+
+/** The query the Molecule margin tab asks with: Plant, the filters and the basis. */
+export const moleculesParams = (params: Record<string, string>, basis: Basis): Record<string, string> => ({ ...params, ...basisParam(basis) });
+
+/** The Molecule margin overview for `params` (moleculesParams). */
+export const useMoleculesOverview = (params: Record<string, string>, enabled = true) => useLoaded(getMolecules, toQuery(params), enabled);

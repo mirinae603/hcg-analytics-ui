@@ -7,14 +7,18 @@
 // doctor × item table only holds those two, so a formulary item has no drill.
 // Every list keeps both Value and Units; on the quantity view the order and the share of the list
 // follow units sold, and the table starts afresh (its own search and filters) in the new unit.
+// The header states the compliance of the items listed (Formulary ÷ (Formulary + Out of
+// formulary), whatever statuses are listed), so an Item, Manufacturer or Generic pick reads as
+// that pick's compliance.
 import React, { useCallback, useState } from "react";
 import dynamic from "next/dynamic";
 import type { Col } from "@/lib/kpiRegistry";
 import { Card, Head, SUB } from "@/components/portfolio/ledger/kit";
 import { inr } from "@/lib/kpiFormat";
 import { SlideOver } from "./parts";
+import { pct } from "@/components/portfolio/ledger/format";
 import { count, measureFor, perBasis } from "./measure";
-import { DOCTOR_STATUSES, filterParams, useTableSums, type Filters } from "./api";
+import { DOCTOR_STATUSES, filterParams, useTableHead, type Filters, type ItemsCompliance } from "./api";
 import { SHARES_NOTE } from "../table/query";
 
 const KpiTable = dynamic(() => import("../KpiTable"), { ssr: false, loading: () => <div className="p-6">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-10 rounded-lg bg-gray-50 animate-pulse mb-2" />)}</div> });
@@ -58,11 +62,13 @@ export default function Items({ filters, plant }: { filters: Filters; plant: str
   // alone, for the callers that predate the filter).
   const params = { Status: "ALL", ...filterParams(filters) };
   // The doctor × item table has no patient-type column, so the drill is IP + OP together; the
-  // item is the one clicked, so its status and MNC group are given.
-  const drillParams = filterParams({ ...filters, type: "ALL", statuses: [], mnc: [] });
-  // The list's own total for the header, for the very same filters, so it stays put while the
-  // table is searched; the table's Total row underneath follows the search.
-  const sums = useTableSums(ENDPOINT, { Plant: plant, ...params });
+  // item is the one clicked, so its status, MNC group and search picks are given.
+  const drillParams = filterParams({ ...filters, type: "ALL", statuses: [], mnc: [], items: [], manufacturers: [], generics: [] });
+  // The list's own total and compliance for the header, for the very same filters, so they stay
+  // put while the table is searched; the table's Total row underneath follows the search.
+  const head = useTableHead<{ compliance?: ItemsCompliance | null }>(ENDPOINT, { Plant: plant, ...params });
+  const sums = head?.sums ?? null;
+  const compliance = head?.compliance ?? null;
   const amount = (v: number | null | undefined) => (asked.units ? `${count(v)} units` : inr(v));
   const total = sums ? (asked.units ? sums.qty : sums.cost) : null;
   const [item, setItem] = useState<ItemRow | null>(null);
@@ -80,7 +86,8 @@ export default function Items({ filters, plant }: { filters: Filters; plant: str
           note={`${NOTE} ${asked.units
             ? `Ranked by units sold. "Share of list's units" is each item's units ÷ the list's units; Value is the same items' cost, for reference.`
             : `"Share of list" is each item's value ÷ the list's total.`} ${SHARES_NOTE}`}
-          badge={total != null ? `List total ${amount(total)}` : undefined} />
+          badge={total != null ? `List total ${amount(total)}${compliance ? ` · compliance ${pct(compliance.pooled_pct)}` : ""}` : undefined} />
+        {compliance?.note && <p className="-mt-2 mb-3 text-[11.5px]" style={{ color: SUB }}>{compliance.note}</p>}
         <KpiTable key={listKey} kpiKey="formulary-items" endpoint={ENDPOINT} plant={plant} columns={ITEM_COLS[basis]}
           extraParams={params}
           onRowClick={(r: ItemRow) => { if (r.formulary_status && DOCTOR_STATUSES.includes(r.formulary_status)) { setItem(r); setOpen(true); } }} />

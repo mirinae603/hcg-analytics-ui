@@ -11,6 +11,8 @@ import { apiFetch, streamFetch, ApiError } from "@/utils/api";
 import { getUser } from "@/utils/auth";
 import { BASIS_OPTIONS, type Basis } from "@/context/BasisContext";
 import { PAGE_NAMES } from "@/lib/appName";
+import { LIST_SEP, NAME_SEP } from "@/lib/dashboardFilters";
+import { CTX_BAD_NAMES, CTX_LIST_MAX, ctxList, ctxText } from "@/lib/aiContextText";
 
 const ACTIVE_KEY = "hcg_ai_active_session_v3"; // which tab was open — NOT chat content
 /** How long a FAST turn may go without a single event before it is called hung. Every step,
@@ -65,8 +67,10 @@ export type AiMsg = {
  *  the Value ↔ Quantity switch as the screen applies it: "value" on a tab that is rupees only
  *  whatever the switch says (Brand rules, a list ranked by rupees). `plant` is "ALL", one SAP code
  *  or a comma list of them. `segment` and `payer` are one key or, when several are picked, a comma
- *  list; `region`, `status`, `mnc` and `fy` are the dashboards' list filters, each a comma list (the
- *  backend keeps a list as a screen-only fact the report tools cannot apply). */
+ *  list; `region`, `pgroup` (payer groups, "GOV:cghs"), `status`, `mnc`, `fy` and `item` (material
+ *  codes) are the dashboards' list filters, each a comma list, and `mfr` and `generic` the
+ *  manufacturer and generic picks, each a "|" list (names may hold commas). The backend keeps a
+ *  list as a screen-only fact the report tools cannot apply. */
 export type AiPageContext = {
   page: "formulary" | "spend" | "executive" | "revenue";
   label: string;
@@ -79,6 +83,7 @@ export type AiPageContext = {
   filters?: {
     type?: string; segment?: string; payer?: string; method?: string; basis?: Basis;
     region?: string; status?: string; mnc?: string; fy?: string;
+    pgroup?: string; item?: string; mfr?: string; generic?: string;
   };
 };
 
@@ -96,20 +101,8 @@ const PAGE_LABELS: Record<AiPageContext["page"], string> = {
 // an unknown or invalid value key by key and never fails the question) and discards the label,
 // month label and hospital, which only this chat prints. Every string is still cleaned to a
 // short plain line here: hospital names and month spans come from data ("Jun-26 – Aug-26" has an
-// en dash), and a hint must never be the reason a question fails or reads oddly.
-const CTX_BAD = /[^A-Za-z0-9 ()&·,.:\/_+-]/g;
-function ctxText(v: unknown, max: number, span = false): string | undefined {
-  if (typeof v !== "string") return undefined;
-  // a month span reads "Jun-26 to Aug-26"; anywhere else a dash stays a dash
-  const t = span ? v.replace(/\s+[–—]\s+/g, " to ") : v;
-  const s = t.replace(/[–—]/g, "-").replace(/['’]/g, "").replace(CTX_BAD, " ")
-    .replace(/\s+/g, " ").trim().slice(0, max).trim();
-  return s || undefined;
-}
-// A list (several units, regions or statuses) is longer than one value: up to the backend's 40
-// parts (app/ai/page_context.py _LIST_MAX), so a long pick is never cut mid-code, which would make
-// the backend drop the whole list.
-const CTX_LIST_MAX = 240;
+// en dash), and a hint must never be the reason a question fails or reads oddly
+// (src/lib/aiContextText.ts, which the node tests check).
 function cleanPageContext(c: AiPageContext): AiPageContext {
   // The label is always a string: the chat splits it to word its prompt.
   const out: AiPageContext = { page: c.page, label: ctxText(c.label, 80) || PAGE_LABELS[c.page] || "This page" };
@@ -123,8 +116,12 @@ function cleanPageContext(c: AiPageContext): AiPageContext {
       const v = ctxText(c.filters[k], 40);
       if (v) f[k] = v;
     }
-    for (const k of ["region", "status", "mnc", "fy"] as const) {
-      const v = ctxText(c.filters[k], CTX_LIST_MAX);
+    for (const k of ["region", "pgroup", "status", "mnc", "fy", "item"] as const) {
+      const v = ctxList(c.filters[k], LIST_SEP);
+      if (v) f[k] = v;
+    }
+    for (const k of ["mfr", "generic"] as const) {
+      const v = ctxList(c.filters[k], NAME_SEP, CTX_BAD_NAMES);
       if (v) f[k] = v;
     }
     // The basis is one of the switch's own keys, so it is matched, not cleaned: any other

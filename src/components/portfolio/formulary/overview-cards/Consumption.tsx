@@ -1,9 +1,10 @@
 "use client";
 // The two consumption views as one panel: each segment's drug consumption (onco, non-onco)
-// and each payer's (cash, insurance (TPA), GOV) as one 100% bar split into formulary, out of
-// formulary and non formulary, with the amount after it in lakhs. Both ignore the Payer and
-// Material type filters, and the panel says so. A segment row opens the segments' drawer, a payer
-// row the payers' (how each is built). On the quantity view every bar splits units sold.
+// and each payer's (cash, insurance (TPA), GOV, not in payer master) as one 100% bar split into
+// formulary, out of formulary and non formulary, with the amount after it in lakhs. Both ignore
+// the Payer and Material type filters, and the panel says so. A segment row opens the segments'
+// drawer, a payer row the payers' drawer: the payer drill-down (payer → payer group → payers,
+// ../PayerDrill) and how each is built. On the quantity view every bar splits units sold.
 import React from "react";
 import { StackBars, type StackRow } from "@/components/portfolio/ledger/charts";
 import { ChartPanel } from "@/components/portfolio/ledger/panel";
@@ -13,6 +14,7 @@ import { pct } from "@/components/portfolio/ledger/format";
 import { F_COL, OOF_COL, NF_COL } from "../parts";
 import { payerLabel } from "../api";
 import { SEG_LABEL, consumptionRows, consumptionScope, payerRows } from "../HcgTables";
+import { PayerGroupsTable, PayerList } from "../PayerDrill";
 import { HowBuilt, MethodText, filterChips, type OverviewScope } from "./shared";
 
 const SEGMENT_ROW = "seg:";
@@ -86,16 +88,20 @@ export function ConsumptionDrawer({ s, open, first, onClose }: { s: OverviewScop
 }
 
 export function PayerDrawer({ s, open, first, onClose }: { s: OverviewScope; open: boolean; first?: string; onClose: () => void }) {
+  const rows = payerRows(s.d).filter((r) => r.payer !== "ALL");
   return (
-    <DetailDrawer open={open} onClose={onClose} initialTab={first}
+    <DetailDrawer open={open} onClose={onClose} initialTab={first} size="wide"
       eyebrow="Consumption · Overview" title={`Consumption by payer${s.m.units ? ", units" : ""} · ${s.where}`}
       source="computed" asOf={s.asOf} filters={filterChips(s, { payer: "Every payer", material: "Onco + non-onco" })}
       tabs={[
+        { key: "groups", label: "Payer groups", render: () => <PayerGroupsTable rows={rows} m={s.m} /> },
+        { key: "payers", label: "Payers", render: () => <PayerList filters={s.filters} plant={s.plant} rows={rows} m={s.m} /> },
         {
           key: "method", label: "Method", render: () => (
             <>
               <MethodText>
-                <p>Payers are bucketed with HCG&apos;s Payer Master into cash, cash (TPA) and GOV schemes.</p>
+                <p>Each bill&apos;s payer is found in HCG&apos;s payer master (Customer VS Agreement, Nov 2026) by the payer id on the bill, at its unit — never by name: first as a customer, then as an agreement. Its Payer Category Type gives the payer (Cash (TPA) → Insurance (TPA), GOV) and its Payer Group Mapping the payer group. Cash bills are Cash. A credit bill whose payer id the master does not hold at that unit, or that carries none, is &ldquo;Not in payer master&rdquo;, so every bill stays visible; the Payers tab lists them for the units to check.</p>
+                <p>A month whose sales file has no payer id is matched by name, HCG&apos;s earlier method, and has no payer group (&ldquo;Group not available&rdquo;).</p>
                 <p>On the Overview each payer is one bar of its drug consumption split into formulary, out of formulary and non formulary; the figure after it is that drug consumption{s.m.units ? " in units sold" : ""}; consumables are left out.</p>
                 <p>Compliance = Formulary ÷ (Formulary + Out of formulary) on that payer&apos;s drugs, by the selected method. These figures show every payer and both material types whatever the Payer and Material type filters say.</p>
               </MethodText>

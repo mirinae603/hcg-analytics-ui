@@ -22,13 +22,12 @@ import { TbChevronDown, TbSearch, TbX } from "react-icons/tb";
 import { CARD, INK, SUB, LINE, RULE, LEDGER_2, tint } from "@/components/portfolio/ledger/kit";
 import { lakhs, pct, withSign } from "@/components/portfolio/ledger/format";
 import { LinkButton } from "@/components/portfolio/ledger/panel";
+import { SEARCH_DEBOUNCE_MS, SEARCH_LIMIT } from "@/components/common/searchSelect";
 import { errText } from "../formulary/api";
 import { CASH_COL, OOF_COL, SCHEME_COL } from "./shared";
 import { getBrand, getBrands, isPurchases, sectionParams, type BrandOption, type BrandPick, type BrandSide, type Filters, type Section } from "./api";
 
 const POP_W = 420;
-const LIMIT = 20;
-const DEBOUNCE_MS = 220;
 
 /** The sections a brand's switch is shown for, in the page's order, with their colours. */
 const SIDES: { key: Section; label: string; color: string }[] = [
@@ -115,10 +114,10 @@ export function BrandFilter({ value, params, section, onChange }: {
     if (!open) return;
     let dead = false;
     const t = setTimeout(() => {
-      getBrands(JSON.parse(key) as Record<string, string>, { q: q.trim() || undefined, limit: LIMIT, section })
+      getBrands(JSON.parse(key) as Record<string, string>, { q: q.trim() || undefined, limit: SEARCH_LIMIT, section })
         .then((d) => { if (!dead) { setList({ rows: d.brands, total: d.total }); setErr(null); setHi(0); } })
         .catch((e) => { if (!dead) setErr(errText(e)); });
-    }, q ? DEBOUNCE_MS : 0);
+    }, q ? SEARCH_DEBOUNCE_MS : 0);
     return () => { dead = true; clearTimeout(t); };
   }, [open, q, key, section]);
 

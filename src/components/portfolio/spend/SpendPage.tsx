@@ -6,7 +6,9 @@
 // its own views; both live in the URL (?section=&view=) and are synced with
 // history.replaceState (lib/urlState replaceUrl). Any one brand is the Brand filter, on every tab
 // with a brand switch. The other filters are the dashboards' shared ones (lib/dashboardFilters:
-// year and months, region, units, patients, material, payer, formulary status, MNC group); they
+// year and months, region, units, patients, material — consumables included —, payer, payer
+// group, MNC group, manufacturer, generic; no formulary status: HCG's spend analysis splits by
+// payer, never by status); they
 // live in the address bar beside the section and view (a link opens the page on them: the
 // Executive overview's drill links carry ?month=&type=&segment=), so the address bar says what is
 // on screen.
@@ -17,6 +19,10 @@
 // purchases too, every GRN month (their months in /spend/meta);
 // they compare products and suppliers, so the Brand filter does not apply there, and the
 // product shown in detail on Prices is the page's (a dot, a bar or a Products row picks it).
+// Duplicate molecules (HCG's new list #2) reads patients' bills again — every payer, drugs only —
+// with its own options (/spend/duplicates/meta, fetched when the tab is first opened) and no brand
+// switch: the Item chip is its item pick. It scrolls (charts, then tables) and follows the
+// Value ↔ Quantity switch, saving and cost per unit staying in rupees.
 // The page keeps one set of filters; each tab reads them through its own months and rule
 // (api shownFor), so a month picked on a purchase tab never asks a sales tab for a month it lacks.
 //
@@ -25,7 +31,7 @@
 // chips; then the content. An overview (the Summary, or a section's Overview) fills the screen
 // on a desktop; the brand, doctor and vendor tables scroll as pages do, under the same bar and
 // strip.
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useBasis } from "@/context/BasisContext";
 import { useAiPageContext } from "@/context/AiChatContext";
 import { DashboardUnitsProvider } from "@/context/DashboardUnitsContext";
@@ -52,9 +58,11 @@ import PricesOverview, { PricesOverviewSkeleton } from "./prices/PricesOverview"
 import { PricesProducts } from "./prices/ProductsTable";
 import { PricesCheck } from "./prices/CheckList";
 import GenericOverview, { GenericOverviewSkeleton } from "./generic/GenericOverview";
+import DuplicatesView from "./duplicates/DuplicatesView";
+import { getDuplicatesMeta, type DuplicatesMeta } from "./duplicates/api";
 import {
-  DEFAULT_FILTERS, PAGE_SECTIONS, getMeta, isInsight, optionsFor, pageViews, purchaseMonthsOf, readLocation, shownFor,
-  writeLocation, type Filters, type InsightSection, type Meta, type PageSection, type Section, type View,
+  DEFAULT_FILTERS, DUPLICATES, PAGE_SECTIONS, getMeta, isInsight, optionsFor, pageViews, purchaseMonthsOf, readLocation,
+  sectionParams, shownFor, writeLocation, type Filters, type InsightSection, type Meta, type PageSection, type Section, type View,
 } from "./api";
 
 const TITLE = "Spend analysis";
@@ -71,14 +79,19 @@ const INSIGHT_RUPEES: Record<InsightSection, string> = {
   prices: "Prices are in rupees: the extra paid has no quantity version.",
   generic: "Generic vs branded is in rupees: the extra over generics has no quantity version.",
 };
-const rupeesOnly = (s: PageSection) => (isInsight(s) ? INSIGHT_RUPEES[s] : MARGIN_RUPEES);
+/** Duplicate molecules follows the switch: its amounts count units, its saving stays rupees. */
+const DUPLICATES_UNITS = "Units sold; saving and cost per unit stay in rupees.";
+const rupeesOnly = (s: PageSection) => (s === DUPLICATES ? DUPLICATES_UNITS : isInsight(s) ? INSIGHT_RUPEES[s] : MARGIN_RUPEES);
 
 export default function SpendPage() {
   const { basis } = useBasis();
   const [section, setSection] = useState<PageSection>("summary");
   const [view, setView] = useState<View | null>(null);
-  const [meta, setMeta] = useState<Meta | null>(null);
+  const [spendMeta, setMeta] = useState<Meta | null>(null);
   const [metaErr, setMetaErr] = useState<string | null>(null);
+  // Duplicate molecules' own options, asked for the first time its tab opens.
+  const [dupMeta, setDupMeta] = useState<DuplicatesMeta | null>(null);
+  const [dupErr, setDupErr] = useState<string | null>(null);
   const { filters, setFilters, takeLink, units } = useDashboardFilters<Filters>(DEFAULT_FILTERS);
   // The product Prices shows in detail (a molecule key); null: the one with the most extra paid.
   const [molecule, setMolecule] = useState<string | null>(null);
@@ -90,6 +103,19 @@ export default function SpendPage() {
       .catch((e) => { if (!dead) setMetaErr(errText(e)); });
     return () => { dead = true; };
   }, []);
+  const dupWanted = section === DUPLICATES && !dupMeta && !dupErr;
+  useEffect(() => {
+    if (!dupWanted) return;
+    let dead = false;
+    getDuplicatesMeta()
+      .then((m) => { if (!dead) setDupMeta(m); })
+      .catch((e) => { if (!dead) setDupErr(errText(e)); });
+    return () => { dead = true; };
+  }, [dupWanted]);
+  // The page's meta, with Duplicate molecules' options once they are in (optionsFor reads them).
+  const meta = useMemo<Meta | null>(() => (spendMeta && dupMeta ? { ...spendMeta, duplicates: dupMeta } : spendMeta), [spendMeta, dupMeta]);
+  // Duplicate molecules waits for its own options; the other tabs never ask for them.
+  const dupLoading = section === DUPLICATES && !dupMeta;
 
   const go = (loc: { section: PageSection; view: View }) => { setSection(loc.section); setView(loc.view); };
   // The tab and the filters a link asked for (the page's own stay for what it does not name).
@@ -114,7 +140,8 @@ export default function SpendPage() {
   // `own` is the margin section with endpoints of its own; null on the Summary, which reads
   // theirs, and on a purchase analysis (`insight`), which has endpoints of another kind.
   const insight: InsightSection | null = isInsight(section) ? section : null;
-  const own: Section | null = section === "summary" || isInsight(section) ? null : section;
+  const duplicates = section === DUPLICATES;
+  const own: Section | null = section === "summary" || section === DUPLICATES || isInsight(section) ? null : section;
   const purchases = own === "oof";
   // The purchase analyses' months, from their build ([] until it has run).
   const bought = meta && insight ? purchaseMonthsOf(meta, insight) : null;
@@ -131,7 +158,7 @@ export default function SpendPage() {
   // A brand picked on another tab may have no use in this section: then the tab says so, and
   // where it was used, instead of drawing empty charts. Asked under the same filters the brand
   // list is (a hook: before the early returns).
-  const brandRow = useBrandRow(insight ? null : shown.brand, brandQuery(shown, plant, own));
+  const brandRow = useBrandRow(insight || duplicates ? null : shown.brand, brandQuery(shown, plant, own));
   const brandAbsent = !!filters.brand && own != null && brandRow !== undefined && !brandRow?.[own];
 
   // Tell the AI Analyst what is on screen (section, tab, months, hospitals, filters), so a
@@ -150,15 +177,17 @@ export default function SpendPage() {
     filters: {
       type: purchases || insight ? "not applied (purchases)" : shown.type,
       ...aiListFilters(shown),
+      ...(duplicates ? { basis } : {}),
       payer: own === "scheme" ? "GOV"
         : section === "summary" ? "per section"
+        : duplicates ? (shown.payers.length ? shown.payers.join(",") : "ALL")
         : purchases || insight ? "not applied (purchases)"
         : shown.payers.length === 1 ? shown.payers[0] : "CASH+TPA",
     },
   } : null);
 
   // The source and its date, said once for the page rather than on every chart.
-  const asOf = dayLabel(insight ? meta?.purchase_built_at : purchases ? meta?.oof_built_at : meta?.built_at);
+  const asOf = dayLabel(insight ? meta?.purchase_built_at : purchases ? meta?.oof_built_at : duplicates ? dupMeta?.built_at : meta?.built_at);
   const source = purchases || insight ? PURCHASE_SOURCE : SOURCE;
   const bar = (
     <PageBar title={TITLE} about={SUBTITLE} tabs={PAGE_SECTIONS} active={section}
@@ -174,23 +203,37 @@ export default function SpendPage() {
       </OneScreenShell>
     );
   }
-  if (!meta || view == null) {
+  if (duplicates && dupErr) {
+    return (
+      <OneScreenShell fit={false} bar={bar} filters={null}>
+        <Notice title="Duplicate molecules aren't available">{dupErr}</Notice>
+      </OneScreenShell>
+    );
+  }
+  if (duplicates && meta && view != null && !dupLoading && !dupMeta?.months?.length) {
+    return (
+      <OneScreenShell fit={false} bar={bar} filters={null}>
+        <Notice title="No sales months have been published yet">Duplicate molecules reads the formulary build&apos;s sales items and products: run python -m app.etl.formulary.</Notice>
+      </OneScreenShell>
+    );
+  }
+  if (!meta || view == null || dupLoading) {
     // The first load is drawn in the frame it will fill, as on Formulary: until the URL is read
     // the view is the default Overview, whose panels hold their places on one screen and the
     // strip its row, so nothing jumps (nor the AI launcher docks late) when the answer arrives.
     const first: View = view ?? "overview";
-    const placeholder = first !== "overview" ? <Skeleton />
+    const placeholder = first !== "overview" || duplicates ? <Skeleton />
       : insight === "prices" ? <PricesOverviewSkeleton />
       : insight === "generic" ? <GenericOverviewSkeleton />
       : own == null ? <SummarySkeleton />
       : own === "cash" ? <CashOverviewSkeleton meta={meta} network={!isOneUnit(plant)} />
       : own === "oof" ? <OofOverviewSkeleton />
       : <OverviewSkeleton />;
-    return <OneScreenShell fit={first === "overview"} bar={bar} filters={<div aria-hidden="true" className="h-9" />}>{placeholder}</OneScreenShell>;
+    return <OneScreenShell fit={first === "overview" && !duplicates} bar={bar} filters={<div aria-hidden="true" className="h-9" />}>{placeholder}</OneScreenShell>;
   }
   // Out of formulary and the purchase analyses read the purchase build, which does not need the
   // sales months.
-  if (!meta.months?.length && !purchases && !insight) {
+  if (!meta.months?.length && !purchases && !insight && !duplicates) {
     return (
       <OneScreenShell fit={false} bar={bar} filters={null}>
         <Notice title="No spend months have been published yet">The build step reads the formulary line cache and HCG&apos;s scheme list: run python -m app.etl.spend.</Notice>
@@ -209,7 +252,7 @@ export default function SpendPage() {
 
   return (
     <DashboardUnitsProvider value={units}>
-      <OneScreenShell fit={overview && !brandAbsent} bar={bar}
+      <OneScreenShell fit={overview && !brandAbsent && !duplicates} bar={bar}
         filters={<FilterBar meta={meta} filters={filters} onChange={setFilters} section={section} plant={plant} inLakhs={overview} />}>
         {section === "summary" && <SpendSummary meta={meta} filters={shown} plant={plant} onGo={go} />}
         {own != null && brandAbsent && shown.brand && (
@@ -233,6 +276,8 @@ export default function SpendPage() {
           <PricesCheck filters={shown} plant={plant} onPick={(key) => { setMolecule(key); setView("overview"); }} />
         )}
         {insight === "generic" && overview && <GenericOverview meta={meta} filters={shown} plant={plant} />}
+        {duplicates && <DuplicatesView filterParams={sectionParams(section, shown)} plant={plant} basis={basis}
+          context={`${whereWords(shown, options!)} · ${monthsWords(months, options!)}`} />}
       </OneScreenShell>
     </DashboardUnitsProvider>
   );

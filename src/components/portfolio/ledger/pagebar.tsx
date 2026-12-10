@@ -5,8 +5,9 @@
 //                 tabs (Spend adds its section's views as a second, smaller group), and on the
 //                 right the source and "data as of", said once per page rather than per chart.
 //   FilterStrip — one 36px row of compact chips ("Month  Aug-26 ▾"), and on the right the
-//                 selection in words. A chip is a single choice (a native select) or a searchable
-//                 multi-select (common/MultiSelectFilterWithSearch). A filter that does not apply
+//                 selection in words. A chip is a single choice (a native select), a searchable
+//                 multi-select (common/MultiSelectFilterWithSearch) or a typeahead over a list the
+//                 server searches (common/SearchSelectFilter). A filter that does not apply
 //                 to the open tab shows as a locked chip whose title says why.
 // Neither wraps: on a narrow screen each row scrolls sideways inside itself. Both wear the
 // "Current stock value" page's type: a bold charcoal title, the open tab in the coral accent,
@@ -15,6 +16,7 @@ import React, { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { TbChevronDown, TbInfoCircle, TbLock } from "react-icons/tb";
 import MultiSelectFilterWithSearch, { type MultiSelectProps } from "@/components/common/MultiSelectFilterWithSearch";
+import SearchSelectFilter, { type SearchSelectProps } from "@/components/common/SearchSelectFilter";
 import { CARD, INK, SUB, RULE, CORAL, CORAL_SOFT, CORAL_INK } from "./kit";
 import { CHIP_CLASS, chipStyle } from "./chip";
 
@@ -165,7 +167,9 @@ export type SingleControl = {
 };
 /** A searchable multi-select chip: its props as the component takes them. */
 export type MultiControl = { kind: "multi"; key: string; props: MultiSelectProps };
-export type FilterControl = SingleControl | MultiControl;
+/** A typeahead multi-select chip over a list the server searches (Item, Manufacturer, Generic). */
+export type SearchControl = { kind: "search"; key: string; props: SearchSelectProps };
+export type FilterControl = SingleControl | MultiControl | SearchControl;
 
 function Chip({ c }: { c: SingleControl }) {
   const id = useId();
@@ -196,7 +200,9 @@ export function FilterStrip({ controls, selection, children }: {
 }) {
   return (
     <div role="group" aria-label="Filters" className="flex items-center gap-2 h-9 min-w-0 overflow-x-auto no-scrollbar">
-      {controls.map((c) => (c.kind === "multi" ? <MultiSelectFilterWithSearch key={c.key} {...c.props} /> : <Chip key={c.key} c={c} />))}
+      {controls.map((c) => (c.kind === "multi" ? <MultiSelectFilterWithSearch key={c.key} {...c.props} />
+        : c.kind === "search" ? <SearchSelectFilter key={c.key} {...c.props} />
+        : <Chip key={c.key} c={c} />))}
       {children}
       <div className="ml-auto pl-2 min-w-0 truncate text-[11.5px]" style={{ color: SUB }}>{selection}</div>
       <style jsx global>{`
