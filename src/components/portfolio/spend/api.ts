@@ -8,9 +8,9 @@
 // Fields marked "optional" below were added for the email-coverage work (HCG's monthly
 // spend email in the app). They are optional on purpose: a page served by an older API must
 // still render — the cards that need them hide.
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "@/utils/api";
-import { errText, lineOptions, toQuery, type LineMeta, type ScopeEcho as UnitsEcho } from "../formulary/api";
+import { lineOptions, loadErrorOf, toQuery, type LineMeta, type LoadError, type ScopeEcho as UnitsEcho } from "../formulary/api";
 import {
   EMPTY_FILTERS, LIST_SEP, apiParams, shownFilters, shownMonths,
   type DashboardFilters, type FilterOptions, type Option, type RegionOption, type UnitOption,
@@ -87,11 +87,14 @@ export type DuplicatesSection = typeof DUPLICATES;
  *  purchase analyses, then Duplicate molecules. `Section` stays the three with a margin of their
  *  own, so the tables keyed on it need no Summary, purchase-analysis or duplicates entry. */
 export type PageSection = "summary" | Section | InsightSection | DuplicatesSection;
-export const PAGE_SECTIONS: { key: PageSection; label: string; title: string }[] = [
-  { key: "summary", label: "Summary", title: "Every part of HCG's spend margin missed report, on one screen" },
-  ...SECTIONS,
-  ...INSIGHT_SECTIONS,
-  { key: DUPLICATES, label: "Duplicate molecules", title: "The same molecule, strength and form under several brands: cost per unit and an indicative saving" },
+/** The three kinds of report the tabs hold, each a group of tabs behind its caption: what HCG's
+ *  lists say was missed, what the purchases cost, and the brands of one molecule. */
+const MARGIN_MISSED = "Margin missed", PURCHASES = "Purchases", DUPLICATE_GROUP = "Duplicates";
+export const PAGE_SECTIONS: { key: PageSection; label: string; title: string; group: string }[] = [
+  { key: "summary", label: "Summary", title: "Every part of HCG's spend margin missed report, on one screen", group: MARGIN_MISSED },
+  ...SECTIONS.map((s) => ({ ...s, group: MARGIN_MISSED })),
+  ...INSIGHT_SECTIONS.map((s) => ({ ...s, group: PURCHASES })),
+  { key: DUPLICATES, label: "Duplicate molecules", title: "The same molecule, strength and form under several brands: cost per unit and an indicative saving", group: DUPLICATE_GROUP },
 ];
 const SUMMARY_VIEWS: { key: View; label: string }[] = [{ key: "overview", label: "Summary" }];
 const DUPLICATES_VIEWS: { key: View; label: string }[] = [{ key: "overview", label: "Duplicate molecules" }];
@@ -463,17 +466,19 @@ function getOverview<T>(url: string): Promise<T> {
  *  back (out of formulary before its purchase build, or for a month it has no purchases for). */
 export function useOverview<T = Overview>(params: Record<string, string>, section: Section | InsightSection = "scheme", enabled = true) {
   const url = `/spend/${section}/overview?${toQuery(params)}`;
-  const [state, setState] = useState<{ data: T | null; error: string | null; loading: boolean }>({ data: null, error: null, loading: enabled });
+  const [state, setState] = useState<{ data: T | null; error: LoadError | null; loading: boolean }>({ data: null, error: null, loading: enabled });
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
   useEffect(() => {
     if (!enabled) return;
     let dead = false;
     setState((s) => ({ ...s, loading: true, error: null }));
     getOverview<T>(url)
       .then((d) => { if (!dead) setState({ data: d, error: null, loading: false }); })
-      .catch((e) => { if (!dead) setState({ data: null, error: errText(e), loading: false }); });
+      .catch((e) => { if (!dead) setState({ data: null, error: loadErrorOf(e), loading: false }); });
     return () => { dead = true; };
-  }, [url, enabled]);
-  return state;
+  }, [url, enabled, attempt]);
+  return { ...state, retry };
 }
 
 /** What switching one brand used (or bought) to the brand HCG's list names would have added, in

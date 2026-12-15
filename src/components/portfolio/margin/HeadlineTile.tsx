@@ -25,8 +25,9 @@ import {
 import type { Block, TypeKey, TypeRow } from "./api";
 import { PAGE_NAMES } from "@/lib/appName";
 
-/** One figure on the face: its key, its name, the figure and its change. */
-type Fig = { key: string; label: string; color: string; value: string; delta?: DeltaProps; said: string };
+/** One figure on the face: its key, its name, the figure and its change. No colour key: the words
+ *  and the deltas say what each figure is (no chart on the face draws them but the IP / OP bar). */
+type Fig = { key: string; label: string; value: string; delta?: DeltaProps; said: string };
 
 /** The patient type's row of by_type; null when the API leaves it out. */
 function typeRow(s: RevScope, t: TypeKey): TypeRow | null {
@@ -47,13 +48,13 @@ function figures(s: RevScope): Fig[] {
   const byType: Fig[] = (["OP", "IP"] as TypeKey[]).filter((t) => s.types.includes(t)).map((t) => {
     const v = typeRow(s, t)?.mrp ?? null;
     const delta = p ? deltaOf(v, typeBefore(s, t), "rs", p.label) : undefined;
-    return { key: t, label: `${t} revenue`, color: TYPE_COL[t], value: lakhs(v), delta, said: `${TYPE_LONG[t]} revenue ${lakhs(v)}` };
+    return { key: t, label: `${t} revenue`, value: lakhs(v), delta, said: `${TYPE_LONG[t]} revenue ${lakhs(v)}` };
   });
   return [
     ...byType,
-    { key: "margin", label: "Margin", color: MARGIN_COL, value: lakhs(h.margin), delta: p ? deltaOf(h.margin, p.block.margin, "rs", p.label) : undefined, said: `Margin ${lakhs(h.margin)}` },
+    { key: "margin", label: "Margin", value: lakhs(h.margin), delta: p ? deltaOf(h.margin, p.block.margin, "rs", p.label) : undefined, said: `Margin ${lakhs(h.margin)}` },
     {
-      key: "pct", label: "Margin %", color: RATE_COL, value: pct(h.margin_pct),
+      key: "pct", label: "Margin %", value: pct(h.margin_pct),
       delta: p ? deltaOf(h.margin_pct, p.block.margin_pct, "pts", p.label) : undefined, said: `Margin ${pct(h.margin_pct)} of MRP`,
     },
   ];
@@ -74,11 +75,8 @@ function Face({ s, figs }: { s: RevScope; figs: Fig[] }) {
       <dl className="flex-shrink-0">
         {figs.map((f) => (
           <div key={f.key} className="grid items-center gap-x-2.5" style={{ gridTemplateColumns: "minmax(0,1fr) auto auto", height: ROW_H }}>
-            <dt className="inline-flex items-center gap-1.5 min-w-0 text-[12px]" style={{ color: SUB }}>
-              <Swatch color={f.color} />
-              <span className="truncate">{f.label}</span>
-            </dt>
-            <dd className="text-[20px] font-bold tabular-nums text-right leading-none" style={{ color: INK, letterSpacing: "-.02em" }}>{f.value}</dd>
+            <dt className="min-w-0 truncate text-[12px]" style={{ color: SUB }}>{f.label}</dt>
+            <dd className="text-[20px] font-semibold tabular-nums text-right leading-none" style={{ color: INK, letterSpacing: "-.02em" }}>{f.value}</dd>
             <dd className="text-right min-w-0">{f.delta ? <DeltaChip {...f.delta} /> : null}</dd>
           </div>
         ))}
@@ -92,7 +90,7 @@ function Face({ s, figs }: { s: RevScope; figs: Fig[] }) {
             ]} />
         </div>
       ) : (
-        <p className="mt-auto pt-1 truncate text-[11.5px] tabular-nums" style={{ color: SUB }}>
+        <p className="mt-auto pt-1 truncate text-meta tabular-nums" style={{ color: SUB }}>
           Revenue split · IP <b style={{ color: INK }}>{pct(ip?.share_pct, 1)}</b> · OP <b style={{ color: INK }}>{pct(op?.share_pct, 1)}</b>
         </p>
       ))}
@@ -105,7 +103,7 @@ export function HeadlineTile({ s, place }: { s: RevScope; place: Place }) {
   const h = s.d.headline;
   const figs = figures(s);
   const title = "Revenue and margin";
-  const context = `${s.context}${s.basis === "qty" ? ` · ${RUPEES_ONLY}` : ""}`;
+  const context = s.basis === "qty" ? RUPEES_ONLY : undefined;
   const label = h.lines
     ? [`${title}, ${s.context}`, ...figs.map((f) => [f.said, f.delta ? deltaText(f.delta) : null].filter(Boolean).join(", "))].join(". ")
     : `${title}, ${s.context}. No pharmacy sales in this selection.`;

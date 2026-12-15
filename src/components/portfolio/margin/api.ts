@@ -19,10 +19,12 @@
 //                             margin and margin %, the high- and low-margin molecules, and a
 //                             molecule's brands. Basis=qty counts units sold; margin and margin %
 //                             stay in rupees.
-import { useEffect, useState } from "react";
-import { ApiError, apiFetch } from "@/utils/api";
+import { useCallback, useEffect, useState } from "react";
+import { apiFetch } from "@/utils/api";
 import { basisParam, type Basis } from "@/context/BasisContext";
-import { cachedFetch, lineOptions, toQuery, type LineMeta, type ScopeEcho } from "@/components/portfolio/formulary/api";
+import { cachedFetch, lineOptions, loadErrorOf, toQuery, type LineMeta, type LoadError, type ScopeEcho } from "@/components/portfolio/formulary/api";
+
+export type { LoadError };
 import { apiParams, type DashboardFilters, type FilterOptions, type Option, type RegionOption, type UnitOption } from "@/lib/dashboardFilters";
 
 export type View = "overview" | "items" | "molecules";
@@ -144,35 +146,28 @@ export const filterParams = (f: Filters): Record<string, string> => apiParams(f)
 // ─────────────────────────────────────────────────────────────────────────────
 // Fetching
 // ─────────────────────────────────────────────────────────────────────────────
-/** Why a request failed: the HTTP status when there was one (503 = the table is not built,
- *  404 = a hospital the server does not know, 400 = a filter value it refuses) and the reason. */
-export type LoadError = { status: number | null; message: string };
-
 /** `settled` is the request the data or the failure answers (null until one has), so a page can
- *  tell the answer to the request it just made from one it already had. */
-export type Loaded<T> = { data: T | null; error: LoadError | null; loading: boolean; settled: string | null };
-
-const loadError = (e: unknown): LoadError => ({
-  status: e instanceof ApiError ? e.status : null,
-  message: e instanceof Error && e.message ? e.message : "The request failed.",
-});
+ *  tell the answer to the request it just made from one it already had. `retry` asks again. */
+export type Loaded<T> = { data: T | null; error: LoadError | null; loading: boolean; settled: string | null; retry: () => void };
 
 /** `get(query)` as state; keeps the previous answer on screen while a new one loads, and the
  *  failure's status so the page can say which failure it is. `get` must be a module-level
  *  function: it is an effect dependency. `enabled: false` holds the request back (a page that
  *  has not read its URL yet would otherwise ask for its defaults first). */
 function useLoaded<T>(get: (query: string) => Promise<T>, query: string, enabled = true): Loaded<T> {
-  const [state, setState] = useState<Loaded<T>>({ data: null, error: null, loading: true, settled: null });
+  const [state, setState] = useState<Omit<Loaded<T>, "retry">>({ data: null, error: null, loading: true, settled: null });
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
   useEffect(() => {
     if (!enabled) return;
     let dead = false;
     setState((s) => ({ ...s, loading: true, error: null }));
     get(query)
       .then((d) => { if (!dead) setState({ data: d, error: null, loading: false, settled: query }); })
-      .catch((e) => { if (!dead) setState({ data: null, error: loadError(e), loading: false, settled: query }); });
+      .catch((e) => { if (!dead) setState({ data: null, error: loadErrorOf(e), loading: false, settled: query }); });
     return () => { dead = true; };
-  }, [get, query, enabled]);
-  return state;
+  }, [get, query, enabled, attempt]);
+  return { ...state, retry };
 }
 
 // Answers are cached per request for the life of the page, so moving between the tabs (both

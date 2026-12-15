@@ -1,30 +1,39 @@
 "use client";
 // Shared pieces for the Formulary Compliance page: its colour law, the segmented pills the
 // drawers and sub-tabs use, the slide-over the doctor/item drills open in, and the empty /
-// error states. Built on the ledger kit's tokens so the page sits with the other custom pages.
+// error states. The last three are the app's shared components (components/hcg Segmented,
+// ledger DetailDrawer, hcg Notice) behind the props this page's callers already use.
 //
-// COLOUR LAW on this page — one job per hue, the kit's WARM hues (ledger/kit.tsx), the same on
-// every screen that draws HCG's buckets:
-//   F_COL   = formulary spend (group A), the numerator (SAGE).
-//   OOF_COL = out-of-formulary spend (group B), the only other term in the ratio (CORAL_MARK).
-//   NF_COL  = non-formulary spend (group C), OUTSIDE the ratio, so always hatched, never solid
-//             (STONE_LIGHT).
-//   X_COL   = not in the Item Master (TEAL_LIGHT).
+// COLOUR LAW on this page — one job per pastel family (DESIGN.md "Semantic jobs"), the same on
+// every screen that draws HCG's buckets. Each is a FILL; the chart components draw its edge (the
+// Edge Rule: caps, outlines, rings), and words stay in ink:
+//   F_COL    = formulary spend (group A), the numerator (sage).
+//   OOF_COL  = out-of-formulary spend (group B), the only other term in the ratio (coral).
+//   NF_COL   = non-formulary spend (group C), OUTSIDE the ratio, so always hatched, never solid
+//              (stone; sage/stone is a weak colour-blind pair, the hatch is its cue).
+//   X_COL    = not in the Item Master (mist).
+//   SCHEME_COL = the classes inside formulary (restricted / preferred for scheme): a part of
+//              formulary, so the sage family's strong step (the sage edge as the fill).
 //   RATE_COL = a rate (compliance %), and only ever a rate (INK).
-import React, { useEffect } from "react";
-import { TbX } from "react-icons/tb";
-import { CARD, INK, SUB, LINE, RULE, SAGE, CORAL_MARK, STONE_LIGHT, TEAL_LIGHT, HONEY, HONEY_INK, CORAL_INK, PILL_TRACK, PILL_SHADOW, EASE } from "@/components/portfolio/ledger/kit";
+import React from "react";
+import { INK, SUB, FILL, EDGE, HUE_INK } from "@/components/portfolio/ledger/kit";
+import { COLORS } from "@/styles/tokens";
+import DetailDrawer from "@/components/portfolio/ledger/DetailDrawer";
+import Segmented from "@/components/hcg/Segmented";
 
 // The legend key and the tab-link pill now live in the ledger kit (the one-screen panels and
 // drawers use them too); re-exported so this page's imports stand.
 export { Swatch } from "@/components/portfolio/ledger/legend";
 export { LinkButton } from "@/components/portfolio/ledger/panel";
+// The full-width notice in place of a card's content is the app's one Notice now.
+export { default as Notice } from "@/components/hcg/Notice";
 
-export const F_COL = SAGE;
-export const OOF_COL = CORAL_MARK;
+export const F_COL = FILL.sage;
+export const OOF_COL = FILL.coral;
 export const RATE_COL = INK;
-export const NF_COL = STONE_LIGHT;
-export const X_COL = TEAL_LIGHT;
+export const NF_COL = FILL.stone;
+export const X_COL = FILL.mist;
+export const SCHEME_COL = EDGE.sage;
 
 /** "0.5 pts" — a gap from 100% on a bar scale. */
 export const fmtPts = (v: number) => `${Number(v.toFixed(2))} pts`;
@@ -35,80 +44,31 @@ export const GROUP_LABEL: Record<string, string> = { A: "Formulary", B: "Out of 
 /** Brand-rule verdicts (Brand rules tab and its HCG guidelines card). `color` fills a verdict's
  *  bar; `ink` is the shade its words wear (4.5:1 on white). */
 export const VERDICT: Record<string, { label: string; color: string; ink: string; note: string }> = {
-  breach: { label: "Breach", color: OOF_COL, ink: CORAL_INK, note: "against HCG's guidelines" },
-  watch: { label: "Watch", color: HONEY, ink: HONEY_INK, note: "a figure HCG reports" },
+  breach: { label: "Breach", color: OOF_COL, ink: COLORS["bad-ink"], note: "against HCG's guidelines" },
+  watch: { label: "Watch", color: FILL.butter, ink: HUE_INK.butter, note: "a figure HCG reports" },
   info: { label: "Info", color: NF_COL, ink: SUB, note: "shown for information" },
 };
 
 export type PillOpt<T extends string> = { key: T; label: string; title?: string };
 
-/** Segmented control in the "Current stock value" page's look: a warm track, the chosen option a
- *  white pill with its words in the coral's text shade. */
+/** A segmented control (components/hcg/Segmented) under this page's name for it. `title` names
+ *  the group for a screen reader and says why it is disabled. */
 export function Pills<T extends string>({ value, options, onChange, disabled = false, title }: {
   value: T; options: PillOpt<T>[]; onChange: (v: T) => void; disabled?: boolean; title?: string;
 }) {
-  return (
-    <div role="radiogroup" title={title} className="inline-flex items-center rounded-full p-1 gap-0.5"
-      style={{ background: PILL_TRACK, border: `1px solid ${RULE}`, opacity: disabled ? 0.55 : 1 }}>
-      {options.map((o) => {
-        const active = o.key === value;
-        return (
-          <button key={o.key} type="button" role="radio" aria-checked={active} disabled={disabled} title={o.title ?? title}
-            onClick={() => { if (!active) onChange(o.key); }}
-            className="px-3 py-1.5 rounded-full text-[12px] font-semibold transition-all whitespace-nowrap"
-            style={{
-              background: active ? CARD : "transparent", color: active ? CORAL_INK : SUB,
-              boxShadow: active ? PILL_SHADOW : "none",
-              cursor: disabled ? "not-allowed" : "pointer",
-            }}>
-            {o.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-/** A full-width notice in place of a card's content. */
-export function Notice({ title, children }: { title: string; children?: React.ReactNode }) {
-  return (
-    <div className="rounded-[20px] text-center py-14 px-6" style={{ background: CARD, border: `1px solid ${LINE}` }}>
-      <div className="text-[14px] font-semibold" style={{ color: INK }}>{title}</div>
-      {children && <div className="text-[12.5px] mt-1.5 max-w-xl mx-auto leading-relaxed" style={{ color: SUB }}>{children}</div>}
-    </div>
-  );
+  return <Segmented label={title ?? options.map((o) => o.label).join(" or ")} value={value} options={options} onChange={onChange} disabled={disabled} />;
 }
 
 /** The page's name on a downloaded table (table/DownloadCsv). */
 export const FORMULARY_PAGE = "Formulary compliance";
 
-/** Right-hand slide-over panel (the RevenueMargin drill's chrome). Esc or the scrim closes it. */
+/** The right-hand panel a table row's drill opens: the detail drawer in its single-view, wide
+ *  form, so it traps and returns the focus like every other drawer. */
 export function SlideOver({ open, onClose, eyebrow, title, sub, children }: {
   open: boolean; onClose: () => void; eyebrow: string; title: React.ReactNode; sub?: React.ReactNode; children: React.ReactNode;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
   return (
-    <>
-      <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 60, background: "rgba(40,30,24,0.32)", backdropFilter: "blur(2px)", opacity: open ? 1 : 0, pointerEvents: open ? "auto" : "none", transition: "opacity .3s ease" }} />
-      <div role="dialog" aria-modal="true" aria-hidden={!open}
-        style={{ position: "fixed", top: 0, right: 0, bottom: 0, zIndex: 61, width: "min(880px, 96vw)", background: "#fff", boxShadow: "-26px 0 64px -22px rgba(60,40,30,0.34)", transform: open ? "translateX(0)" : "translateX(101%)", visibility: open ? "visible" : "hidden", transition: `transform .34s ${EASE}, visibility 0s linear ${open ? "0s" : ".34s"}`, display: "flex", flexDirection: "column" }}>
-        <div className="px-6 pt-6 pb-4" style={{ borderBottom: `1px solid ${LINE}` }}>
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: SUB }}>{eyebrow}</div>
-              <h3 className="text-[20px] font-bold leading-tight truncate" style={{ color: INK, letterSpacing: "-.02em" }}>{title}</h3>
-              {sub && <div className="text-[12.5px] mt-0.5" style={{ color: SUB }}>{sub}</div>}
-            </div>
-            <button type="button" onClick={onClose} aria-label="Close panel" className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors hover:bg-[#F4EFE8]" style={{ color: SUB }}><TbX size={19} /></button>
-          </div>
-        </div>
-        <div className="flex-1 overflow-y-auto px-4 py-4">{children}</div>
-      </div>
-    </>
+    <DetailDrawer open={open} onClose={onClose} eyebrow={eyebrow} title={title} sub={sub} size="wide"
+      tabs={[{ key: "detail", label: "Detail", render: () => children }]} />
   );
 }

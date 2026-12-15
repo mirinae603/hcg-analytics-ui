@@ -3,10 +3,11 @@
 // rows ("Whole Aug-26 · 71,179 rows"), every hospital and no filter, written by the same CSV
 // export as the table's own button (table/exportCsv), under the dataset's note line. The button
 // states the rows before the click, so it does not ask again as the table's Export does above
-// CONFIRM_ROWS. While it runs it shows its progress and a Cancel; a failure is said beside it.
+// CONFIRM_ROWS. While it runs it shows its progress and a Cancel; a failure is said beside it. The
+// app's own buttons (hcg/Button): the download a secondary one, Cancel a ghost.
 import React, { useEffect, useRef, useState } from "react";
-import { Button } from "@mui/material";
-import { Download } from "@mui/icons-material";
+import { TbAlertTriangle, TbDownload } from "react-icons/tb";
+import Button from "@/components/hcg/Button";
 import type { Col } from "@/lib/kpiRegistry";
 import { num } from "@/components/portfolio/ledger/kit";
 import { ExportError, exportAll } from "../table/exportCsv";
@@ -55,19 +56,22 @@ export default function WholeMonthDownload({ ds, month, columns }: {
     return (
       <span role="status" className="inline-flex items-center gap-1 tabular-nums">
         Downloading {num(progress.done)} / {num(progress.total)}
-        <Button size="small" onClick={() => ctrl.current?.abort()} sx={{ textTransform: "none", minWidth: 0 }}>Cancel</Button>
+        <Button variant="ghost" onClick={() => ctrl.current?.abort()}>Cancel</Button>
       </span>
     );
   }
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
-      <Button onClick={() => void run()} disabled={file.rows === 0} startIcon={<Download />} variant="outlined" size="small"
-        sx={{ textTransform: "none", whiteSpace: "nowrap" }}
-        title="A CSV of every row this month holds, every hospital, none of the filters">
+      <Button variant="secondary" size="sm" onClick={() => void run()} disabled={file.rows === 0}
+        icon={<TbDownload size={16} aria-hidden="true" />}>
         Whole {monthLabel(ds, file.month)} · {num(file.rows)} {file.rows === 1 ? "row" : "rows"}
       </Button>
       <span>every hospital, no filters. The table&apos;s Export button writes the rows it shows.</span>
-      {failed && <span role="alert" className="text-red-600">{failed}</span>}
+      {failed && (
+        <span role="alert" className="inline-flex items-center gap-1 font-semibold text-bad-ink">
+          <TbAlertTriangle size={14} aria-hidden="true" />{failed}
+        </span>
+      )}
     </span>
   );
 }

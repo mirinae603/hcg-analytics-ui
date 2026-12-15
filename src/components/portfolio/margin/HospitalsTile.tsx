@@ -27,14 +27,14 @@ import { isNum, lakhs, pct, rupeesExact } from "@/components/portfolio/ledger/fo
 import { fitDomain, niceCeil } from "@/components/portfolio/ledger/scale";
 import { num } from "@/lib/kpiFormat";
 import {
-  ACCENT, HOSPITAL_COL, RUPEES_ONLY, TYPE_LONG, TYPE_SHORT, HowBuilt, MeasureSwitch, MethodText, bucketCol, filterChips, measureLabel,
+  HOSPITAL_COL, RUPEES_ONLY, TYPE_LONG, TYPE_SHORT, HowBuilt, MeasureSwitch, MethodText, bucketCol, bucketHatched, filterChips, measureLabel,
   measureOf, measureShort, plural, type Measure, type RevScope,
 } from "./shared";
 import type { Block, BucketRow, HospitalRow, TypeKey } from "./api";
 import { PAGE_NAMES } from "@/lib/appName";
 
 /** The page's name on a downloaded table. */
-const PAGE = PAGE_NAMES.revenue;
+const PAGE_TITLE = PAGE_NAMES.revenue;
 
 const nameOf = (u: HospitalRow) => u.his_name || u.name || u.plant;
 
@@ -57,12 +57,11 @@ function faceLabel(u: HospitalRow, m: Measure, s: RevScope): string {
   return m === "margin_pct" ? `${v} · ${lakhs(u.mrp)}` : `${v} · ${pct(u.margin_pct, 1)}`;
 }
 
-/** What the switch says beside the panel's title: which figure, the one printed beside it
- *  (`beside`: the ranking prints one, the dot strip none), and whether they are rupees. */
-function measureContext(m: Measure, s: RevScope, beside = true): string {
+/** What the ranking prints beside each figure, and whether it is rupees on the units view: the
+ *  measure itself is the switch's own words under the title, so it is not said twice. */
+function measureContext(m: Measure, s: RevScope): string {
   const sizeIsUnits = m === "size" && s.basis === "qty";
-  const second = !beside ? "" : m === "margin_pct" ? ", revenue beside" : ", margin % beside";
-  return `${measureLabel(m, s.basis)}${second}${s.basis === "qty" && !sizeIsUnits ? ` · ${RUPEES_ONLY}` : ""}`;
+  return `${m === "margin_pct" ? "revenue beside" : "margin % beside"}${s.basis === "qty" && !sizeIsUnits ? ` · ${RUPEES_ONLY}` : ""}`;
 }
 
 /** No hospital sold anything under the filters: nothing to rank. */
@@ -80,7 +79,7 @@ export function UnitRankTile({ s, place }: { s: RevScope; place: Place }) {
   const title = "Revenue and margin by hospital";
   return (
     <>
-      <ChartPanel id="hospitals" title={title} context={`${s.when} · ${measureContext(m, s)}`} accent={ACCENT} place={place} interactive
+      <ChartPanel id="hospitals" title={title} context={measureContext(m, s)} accent={HOSPITAL_COL} place={place} interactive
         label={`${title}, ${s.when}, ${plural(units.length, "hospital")}, largest ${measureLabel(m, s.basis).toLowerCase()} first`}
         onOpen={() => dr.show("units")} onInfo={() => dr.show("method")}>
         <div className="flex flex-col h-full">
@@ -122,7 +121,7 @@ export function PositionTile({ s, place }: { s: RevScope; place: Place }) {
   const title = "How this hospital compares";
   return (
     <>
-      <ChartPanel id="position" title={title} context={`${s.when} · every hospital · ${measureContext(m, s, false)}`} accent={ACCENT} place={place} interactive
+      <ChartPanel id="position" title={title} context={s.basis === "qty" && m !== "size" ? `every hospital · ${RUPEES_ONLY}` : "every hospital"} place={place} interactive
         label={`${title}, ${s.when}: ${s.where} ${me ? measureShort(value(me), m, s.basis) : "no sales"}, ${caption}`}
         onOpen={() => dr.show("units")} onInfo={() => dr.show("method")}>
         <div className="flex flex-col h-full">
@@ -184,9 +183,9 @@ function UnitTable({ s, onPicked }: { s: RevScope; onPicked: () => void }) {
   const select = useSelectHospital();
   const units = s.d.by_hospital ?? [];
   if (!units.length) return <p className="text-[12px]" style={{ color: SUB }}>No hospital has sales in the selected months.</p>;
-  const th = "px-3 py-2 text-[10.5px] font-semibold uppercase whitespace-nowrap";
+  const th = "px-3 py-2 text-meta font-semibold whitespace-nowrap";
   const td = "px-3 py-2 text-[12px] tabular-nums text-right whitespace-nowrap";
-  const group = "px-3 pt-2 text-[10.5px] font-semibold uppercase text-center";
+  const group = "px-3 pt-2 text-meta font-semibold text-center";
   // One patient type selected: its Blocks are the hospital's whole figures, so no IP + OP group.
   const typed: TypeKey[] = s.types;
   const both = typed.length > 1;
@@ -208,15 +207,15 @@ function UnitTable({ s, onPicked }: { s: RevScope; onPicked: () => void }) {
   ];
   const cells = (b: Block, strong: boolean) => (
     <>
-      <td className={td} style={{ color: INK, fontWeight: strong ? 700 : 400 }}>{rupeesExact(b.mrp)}</td>
+      <td className={td} style={{ color: INK, fontWeight: strong ? 600 : 400 }}>{rupeesExact(b.mrp)}</td>
       <td className={td} style={{ color: INK }}>{rupeesExact(b.margin)}</td>
-      <td className={td} style={{ color: INK, fontWeight: strong ? 700 : 400 }}>{pct(b.margin_pct)}</td>
+      <td className={td} style={{ color: INK, fontWeight: strong ? 600 : 400 }}>{pct(b.margin_pct)}</td>
     </>
   );
   return (
     <DrawerSection title="Every hospital, largest revenue first"
       note={`${plural(units.length, "hospital")} with sales in ${s.when}. Each margin % is that hospital's own margin ÷ its own MRP${both ? ", for IP, for OP and for both" : ""}. Click a hospital to select it.`}>
-      <DownloadCsv rows={units} columns={csv} page={PAGE} caption={caption} />
+      <DownloadCsv rows={units} columns={csv} page={PAGE_TITLE} caption={caption} />
       <div className="overflow-x-auto">
         <table className="min-w-full border-collapse">
           <caption className="sr-only">{caption}</caption>
@@ -224,23 +223,23 @@ function UnitTable({ s, onPicked }: { s: RevScope; onPicked: () => void }) {
             <tr style={{ color: SUB }}>
               <th scope="col" colSpan={2} />
               {groups.map((g) => (
-                <th key={g.key} scope="colgroup" colSpan={3} className={group} style={{ letterSpacing: ".08em", borderBottom: `1px solid ${LINE}` }}>{g.label}</th>
+                <th key={g.key} scope="colgroup" colSpan={3} className={group} style={{ borderBottom: `1px solid ${LINE}` }}>{g.label}</th>
               ))}
               <th scope="col" colSpan={2} />
             </tr>
             <tr style={{ color: SUB, borderBottom: `1px solid ${RULE}` }}>
-              {["#", "Hospital"].map((h) => <th key={h} scope="col" className={`${th} text-left`} style={{ letterSpacing: ".08em" }}>{h}</th>)}
+              {["#", "Hospital"].map((h) => <th key={h} scope="col" className={`${th} text-left`}>{h}</th>)}
               {groups.flatMap((g) => ["Revenue (MRP)", "Margin", "Margin %"].map((h) => (
-                <th key={`${g.key}-${h}`} scope="col" className={`${th} text-right`} style={{ letterSpacing: ".08em" }}>{h}</th>
+                <th key={`${g.key}-${h}`} scope="col" className={`${th} text-right`}>{h}</th>
               )))}
-              {["Units sold", "Share"].map((h) => <th key={h} scope="col" className={`${th} text-right`} style={{ letterSpacing: ".08em" }}>{h}</th>)}
+              {["Units sold", "Share"].map((h) => <th key={h} scope="col" className={`${th} text-right`}>{h}</th>)}
             </tr>
           </thead>
           <tbody>
             {units.map((u) => (
               <tr key={u.plant} style={{ borderBottom: `1px solid ${LINE}`, background: u.selected ? SEL_BG : undefined }}>
-                <td className="px-3 py-2 text-[11.5px] tabular-nums" style={{ color: SUB }}>{u.rank ?? "—"}</td>
-                <th scope="row" className="px-3 py-2 text-[12px] text-left" style={{ fontWeight: u.selected ? 700 : 500 }}>
+                <td className="px-3 py-2 text-meta tabular-nums" style={{ color: SUB }}>{u.rank ?? "—"}</td>
+                <th scope="row" className="px-3 py-2 text-[12px] text-left" style={{ fontWeight: u.selected ? 600 : 500 }}>
                   <button type="button" onClick={() => { select(u); onPicked(); }} className="text-left hover:underline" style={{ color: INK }}
                     aria-label={u.selected ? `${nameOf(u)}: selected; back to all hospitals` : `Select ${nameOf(u)}`}>
                     {nameOf(u)}
@@ -254,7 +253,7 @@ function UnitTable({ s, onPicked }: { s: RevScope; onPicked: () => void }) {
           </tbody>
         </table>
       </div>
-      <p className="text-[11px] mt-2" style={{ color: SUB }}>Shaded = the hospital selected. Exact rupees, as HCG&apos;s sheets carry them.</p>
+      <p className="text-meta mt-2" style={{ color: SUB }}>Shaded = the hospital selected. Exact rupees, as HCG&apos;s sheets carry them.</p>
     </DrawerSection>
   );
 }
@@ -307,9 +306,9 @@ function UnitBucketTable({ s, onPicked }: { s: RevScope; onPicked: () => void })
       { label: `${c.label} margin %`, value: (r) => pct(blockOf(r, c.key)?.margin_pct), raw: (r) => blockOf(r, c.key)?.margin_pct, unit: "%" },
     ]),
   ];
-  const th = "px-3 py-2 text-[10.5px] font-semibold uppercase whitespace-nowrap";
+  const th = "px-3 py-2 text-meta font-semibold whitespace-nowrap";
   const td = "px-3 py-2 text-[12px] tabular-nums text-right whitespace-nowrap";
-  const group = "px-3 pt-2 text-[10.5px] font-semibold uppercase text-center whitespace-nowrap";
+  const group = "px-3 pt-2 text-meta font-semibold text-center whitespace-nowrap";
   return (
     <DrawerSection title="Every hospital by bucket"
       note={`HCG's unit × category view: each hospital's revenue (MRP) and margin % in each bucket, ${who}, ${s.when}. A hospital's buckets add up to its revenue; each margin % is the bucket's own margin ÷ its own MRP. Click a hospital to select it.`}>
@@ -318,7 +317,7 @@ function UnitBucketTable({ s, onPicked }: { s: RevScope; onPicked: () => void })
           <Pills value={shown} onChange={setSide} title="Patients the table counts"
             options={[{ key: "all", label: "IP + OP" }, { key: "IP", label: "IP" }, { key: "OP", label: "OP" }]} />
         ) : <span />}
-        <DownloadCsv rows={rows} columns={csv} page={PAGE} caption={caption} />
+        <DownloadCsv rows={rows} columns={csv} page={PAGE_TITLE} caption={caption} />
       </div>
       <div className="overflow-x-auto">
         <table className="min-w-full border-collapse">
@@ -327,15 +326,15 @@ function UnitBucketTable({ s, onPicked }: { s: RevScope; onPicked: () => void })
             <tr style={{ color: SUB }}>
               <th scope="col" colSpan={2} />
               {columns.map((c) => (
-                <th key={c.key} scope="colgroup" colSpan={2} className={group} style={{ letterSpacing: ".08em", borderBottom: `1px solid ${LINE}` }}>
-                  <span className="inline-flex items-center gap-1.5"><Swatch color={bucketCol(c.key)} />{c.label}</span>
+                <th key={c.key} scope="colgroup" colSpan={2} className={group} style={{ borderBottom: `1px solid ${LINE}` }}>
+                  <span className="inline-flex items-center gap-1.5"><Swatch color={bucketCol(c.key)} hatched={bucketHatched(c.key)} />{c.label}</span>
                 </th>
               ))}
             </tr>
             <tr style={{ color: SUB, borderBottom: `1px solid ${RULE}` }}>
-              {["#", "Hospital"].map((h) => <th key={h} scope="col" className={`${th} text-left`} style={{ letterSpacing: ".08em" }}>{h}</th>)}
+              {["#", "Hospital"].map((h) => <th key={h} scope="col" className={`${th} text-left`}>{h}</th>)}
               {columns.flatMap((c) => ["Revenue (MRP)", "Margin %"].map((h) => (
-                <th key={`${c.key}-${h}`} scope="col" className={`${th} text-right`} style={{ letterSpacing: ".08em" }}>{h}</th>
+                <th key={`${c.key}-${h}`} scope="col" className={`${th} text-right`}>{h}</th>
               )))}
             </tr>
           </thead>
@@ -344,8 +343,8 @@ function UnitBucketTable({ s, onPicked }: { s: RevScope; onPicked: () => void })
               const strong = r.total || r.selected;
               return (
                 <tr key={r.key} style={{ borderBottom: `1px solid ${LINE}`, background: strong ? SEL_BG : undefined }}>
-                  <td className="px-3 py-2 text-[11.5px] tabular-nums" style={{ color: SUB }}>{r.rank ?? (r.total ? "" : "—")}</td>
-                  <th scope="row" className="px-3 py-2 text-[12px] text-left whitespace-nowrap" style={{ color: INK, fontWeight: strong ? 700 : 500 }}>
+                  <td className="px-3 py-2 text-meta tabular-nums" style={{ color: SUB }}>{r.rank ?? (r.total ? "" : "—")}</td>
+                  <th scope="row" className="px-3 py-2 text-[12px] text-left whitespace-nowrap" style={{ color: INK, fontWeight: strong ? 600 : 500 }}>
                     {r.unit ? (
                       <button type="button" onClick={() => { if (r.unit) select(r.unit); onPicked(); }} className="text-left hover:underline" style={{ color: INK }}
                         aria-label={r.selected ? `${r.name}: selected; back to all hospitals` : `Select ${r.name}`}>
@@ -357,8 +356,8 @@ function UnitBucketTable({ s, onPicked }: { s: RevScope; onPicked: () => void })
                     const b = blockOf(r, c.key);
                     return (
                       <React.Fragment key={c.key}>
-                        <td className={td} style={{ color: INK, fontWeight: r.total ? 700 : 400 }}>{rupeesExact(b?.mrp)}</td>
-                        <td className={td} style={{ color: INK, fontWeight: r.total ? 700 : 400 }}>{pct(b?.margin_pct)}</td>
+                        <td className={td} style={{ color: INK, fontWeight: r.total ? 600 : 400 }}>{rupeesExact(b?.mrp)}</td>
+                        <td className={td} style={{ color: INK, fontWeight: r.total ? 600 : 400 }}>{pct(b?.margin_pct)}</td>
                       </React.Fragment>
                     );
                   })}
@@ -368,7 +367,7 @@ function UnitBucketTable({ s, onPicked }: { s: RevScope; onPicked: () => void })
           </tbody>
         </table>
       </div>
-      <p className="text-[11px] mt-2" style={{ color: SUB }}>Shaded = the hospital selected{s.network ? ", and every hospital together" : ""}. Exact rupees, as HCG&apos;s sheets carry them; a margin % is — where the bucket has no MRP.</p>
+      <p className="text-meta mt-2" style={{ color: SUB }}>Shaded = the hospital selected{s.network ? ", and every hospital together" : ""}. Exact rupees, as HCG&apos;s sheets carry them; a margin % is — where the bucket has no MRP.</p>
     </DrawerSection>
   );
 }

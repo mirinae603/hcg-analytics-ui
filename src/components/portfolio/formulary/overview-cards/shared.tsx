@@ -4,7 +4,7 @@
 // drawers print (a month table, the split rows, the method notes). A panel's drawer state is the
 // ledger's useDrawer.
 import React from "react";
-import { useArmed, INK, SUB, LINE, RULE, TRACK, EASE, SEL_BG } from "@/components/portfolio/ledger/kit";
+import { tween, INK, SUB, LINE, RULE, SEL_BG } from "@/components/portfolio/ledger/kit";
 import { DrawerSection, type DrawerFilter } from "@/components/portfolio/ledger/DetailDrawer";
 import { dayLabel, pct } from "@/components/portfolio/ledger/format";
 import { num } from "@/lib/kpiFormat";
@@ -17,6 +17,7 @@ import {
   effectiveMethod, filterParams, gapOf, inRatioOf, monthBefore, monthLabel, monthsLabel, niceMax, payerLabel, useOverview,
   type Filters, type Meta, type Overview as OverviewData, type Split, type TrendRow, type View,
 } from "../api";
+import { barFill } from "@/components/portfolio/ledger/bars";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The selection
@@ -188,9 +189,9 @@ export function MonthTable({ s, columns, caption }: { s: OverviewScope; columns:
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr style={{ color: SUB, borderBottom: `1px solid ${RULE}` }}>
-            <th scope="col" className="px-3 py-2 text-[10.5px] font-semibold uppercase text-left" style={{ letterSpacing: ".08em" }}>Month</th>
+            <th scope="col" className="px-3 py-2 text-meta font-semibold text-left">Month</th>
             {columns.map((c) => (
-              <th key={c.key} scope="col" className="px-3 py-2 text-[10.5px] font-semibold uppercase text-right whitespace-nowrap" style={{ letterSpacing: ".08em" }}>{c.label}</th>
+              <th key={c.key} scope="col" className="px-3 py-2 text-meta font-semibold text-right whitespace-nowrap">{c.label}</th>
             ))}
           </tr>
         </thead>
@@ -199,19 +200,19 @@ export function MonthTable({ s, columns, caption }: { s: OverviewScope; columns:
             const on = sel.has(r.period);
             return (
               <tr key={r.period} style={{ borderBottom: `1px solid ${LINE}`, background: on ? SEL_BG : undefined }}>
-                <th scope="row" className="px-3 py-2 text-[12px] text-left whitespace-nowrap" style={{ color: INK, fontWeight: on ? 700 : 500 }}>
+                <th scope="row" className="px-3 py-2 text-[12px] text-left whitespace-nowrap" style={{ color: INK, fontWeight: on ? 600 : 500 }}>
                   {r.label || monthLabel(s.meta, r.period)}
                 </th>
                 {columns.map((c) => (
                   <td key={c.key} className="px-3 py-2 text-[12.5px] tabular-nums text-right whitespace-nowrap"
-                    style={{ color: INK, fontWeight: c.strong ? 700 : 400 }}>{c.value(r, i ? rows[i - 1] : null)}</td>
+                    style={{ color: INK, fontWeight: c.strong ? 600 : 400 }}>{c.value(r, i ? rows[i - 1] : null)}</td>
                 ))}
               </tr>
             );
           })}
         </tbody>
       </table>
-      <p className="text-[11px] mt-2" style={{ color: SUB }}>Shaded = the months in your selection.</p>
+      <p className="text-meta mt-2" style={{ color: SUB }}>Shaded = the months in your selection.</p>
     </div>
   );
 }
@@ -219,24 +220,27 @@ export function MonthTable({ s, columns, caption }: { s: OverviewScope; columns:
 /** One row per slice (segment, patient type): its own compliance, the gap from 100% as a bar
  *  from zero on one shared scale, and the exact amounts behind it, in `m`'s unit. */
 export function SplitRows({ rows, m }: { rows: { key: string; label: string; s: Split }[]; m: Measure }) {
-  const on = useArmed();
   const gmax = niceMax(Math.max(0.5, ...rows.map((r) => gapOf(r.s.compliance_pct) ?? 0)));
   if (!rows.length) return <p className="text-[12px]" style={{ color: SUB }}>Nothing in this selection.</p>;
   return (
     <div className="flex flex-col gap-5">
-      {rows.map((r, i) => {
+      {rows.map((r) => {
         const g = gapOf(r.s.compliance_pct);
         return (
           <div key={r.key}>
             <div className="flex items-baseline justify-between gap-3">
               <span className="text-[13px] font-semibold" style={{ color: INK }}>{r.label}</span>
-              <span className="text-[20px] font-bold tabular-nums leading-none" style={{ color: RATE_COL }}>{pct(r.s.compliance_pct)}</span>
+              <span className="text-[20px] font-semibold tabular-nums leading-none" style={{ color: RATE_COL }}>{pct(r.s.compliance_pct)}</span>
             </div>
-            <div className="relative h-[8px] rounded-full mt-2 overflow-hidden" style={{ background: TRACK }}>
-              <div className="absolute left-0 top-0 bottom-0 rounded-full"
-                style={{ width: on && g != null ? `${(g / gmax) * 100}%` : "0%", background: OOF_COL, transition: `width 620ms ${EASE} ${140 + i * 80}ms` }} />
+            {/* Points short of 100%, a money-like amount from zero: one solid fill with its edge cap,
+                no track (DESIGN.md, the Edge Rule). */}
+            <div className="relative h-[8px] mt-2">
+              {g != null && g > 0 && (
+                <div className="absolute left-0 top-0 bottom-0"
+                  style={{ width: `${(g / gmax) * 100}%`, ...barFill(OOF_COL, false), transition: tween("width") }} />
+              )}
             </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[11.5px] tabular-nums" style={{ color: SUB }}>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-meta tabular-nums" style={{ color: SUB }}>
               <span className="inline-flex items-center gap-1.5"><Swatch color={F_COL} />Formulary <b style={{ color: INK }}>{m.exact(r.s.formulary)}</b></span>
               <span className="inline-flex items-center gap-1.5"><Swatch color={OOF_COL} />Out of formulary <b style={{ color: INK }}>{m.exact(r.s.out_of_formulary)}</b></span>
               <span className="inline-flex items-center gap-1.5"><Swatch color={NF_COL} hatched />Non formulary {m.exact(r.s.non_formulary)}</span>
@@ -246,7 +250,7 @@ export function SplitRows({ rows, m }: { rows: { key: string; label: string; s: 
           </div>
         );
       })}
-      <div className="text-[10.5px]" style={{ color: SUB }}>bar = points short of 100%, on one scale from 0 to {fmtPts(gmax)}</div>
+      <div className="text-meta" style={{ color: SUB }}>bar = points short of 100%, on one scale from 0 to {fmtPts(gmax)}</div>
     </div>
   );
 }

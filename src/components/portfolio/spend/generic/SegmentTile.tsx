@@ -59,7 +59,7 @@ export function SegmentTile({ c, place }: { c: Ctx; place: Place }) {
   const title = "Onco vs non-onco";
   return (
     <>
-      <ChartPanel id="segment" title={title} context={c.context} accent={GENERIC_COL} place={place} source={GENERIC_SOURCE}
+      <ChartPanel id="segment" title={title} accent={GENERIC_COL} place={place} source={GENERIC_SOURCE}
         label={[`${title}: generic and branded purchases, ${c.context}`, ...rows.map((s) => `${s.label}: ${pct(s.branded_pct, 1)} branded of ${lakhs(s.value)}`)].join(". ")}
         onOpen={() => dr.show("split")} onInfo={() => dr.show("method")}>
         <StackBars segments={SEGMENTS} ariaLabel={`${title}, ${c.context}`} format={lakhs} empty={`${c.w.none}.`}

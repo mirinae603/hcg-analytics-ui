@@ -12,7 +12,7 @@
 // it on average, under 1 = paid less than it overall). A purchase far under it is listed to check, never taken
 // as the benchmark. Every figure is the API's; nothing here recomputes one.
 import React from "react";
-import { INK, SERIES, tint } from "@/components/portfolio/ledger/kit";
+import { FILL, SERIES } from "@/components/portfolio/ledger/kit";
 import type { SourceSpec } from "@/components/portfolio/ledger/status";
 import type { Filters, Meta, PriceProduct, PricesOverview, View } from "../api";
 import { InsightMethod, checkLabel, insightBase, lowRatioWords, spreadWords, usualCheapestRule, type InsightBase } from "../insights";
@@ -40,8 +40,8 @@ export const WORDS = {
 /** Where every price figure comes from, in the badge's words: purchases, not sales lines. */
 export const PRICES_SOURCE: SourceSpec = { kind: "computed", note: "Computed by the app from HCG's purchases (GRN extracts): unit price after discount" };
 
-/** A supplier outside the series' eight hues: one muted colour, its row names it. */
-export const OTHER_VENDOR_COL = tint(INK, 0.35);
+/** A supplier outside the series' eight hues: the neutral stone, its row names it. */
+export const OTHER_VENDOR_COL = FILL.stone;
 
 /** The selection every tile on the overview is computed under, worked out once. */
 export type Ctx = InsightBase & {

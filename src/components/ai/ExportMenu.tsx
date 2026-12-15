@@ -61,17 +61,17 @@ export default function ExportMenu({ label, onExcel, onPdf, trigger, placement }
         className={trigger === "pill"
           ? "ai-tool ai-c-ctl inline-flex items-center justify-center gap-1.5 h-8 w-8 sm:w-auto sm:px-2.5"
           : `${trigger === "header" ? "ai-h-icon" : "ai-c-icon"} w-8 h-8 inline-flex items-center justify-center flex-shrink-0`}
-        style={trigger === "pill" ? { border: `1px solid ${T.line}`, borderRadius: 999, color: T.ink2 } : undefined}>
+        style={trigger === "pill" ? { border: `1px solid ${T.lineStrong}`, borderRadius: T.r, color: T.ink2 } : undefined}>
         <TbDownload size={trigger === "pill" ? 14 : 16} aria-hidden="true" />
         {trigger === "pill" ? <><span className="hidden sm:inline">Export</span><TbChevronDown size={11} className="hidden sm:inline" aria-hidden="true" /></> : null}
       </button>
       {open && (
         <div id={listId} className={`ai-pop absolute z-30 overflow-hidden p-1 ${PLACEMENT[placement]}`}
              style={{ background: T.surface, boxShadow: T.pop, border: `1px solid ${T.line}`, borderRadius: T.r2, minWidth: LIST_MIN_W }}>
-          <button type="button" onClick={pick(onExcel)} className="ai-item w-full flex items-center gap-2.5 px-2.5 py-2 text-[12.5px] text-left" style={{ color: T.ink2, borderRadius: T.r }}>
+          <button type="button" onClick={pick(onExcel)} className="ai-item w-full flex items-center gap-2.5 px-2.5 min-h-9 text-[13px] text-left" style={{ color: T.ink2, borderRadius: T.r }}>
             <TbFileSpreadsheet size={15} style={{ color: T.good }} aria-hidden="true" /> Excel (.xlsx)
           </button>
-          <button type="button" onClick={pick(onPdf)} className="ai-item w-full flex items-center gap-2.5 px-2.5 py-2 text-[12.5px] text-left" style={{ color: T.ink2, borderRadius: T.r }}>
+          <button type="button" onClick={pick(onPdf)} className="ai-item w-full flex items-center gap-2.5 px-2.5 min-h-9 text-[13px] text-left" style={{ color: T.ink2, borderRadius: T.r }}>
             <TbFileTypePdf size={15} style={{ color: T.bad }} aria-hidden="true" /> PDF (.pdf)
           </button>
         </div>

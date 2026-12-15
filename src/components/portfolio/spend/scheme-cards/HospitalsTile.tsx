@@ -10,7 +10,7 @@
 // spend on these brands split into the margin missed and what the suggested brands would have
 // cost) and the method.
 import React from "react";
-import { useArmed, INK, SUB, TRACK, EASE, SEL_BG } from "@/components/portfolio/ledger/kit";
+import { tween, INK, SUB, SEL_BG } from "@/components/portfolio/ledger/kit";
 import { ChartPanel } from "@/components/portfolio/ledger/panel";
 import { RankBars } from "@/components/portfolio/ledger/bars";
 import { DotStrip } from "@/components/portfolio/ledger/bullets";
@@ -24,6 +24,7 @@ import type { Filters, Meta, Overview } from "../api";
 import { HOSPITAL_COL, LOSS_COL, PROPOSED_COL, MethodTab, WORDS, filterChips, type Scope } from "./context";
 import { SPEND_PAGE } from "../DataTable";
 import { DownloadCsv, type CsvColumn } from "@/components/portfolio/table/DownloadCsv";
+import { barFill } from "@/components/portfolio/ledger/bars";
 
 type HospitalRow = Overview["by_hospital"][number];
 
@@ -66,7 +67,7 @@ export function HospitalsTile({ d, meta, filters, scope, place }: {
 
   return (
     <>
-      <ChartPanel id="hospitals" title={title} context={scope.network ? `${scope.when} · most first` : `${w.pct} · every hospital · ${scope.when}`}
+      <ChartPanel id="hospitals" title={title} context={scope.network ? "most first" : `${w.pct} · every hospital`}
         accent={HOSPITAL_COL} place={place} label={label} interactive onOpen={() => drawer.show("table")} onInfo={() => drawer.show("method")}>
         {scope.network ? (
           <RankBars format={lakhs} color={HOSPITAL_COL} ariaLabel={`${w.loss} by hospital, ${scope.when}, most first`} empty={empty}
@@ -111,7 +112,6 @@ export function HospitalsTile({ d, meta, filters, scope, place }: {
  *  (`onPicked` runs first, so the drawer it sits in closes before the page reloads). It
  *  downloads as CSV, named with `context` (the selection the figures are for). */
 export function HospitalTable({ d, context, onPicked }: { d: Overview; context: string; onPicked: () => void }) {
-  const on = useArmed();
   const selectHospital = useSelectHospital();
   const w = WORDS;
   const rows = d.by_hospital || [];
@@ -132,25 +132,27 @@ export function HospitalTable({ d, context, onPicked }: { d: Overview; context: 
     <DrawerSection title="Every hospital" note={`Exact rupees at HCG's FY list prices. The bar is the ${w.loss.toLowerCase()}, on one scale from 0 to ${lakhs(vmax)}.`}>
       <DownloadCsv rows={rows} columns={csv} page={SPEND_PAGE} caption={`${w.title} by hospital, ${context}`} />
       <div className="overflow-x-auto -mx-1"><div className="flex flex-col" style={{ minWidth: 760 }}>
-        <div className="grid gap-3 px-2 pb-2 text-[10px] font-semibold uppercase" style={{ gridTemplateColumns: cols, color: SUB, letterSpacing: ".08em" }}>
+        <div className="grid gap-3 px-2 pb-2 text-meta font-semibold" style={{ gridTemplateColumns: cols, color: SUB }}>
           <span>#</span><span>Hospital</span><span>{w.loss}</span><span className="text-right">{w.actual}</span>
           <span className="text-right">{w.proposed}</span><span className="text-right">{w.pct}</span><span className="text-right">{w.loss}</span>
         </div>
-        {rows.map((r, i) => (
+        {rows.map((r) => (
           <button key={r.plant} type="button" onClick={() => { onPicked(); selectHospital(r); }} title={`${r.name} (${r.plant})`}
             aria-label={`${r.his_name || r.name}: ${w.loss.toLowerCase()} ${rupeesExact(r.saving_missed)}, ${pct(r.saving_pct)}. ${r.selected ? "Selected; click for all hospitals" : "Select this hospital"}`}
-            className="grid items-center gap-3 px-2 py-[7px] rounded-lg text-left transition-colors hover:bg-[#F4EFE8]"
+            className="grid items-center gap-3 px-2 py-[7px] rounded-control text-left transition-colors hover:bg-surface-tint"
             style={{ gridTemplateColumns: cols, background: r.selected ? SEL_BG : undefined }}>
-            <span className="text-[11px] tabular-nums" style={{ color: SUB }}>{r.rank}</span>
-            <span className="text-[12.5px] truncate" style={{ color: INK, fontWeight: r.selected ? 700 : 500 }}>{r.his_name || r.name}</span>
-            <span className="relative h-[7px] rounded-full overflow-hidden" style={{ background: TRACK }}>
-              <span className="absolute left-0 top-0 bottom-0 rounded-full"
-                style={{ width: on ? `${(Math.max(0, r.saving_missed) / vmax) * 100}%` : "0%", background: HOSPITAL_COL, transition: `width 600ms ${EASE} ${100 + Math.min(i, 20) * 25}ms` }} />
+            <span className="text-meta tabular-nums" style={{ color: SUB }}>{r.rank}</span>
+            <span className="text-[12.5px] truncate" style={{ color: INK, fontWeight: r.selected ? 600 : 500 }}>{r.his_name || r.name}</span>
+            <span className="relative h-[7px]">
+              {r.saving_missed > 0 && (
+                <span className="absolute left-0 top-0 bottom-0"
+                  style={{ width: `${(r.saving_missed / vmax) * 100}%`, ...barFill(HOSPITAL_COL, false), transition: tween("width") }} />
+              )}
             </span>
             <span className="text-[12px] tabular-nums text-right" style={{ color: INK }}>{rupeesExact(r.used_value)}</span>
             <span className="text-[12px] tabular-nums text-right" style={{ color: SUB }}>{rupeesExact(r.suggested_value)}</span>
             <span className="text-[12px] tabular-nums text-right" style={{ color: SUB }}>{pct(r.saving_pct)}</span>
-            <span className="text-[12.5px] font-bold tabular-nums text-right" style={{ color: INK }}>{rupeesExact(r.saving_missed)}</span>
+            <span className="text-[12.5px] font-semibold tabular-nums text-right" style={{ color: INK }}>{rupeesExact(r.saving_missed)}</span>
           </button>
         ))}
       </div></div>

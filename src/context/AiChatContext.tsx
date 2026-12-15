@@ -42,6 +42,8 @@ export type AiMsg = {
   /** true while tokens are still arriving for this message */
   streaming?: boolean;
   options?: string[];
+  /** The filters the answer applied, in the backend's words ("FY 2026-27; all hospitals"):
+   *  the "Covers:" line under the answer. Saved with it; older answers have none. */
   scope?: string;
   /** When this message was created, ms epoch. Persisted messages carry the backend's
    *  `created_at`; live ones are stamped as they arrive. Used to timestamp each turn so a
@@ -257,6 +259,7 @@ function assistantContentToMsgs(baseId: string, content: any): AiMsg[] {
     queries: c.queries || [],
     error: isError,
     ...(typeof c.notice === "string" && c.notice.trim() ? { notice: c.notice } : {}),
+    ...(typeof c.scope === "string" && c.scope.trim() ? { scope: c.scope } : {}),
   }];
   savedCharts(c).forEach((figure, n) => out.push({ id: chartId(baseId, n), role: "bot", kind: "plotly", figure }));
   if (c.table) out.push({ id: `${baseId}-table`, role: "bot", kind: "table", table: c.table });
@@ -625,6 +628,7 @@ export function AiChatProvider({ children }: { children: React.ReactNode }) {
           text: ev.text || "",
           verified: ev.verified ?? null, options: ev.options || [],
           queries: turnQueries.slice(), trace: traceRef.current.slice(),
+          ...(typeof ev.scope === "string" && ev.scope.trim() ? { scope: ev.scope } : {}),
           streaming: false,
         });
       } else if (t === "followups" && Array.isArray(ev.options) && ev.options.length) {
@@ -674,7 +678,8 @@ export function AiChatProvider({ children }: { children: React.ReactNode }) {
             const ls = live.get(c.kind) || [];
             const cs = saved.get(c.kind) || [];
             const l = ls.length === cs.length ? ls[cs.indexOf(c)] : undefined;
-            return l ? { ...c, id: l.id, figure: l.figure ?? c.figure, table: l.table ?? c.table } : c;
+            // The steps taken are not saved with the answer: keep the live ones for Sources.
+            return l ? { ...c, id: l.id, figure: l.figure ?? c.figure, table: l.table ?? c.table, trace: c.trace ?? l.trace } : c;
           });
           return [...m.filter((x) => !turnMsgIds.has(x.id)), ...merged];
         });

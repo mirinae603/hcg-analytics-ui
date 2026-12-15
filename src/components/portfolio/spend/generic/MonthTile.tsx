@@ -99,7 +99,7 @@ export function MonthTile({ c, place }: { c: Ctx; place: Place }) {
   const title = "Generic and branded by month";
   return (
     <>
-      <ChartPanel id="months" title={title} context={c.where} accent={GENERIC_COL} place={place} source={GENERIC_SOURCE}
+      <ChartPanel id="months" title={title} accent={GENERIC_COL} place={place} source={GENERIC_SOURCE}
         label={[partsAria(c), `${c.when}: generic ${lakhs(h.generic_value)}, branded ${lakhs(h.branded_value)}, ${pct(h.branded_pct, 1)} branded`].join(". ")}
         onOpen={() => dr.show("months")} onInfo={() => dr.show("method")}>
         <MonthCombo months={partsMonths(c)} series={PARTS} line={BRANDED_LINE} format={lakhs} ariaLabel={partsAria(c)} />
@@ -115,7 +115,7 @@ export function ExtraTile({ c, place }: { c: Ctx; place: Place }) {
   const title = "Branded above generic, by month";
   return (
     <>
-      <ChartPanel id="extra" title={title} context={c.where} accent={BRANDED_COL} place={place} source={GENERIC_SOURCE}
+      <ChartPanel id="extra" title={title} accent={BRANDED_COL} place={place} source={GENERIC_SOURCE}
         label={[extraAria(c), `${c.when}: ${lakhs(h.extra_vs_generic)}, ${pct(h.extra_vs_generic_pct, 1)} of the branded value compared`].join(". ")}
         onOpen={() => dr.show("extra")} onInfo={() => dr.show("method")}>
         <MonthCombo months={extraMonths(c)} series={EXTRA} line={EXTRA_LINE} format={lakhs} ariaLabel={extraAria(c)} />

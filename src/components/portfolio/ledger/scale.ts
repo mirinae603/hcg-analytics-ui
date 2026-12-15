@@ -55,3 +55,66 @@ export function fitDomain(values: number[], { cap, minSpan = 2 }: { cap?: number
 
 /** Rough rendered width of a label at font size `fs`, enough to decide whether it fits. */
 export const textW = (s: string, fs: number) => s.length * fs * 0.58;
+
+/** The centre of a label `w` px wide, as near `x` as it can be while the whole label stays between
+ *  `lo` and `hi`; centred on the span when it is wider than the span. */
+export const clampCentre = (x: number, w: number, lo: number, hi: number) =>
+  (hi - lo <= w ? (lo + hi) / 2 : clamp(x, lo + w / 2, hi - w / 2));
+
+/** Up to this many points, a % line over month bars labels every one (DESIGN.md "The Say It Once
+ *  Rule"); past it only the selected month, the highest and the lowest, the rest in the readout. */
+export const RATE_LABEL_ALL = 6;
+
+/** Which points of a % line carry their label: every point when there are at most RATE_LABEL_ALL
+ *  with a value; otherwise the selected one (`selectedIdx`, when it has a value), the highest and
+ *  the lowest (the first of a tie). Indices into `values`, ascending. */
+export function rateLabelIndices(values: readonly (number | null | undefined)[], selectedIdx: number | null): number[] {
+  const at = values.map((v, i) => (isNum(v) ? i : -1)).filter((i) => i >= 0);
+  if (at.length <= RATE_LABEL_ALL) return at;
+  const v = (i: number) => values[i] as number;
+  const hi = at.reduce((b, i) => (v(i) > v(b) ? i : b), at[0]);
+  const lo = at.reduce((b, i) => (v(i) < v(b) ? i : b), at[0]);
+  const keep = new Set([hi, lo]);
+  if (selectedIdx != null && at.includes(selectedIdx)) keep.add(selectedIdx);
+  return [...keep].sort((a, b) => a - b);
+}
+
+/** The target every row with one shares, or null when none has one or two differ: a bullet list
+ *  then prints it once, in its legend, instead of under every row (The Say It Once Rule). */
+export function sharedTarget(rows: readonly { target?: number | null }[]): number | null {
+  const t = rows.map((r) => r.target).filter(isNum);
+  return t.length > 0 && t.every((v) => Math.abs(v - t[0]) < 1e-9) ? t[0] : null;
+}
+
+/** The month-before label every row with one shares ("Oct-26"), or null when none has one or two
+ *  differ: the legend then names that tick once and no row repeats it under its track (The Say It
+ *  Once Rule); each row's own figure stays in its readout and its spoken name. */
+export function sharedPriorLabel(rows: readonly { prior?: { value: number | null; label: string } | null }[]): string | null {
+  const labels = rows.flatMap((r) => (r.prior && isNum(r.prior.value) ? [r.prior.label] : []));
+  return labels.length > 0 && labels.every((l) => l === labels[0]) ? labels[0] : null;
+}
+
+/** An axis label: its words and where it sits along the axis (0–100%). */
+export type AxisLabel = { text: string; at: number };
+/** How a kept label is placed: pinned to an end, or centred on its place. */
+export type PlacedLabel = AxisLabel & { anchor: "start" | "middle" | "end" };
+/** The least space between two axis labels, px. */
+export const AXIS_LABEL_GAP = 8;
+
+/** The axis labels that fit an axis `width` px wide at font size `fs` without touching, taken in
+ *  the order given (most important first): a label at 0% is pinned to the start, one at 100% to the
+ *  end, any other centred on its place; one that would overlap a label already kept (or run off
+ *  the axis) is left out. Returned in axis order. */
+export function fitAxisLabels(labels: readonly AxisLabel[], width: number, fs: number): PlacedLabel[] {
+  const kept: (PlacedLabel & { lo: number; hi: number })[] = [];
+  for (const l of labels) {
+    const w = textW(l.text, fs), x = (l.at / 100) * width;
+    const anchor = l.at <= 0 ? "start" : l.at >= 100 ? "end" : "middle";
+    const lo = anchor === "start" ? 0 : anchor === "end" ? width - w : x - w / 2;
+    const hi = lo + w;
+    if (lo < 0 || hi > width) continue;
+    if (kept.some((k) => lo < k.hi + AXIS_LABEL_GAP && hi > k.lo - AXIS_LABEL_GAP)) continue;
+    kept.push({ ...l, anchor, lo, hi });
+  }
+  return kept.sort((a, b) => a.lo - b.lo).map(({ text, at, anchor }) => ({ text, at, anchor }));
+}

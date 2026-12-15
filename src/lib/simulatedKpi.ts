@@ -46,10 +46,10 @@ const BUILDERS: Record<string, Builder> = {
     });
     const rates = rows.map((x) => x.return_pct);
     return {
-      chartCfg: { type: "line", x: "month", series: [{ field: "return_pct", label: "Return Rate %", color: "#f43f5e" }], valueKind: "pct" },
+      chartCfg: { type: "line", x: "month", series: [{ field: "return_pct", label: "Return rate %" }], valueKind: "pct" },
       chartData: rows,
-      headline: { label: "Avg Return Rate", value: +avg(rates).toFixed(2), kind: "pct", deltaPct: -+R(r, 2, 6).toFixed(1) },
-      summary: [{ label: "Units Returned", value: sum(rows.map((x) => x.returned)), kind: "num" }, { label: "Units Issued", value: sum(rows.map((x) => x.issued)), kind: "num" }, { label: "Peak Month %", value: Math.max(...rates), kind: "pct" }],
+      headline: { label: "Average return rate", value: +avg(rates).toFixed(2), kind: "pct", deltaPct: -+R(r, 2, 6).toFixed(1) },
+      summary: [{ label: "Units returned", value: sum(rows.map((x) => x.returned)), kind: "num" }, { label: "Units issued", value: sum(rows.map((x) => x.issued)), kind: "num" }, { label: "Peak month %", value: Math.max(...rates), kind: "pct" }],
       table: { columns: [{ key: "month", label: "Month" }, { key: "issued", label: "Issued (real)", kind: "num" }, { key: "returned", label: "Returned", kind: "num" }, { key: "return_pct", label: "Return %", kind: "pct" }], rows },
       insight: "Return rate holds low against real issue volume — tighter on high-turn consumables.",
       basis: { real: "Monthly issued units (Dec–May)", modelled: "Return rate — no returns / write-off movements in source" },
@@ -68,11 +68,11 @@ const BUILDERS: Record<string, Builder> = {
       return { vendor: v.name, promised_days: promised, actual_days: v.lead, on_time_pct: onTime };
     }).sort((a, b) => b.on_time_pct - a.on_time_pct);
     return {
-      chartCfg: { type: "bar", x: "vendor", series: [{ field: "on_time_pct", label: "On-Time %", color: "#0ea5e9" }], valueKind: "pct" },
+      chartCfg: { type: "bar", x: "vendor", series: [{ field: "on_time_pct", label: "On-time %" }], valueKind: "pct" },
       chartData: rows,
-      headline: { label: "Avg On-Time", value: Math.round(avg(rows.map((x) => x.on_time_pct))), kind: "pct", deltaPct: +R(r, 1, 4).toFixed(1) },
-      summary: [{ label: "Vendors Tracked", value: rows.length, kind: "num" }, { label: "SLA Breaches", value: rows.filter((x) => x.on_time_pct < 80).length, kind: "num" }, { label: "Best Vendor %", value: Math.max(...rows.map((x) => x.on_time_pct)), kind: "pct" }],
-      table: { columns: [{ key: "vendor", label: "Vendor" }, { key: "promised_days", label: "SLA (d)", kind: "num" }, { key: "actual_days", label: "Actual Lead (d, real)", kind: "num" }, { key: "on_time_pct", label: "On-Time %", kind: "pct" }], rows },
+      headline: { label: "Average on-time", value: Math.round(avg(rows.map((x) => x.on_time_pct))), kind: "pct", deltaPct: +R(r, 1, 4).toFixed(1) },
+      summary: [{ label: "Vendors tracked", value: rows.length, kind: "num" }, { label: "SLA breaches", value: rows.filter((x) => x.on_time_pct < 80).length, kind: "num" }, { label: "Best vendor %", value: Math.max(...rows.map((x) => x.on_time_pct)), kind: "pct" }],
+      table: { columns: [{ key: "vendor", label: "Vendor" }, { key: "promised_days", label: "SLA (d)", kind: "num" }, { key: "actual_days", label: "Actual lead (d, real)", kind: "num" }, { key: "on_time_pct", label: "On-time %", kind: "pct" }], rows },
       insight: "High-volume suppliers with short real lead times clear SLA comfortably; slow tail lags.",
       basis: { real: "Vendors & PO→GR lead time (top by GR volume)", modelled: "SLA target & on-time % — no agreed SLA in source" },
     };
@@ -90,8 +90,8 @@ const BUILDERS: Record<string, Builder> = {
     return {
       chartCfg: { type: "donut", x: "status", series: [{ field: "skus", label: "SKUs" }], valueKind: "num" },
       chartData: rows,
-      headline: { label: "Reorder Accuracy", value: +(onS * 100).toFixed(1), kind: "pct" },
-      summary: [{ label: "On-Target SKUs", value: onTarget, kind: "num" }, { label: "Mis-Timed", value: early + late, kind: "num" }, { label: "SKUs Flagged", value: tot, kind: "num" }],
+      headline: { label: "Reorder accuracy", value: +(onS * 100).toFixed(1), kind: "pct" },
+      summary: [{ label: "On-target SKUs", value: onTarget, kind: "num" }, { label: "Mis-timed", value: early + late, kind: "num" }, { label: "SKUs flagged", value: tot, kind: "num" }],
       table: { columns: [{ key: "status", label: "Status" }, { key: "skus", label: "SKUs", kind: "num" }, { key: "share_pct", label: "Share %", kind: "pct" }], rows },
       insight: "Most of the 14,989 replenishment SKUs fire on target; late triggers risk fast-mover stock-outs.",
       basis: { real: "14,989 SKUs flagged for replenishment", modelled: "Reorder-timing accuracy — no reorder-point / safety-stock master in source" },
@@ -104,11 +104,11 @@ const BUILDERS: Record<string, Builder> = {
     const carry = 18;
     const rows = REAL.invByCat.map((c) => ({ category: c.cat, avg_inventory: c.value, carrying_pct: carry, holding_cost: Math.round(c.value * carry / 100) }));
     return {
-      chartCfg: { type: "bar", x: "category", series: [{ field: "holding_cost", label: "Holding Cost", color: "#f97316" }], valueKind: "inr" },
+      chartCfg: { type: "bar", x: "category", series: [{ field: "holding_cost", label: "Holding cost" }], valueKind: "inr" },
       chartData: rows,
-      headline: { label: "Annual Holding Cost", value: sum(rows.map((x) => x.holding_cost)), kind: "inr", deltaPct: -+R(r, 2, 5).toFixed(1) },
-      summary: [{ label: "Stock Value (real)", value: sum(rows.map((x) => x.avg_inventory)), kind: "inr" }, { label: "Carrying Rate", value: carry, kind: "pct" }, { label: "Categories", value: rows.length, kind: "num" }],
-      table: { columns: [{ key: "category", label: "Category" }, { key: "avg_inventory", label: "Stock Value (real)", kind: "inr" }, { key: "carrying_pct", label: "Carrying %", kind: "pct" }, { key: "holding_cost", label: "Holding Cost", kind: "inr" }], rows },
+      headline: { label: "Annual holding cost", value: sum(rows.map((x) => x.holding_cost)), kind: "inr", deltaPct: -+R(r, 2, 5).toFixed(1) },
+      summary: [{ label: "Stock value (real)", value: sum(rows.map((x) => x.avg_inventory)), kind: "inr" }, { label: "Carrying rate", value: carry, kind: "pct" }, { label: "Categories", value: rows.length, kind: "num" }],
+      table: { columns: [{ key: "category", label: "Category" }, { key: "avg_inventory", label: "Stock value (real)", kind: "inr" }, { key: "carrying_pct", label: "Carrying %", kind: "pct" }, { key: "holding_cost", label: "Holding cost", kind: "inr" }], rows },
       insight: "Injections dominate carrying cost on real stock value — the prime target for JIT.",
       basis: { real: "Stock value by category (₹60 Cr snapshot)", modelled: "18% annual carrying rate — no holding-cost rate in source" },
     };
@@ -130,10 +130,10 @@ const BUILDERS: Record<string, Builder> = {
       return { month: x.m, actual: x.qty, forecast, error_pct: +(Math.abs(x.qty - forecast) / x.qty * 100).toFixed(1), source: x.real ? "actual" : "modelled" };
     });
     return {
-      chartCfg: { type: "line", x: "month", series: [{ field: "actual", label: "Actual", color: "#3b82f6" }, { field: "forecast", label: "Forecast", color: "#10b981" }], valueKind: "num" },
+      chartCfg: { type: "line", x: "month", series: [{ field: "actual", label: "Actual" }, { field: "forecast", label: "Forecast" }], valueKind: "num" },
       chartData: rows,
-      headline: { label: "Forecast Accuracy", value: +(100 - avg(rows.map((x) => x.error_pct))).toFixed(1), kind: "pct", deltaPct: +R(r, 2, 6).toFixed(1) },
-      summary: [{ label: "MAPE", value: +avg(rows.map((x) => x.error_pct)).toFixed(1), kind: "pct" }, { label: "Months Modeled", value: 12, kind: "num" }, { label: "Seasonal Peak", value: Math.max(...rows.map((x) => x.actual)), kind: "num" }],
+      headline: { label: "Forecast accuracy", value: +(100 - avg(rows.map((x) => x.error_pct))).toFixed(1), kind: "pct", deltaPct: +R(r, 2, 6).toFixed(1) },
+      summary: [{ label: "MAPE", value: +avg(rows.map((x) => x.error_pct)).toFixed(1), kind: "pct" }, { label: "Months modeled", value: 12, kind: "num" }, { label: "Seasonal peak", value: Math.max(...rows.map((x) => x.actual)), kind: "num" }],
       table: { columns: [{ key: "month", label: "Month" }, { key: "actual", label: "Actual", kind: "num" }, { key: "forecast", label: "Forecast", kind: "num" }, { key: "error_pct", label: "Error %", kind: "pct" }, { key: "source", label: "Source" }], rows },
       insight: "Extending real Dec–May demand to a full year exposes seasonality — captured within ±7%.",
       basis: { real: "6 months actual demand (Dec–May, ~3.2–4.2M units/mo)", modelled: "Prior 6 months + forecast — source has only 6 months history" },

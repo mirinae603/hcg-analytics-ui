@@ -20,6 +20,7 @@ import {
 import { useAiChat, AiSession } from "@/context/AiChatContext";
 import { T, EASE } from "./theme";
 import GlobalStyle from "./GlobalStyle";
+import AnalystMark from "./AnalystMark";
 import { BASE_CSS } from "./baseStyles";
 import { bindMenuDismiss } from "./chatLayout";
 
@@ -48,10 +49,11 @@ const SESSIONS_CSS = `
      inline background assigned in a handler cannot transition, which is why row
      hover used to snap on and off. */
   .ai-navrow { transition: background-color .15s ${EASE}; }
-  .ai-navrow:hover { background: ${T.hover}; }
-  .ai-navrow.is-active { background: ${T.darkSoft}; }
+  .ai-navrow:hover { background: ${T.tile}; }
+  /* The open conversation: the accent tint on the white rail, its title in ink (13.18:1). */
+  .ai-navrow.is-active { background: ${T.accentTint}; }
   .ai-iconbtn { transition: background-color .15s ${EASE}, color .15s ${EASE}; }
-  .ai-iconbtn:hover { background: ${T.hover}; color: ${T.ink}; }
+  .ai-iconbtn:hover { background: ${T.tile}; color: ${T.ink}; }
 
   .ai-primary { transition: background-color .15s ${EASE}, transform .12s ${EASE}; }
   .ai-primary:hover { background: ${T.darkHi}; }
@@ -62,21 +64,18 @@ const SESSIONS_CSS = `
   .ai-menuitem:hover { background: ${T.sunk}; }
   @keyframes aiRailIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
-  .ai-search { transition: border-color .15s ${EASE}, box-shadow .15s ${EASE}; }
-  .ai-search:focus { border-color: ${T.dark}; box-shadow: 0 0 0 3px ${T.darkSoft}; }
-  .ai-search::placeholder { color: ${T.faint}; }
-
-  .ai-raillist { scrollbar-width: thin; scrollbar-color: ${T.dash} transparent; }
-  .ai-raillist::-webkit-scrollbar { width: 8px; }
-  .ai-raillist::-webkit-scrollbar-thumb { background: ${T.dash}; border-radius: 8px; border: 2px solid transparent; background-clip: content-box; }
+  .ai-search { transition: border-color .15s ${EASE}; }
+  .ai-search:focus { border-color: ${T.ink}; }
+  .ai-search:focus-visible { outline: 2px solid ${T.accent}; outline-offset: 2px; }
+  .ai-search::placeholder { color: ${T.placeholder}; }
 
   /* Keyboard focus, visible. A conversation's row shows the ring around the whole row
      when the button inside it (its title) has focus. */
   .ai-navrow:focus-visible, .ai-iconbtn:focus-visible, .ai-primary:focus-visible, .ai-menuitem:focus-visible {
-    outline: 2px solid ${T.dark}; outline-offset: 2px;
+    outline: 2px solid ${T.accent}; outline-offset: 2px;
   }
   .ai-rowbtn:focus-visible { outline: none; }
-  .ai-navrow:has(.ai-rowbtn:focus-visible) { outline: 2px solid ${T.dark}; outline-offset: -2px; }
+  .ai-navrow:has(.ai-rowbtn:focus-visible) { outline: 2px solid ${T.accent}; outline-offset: -2px; }
 
   @media (prefers-reduced-motion: reduce) {
     .ai-navrow, .ai-iconbtn, .ai-primary, .ai-search, .ai-menuitem { transition: none !important; }
@@ -106,7 +105,7 @@ function SessionMenu({ onRename, onDelete }: { onRename: () => void; onDelete: (
     <div ref={ref} className="relative flex-shrink-0" onClick={(e) => e.stopPropagation()}>
       <button ref={triggerRef} type="button" onClick={() => setOpen((v) => !v)} title="Conversation options" aria-label="Conversation options"
         aria-haspopup="true" aria-expanded={open}
-        className="ai-iconbtn w-6 h-6 flex items-center justify-center" style={{ borderRadius: 7, color: T.mut }}>
+        className="ai-iconbtn w-6 h-6 flex items-center justify-center" style={{ borderRadius: T.r, color: T.mut }}>
         <TbDots size={15} aria-hidden="true" />
       </button>
       {open && (
@@ -114,10 +113,10 @@ function SessionMenu({ onRename, onDelete }: { onRename: () => void; onDelete: (
           style={{ background: T.surface, border: `1px solid ${T.line}`, borderRadius: T.r2, boxShadow: T.pop }}>
           <button type="button" onClick={() => { setOpen(false); onRename(); }}
             className="ai-menuitem w-full flex items-center gap-2.5 px-2.5 py-2 text-[12.5px] text-left"
-            style={{ color: T.ink2, borderRadius: 7 }}><TbPencil size={14} aria-hidden="true" /> Rename</button>
+            style={{ color: T.ink2, borderRadius: T.r }}><TbPencil size={14} aria-hidden="true" /> Rename</button>
           <button type="button" onClick={() => { setOpen(false); onDelete(); }}
             className="ai-menuitem w-full flex items-center gap-2.5 px-2.5 py-2 text-[12.5px] text-left"
-            style={{ color: T.bad, borderRadius: 7 }}><TbTrash size={14} aria-hidden="true" /> Delete</button>
+            style={{ color: T.bad, borderRadius: T.r }}><TbTrash size={14} aria-hidden="true" /> Delete</button>
         </div>
       )}
     </div>
@@ -126,9 +125,9 @@ function SessionMenu({ onRename, onDelete }: { onRename: () => void; onDelete: (
 
 function ConfirmDelete({ title, onConfirm, onCancel }: { title: string; onConfirm: () => void; onCancel: () => void }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: "rgba(37,34,32,0.30)" }} onClick={onCancel}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-scrim" onClick={onCancel}>
       <div onClick={(e) => e.stopPropagation()} className="ai-menu w-full max-w-[340px] p-5"
-        style={{ background: T.surface, borderRadius: T.r3, boxShadow: T.pop }}>
+        style={{ background: T.surface, border: `1px solid ${T.line}`, borderRadius: T.r2, boxShadow: T.pop }}>
         <div className="text-[14.5px] font-semibold" style={{ color: T.ink }}>Delete conversation?</div>
         <div className="text-[12.5px] mt-1.5 leading-relaxed" style={{ color: T.mut }}>
           <span className="font-medium" style={{ color: T.ink2 }}>&ldquo;{title}&rdquo;</span> and its messages will be
@@ -136,7 +135,7 @@ function ConfirmDelete({ title, onConfirm, onCancel }: { title: string; onConfir
         </div>
         <div className="flex items-center justify-end gap-2 mt-4">
           <button type="button" onClick={onCancel} className="ai-menuitem h-8 px-3.5 text-[12.5px] font-medium" style={{ color: T.ink2, borderRadius: T.r }}>Cancel</button>
-          <button type="button" onClick={onConfirm} className="h-8 px-3.5 text-[12.5px] font-semibold text-white transition-opacity hover:opacity-90" style={{ background: T.bad, borderRadius: T.r }}>Delete</button>
+          <button type="button" onClick={onConfirm} className="h-8 px-3.5 text-[12.5px] font-semibold text-surface transition-opacity hover:opacity-90" style={{ background: T.bad, borderRadius: T.r }}>Delete</button>
         </div>
       </div>
     </div>
@@ -197,7 +196,7 @@ export default function AiSessions({ variant = "rail", autoFocusNewChat, onPick 
   const rail = variant === "rail";
   const refreshButton = (size: "sm" | "md") => (
     <button type="button" onClick={() => refreshSessions()} title="Refresh conversations" aria-label="Refresh conversations"
-      className={`ai-iconbtn ${size === "sm" ? "w-7 h-7" : "w-8 h-8"} flex items-center justify-center flex-shrink-0`} style={{ borderRadius: 8, color: T.mut }}>
+      className={`ai-iconbtn ${size === "sm" ? "w-7 h-7" : "w-8 h-8"} flex items-center justify-center flex-shrink-0`} style={{ borderRadius: T.r, color: T.mut }}>
       <TbRefresh size={15} aria-hidden="true" />
     </button>
   );
@@ -211,18 +210,12 @@ export default function AiSessions({ variant = "rail", autoFocusNewChat, onPick 
         {/* ── brand ── (the pop-up's own header names it there) */}
         {rail ? (
           <div className="h-12 flex items-center gap-2.5 px-1.5">
-            <span aria-hidden="true" className="w-[26px] h-[26px] flex-shrink-0 rounded-full flex items-center justify-center" style={{ background: T.dark }}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-                <rect x="3" y="13" width="4.4" height="8" rx="1.6" fill="rgba(255,255,255,.5)" />
-                <rect x="9.8" y="8" width="4.4" height="13" rx="1.6" fill="rgba(255,255,255,.78)" />
-                <rect x="16.6" y="3.5" width="4.4" height="17.5" rx="1.6" fill="#fff" />
-              </svg>
-            </span>
+            <AnalystMark size={26} />
             <span className="text-[14px] font-semibold" style={{ color: T.ink }}>AI Analyst</span>
             <span className="ml-auto flex items-center gap-0.5">
               {refreshButton("sm")}
               <button type="button" title="Close conversations" aria-label="Close conversations" onClick={() => onPick?.()}
-                className="ai-iconbtn w-7 h-7 flex items-center justify-center md:hidden" style={{ borderRadius: 8, color: T.mut }}>
+                className="ai-iconbtn w-7 h-7 flex items-center justify-center md:hidden" style={{ borderRadius: T.r, color: T.mut }}>
                 <TbLayoutSidebar size={15} aria-hidden="true" />
               </button>
             </span>
@@ -233,8 +226,8 @@ export default function AiSessions({ variant = "rail", autoFocusNewChat, onPick 
         <button ref={newChatRef} type="button" onClick={() => { newChat(); onPick?.(); }}
           className="ai-navrow w-full flex items-center gap-2.5 h-10 px-2.5 text-left"
           style={{ borderRadius: T.r }}>
-          <span aria-hidden="true" className="w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: T.dark }}>
-            <TbPlus size={14} color="#fff" />
+          <span aria-hidden="true" className="w-6 h-6 rounded-control flex items-center justify-center flex-shrink-0" style={{ background: T.dark }}>
+            <TbPlus size={14} color={T.surface} />
           </span>
           <span className="text-[13.5px] font-semibold" style={{ color: T.ink }}>New chat</span>
         </button>
@@ -247,8 +240,8 @@ export default function AiSessions({ variant = "rail", autoFocusNewChat, onPick 
             <div className="relative flex-1 min-w-0">
               <TbSearch size={14} aria-hidden="true" className="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none z-10" style={{ color: T.faint }} />
               <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search conversations" aria-label="Search conversations"
-                className="ai-search w-full h-[34px] pl-8 pr-2.5 text-[12.5px] outline-none"
-                style={{ background: T.surface, color: T.ink, border: `1px solid ${T.line}`, borderRadius: T.r }} />
+                className="ai-search w-full h-9 pl-8 pr-2.5 text-[13px]"
+                style={{ background: T.surface, color: T.ink, border: `1px solid ${T.field}`, borderRadius: T.r }} />
             </div>
           ) : <span className="flex-1" />}
           {rail ? null : refreshButton("md")}
@@ -256,14 +249,14 @@ export default function AiSessions({ variant = "rail", autoFocusNewChat, onPick 
       ) : null}
 
       {(listError || rowError) && (
-        <div className="mx-2 mb-2 flex items-start gap-2 px-3 py-2 text-[11.5px]"
+        <div className="mx-2 mb-2 flex items-start gap-2 px-3 py-2 text-[12px]"
              style={{ background: T.badBg, color: T.bad, border: `1px solid ${T.line}`, borderRadius: T.r }}>
           <TbAlertTriangle size={14} className="flex-shrink-0 mt-0.5" aria-hidden="true" /> <span>{listError || rowError}</span>
-          <button type="button" className="ml-auto w-6 h-6 -my-1 -mr-1 flex items-center justify-center flex-shrink-0" onClick={() => setRowError(null)} aria-label="Dismiss"><TbX size={13} aria-hidden="true" /></button>
+          <button type="button" className="ai-iconbtn ml-auto w-8 h-8 -my-1.5 -mr-1.5 rounded-control flex items-center justify-center flex-shrink-0" onClick={() => setRowError(null)} aria-label="Dismiss"><TbX size={14} aria-hidden="true" /></button>
         </div>
       )}
 
-      <div className="ai-raillist flex-1 min-h-0 overflow-y-auto px-2 pb-4">
+      <div className="ai-raillist scroll-inner flex-1 min-h-0 overflow-y-auto px-2 pb-4">
         {loadingSessions ? (
           <div className="pt-3 space-y-2">
             {[0, 1, 2, 3].map((i) => <div key={i} className="ai-sk h-[30px]" style={{ borderRadius: T.r }} />)}
@@ -281,7 +274,7 @@ export default function AiSessions({ variant = "rail", autoFocusNewChat, onPick 
           return (
             <div key={g.label} className="mt-3 first:mt-1">
               <button type="button" onClick={() => setCollapsed((c) => ({ ...c, [g.label]: !c[g.label] }))} aria-expanded={!shut}
-                className="ai-navrow group w-full flex items-center gap-2 px-2.5 h-7 text-[11.5px] font-semibold"
+                className="ai-navrow group w-full flex items-center gap-2 px-2.5 h-8 text-[12px] font-semibold"
                 style={{ borderRadius: T.r, color: T.mut }}>
                 {g.label}
                 <TbChevronDown size={13} aria-hidden="true" className={`ml-auto ${REVEAL}`} style={{ transform: shut ? "rotate(-90deg)" : "none", transition: `transform .18s ${EASE}, opacity .15s ${EASE}` }} />
@@ -311,14 +304,14 @@ export default function AiSessions({ variant = "rail", autoFocusNewChat, onPick 
                                 if (e.key === "Escape") { e.preventDefault(); setRenamingId(null); }
                               }}
                               onBlur={() => commitRename(s.id)}
-                              className="w-full text-[13px] font-medium rounded px-1.5 py-0.5 outline-none"
+                              className="w-full text-[13px] font-medium rounded-control px-1.5 py-0.5 outline-none"
                               style={{ color: T.ink, background: T.surface, border: `1px solid ${T.dark}` }} />
                           ) : (
                             <button type="button" onClick={(e) => { e.stopPropagation(); pick(); }} aria-current={active ? "true" : undefined}
                               className="ai-rowbtn block w-full min-w-0 text-left">
                               <span className="block truncate text-[13px] leading-[1.35]" style={{ color: active ? T.ink : T.ink2, fontWeight: active ? 600 : 400 }} title={s.title}>{s.title}</span>
-                              <span className="flex items-center gap-1 truncate text-[11px] leading-[1.3] mt-[2px]" style={{ color: T.mut }}>
-                                <TbUserCircle size={11} className="flex-shrink-0" aria-hidden="true" />
+                              <span className="flex items-center gap-1 truncate text-[12px] leading-[16px] mt-[2px] tnum" style={{ color: T.mut }}>
+                                <TbUserCircle size={12} className="flex-shrink-0" aria-hidden="true" />
                                 <span className="truncate">{who}</span>
                                 {typeof s.messageCount === "number" && <span className="flex-shrink-0">· {s.messageCount} msg{s.messageCount === 1 ? "" : "s"}</span>}
                               </span>
@@ -327,8 +320,8 @@ export default function AiSessions({ variant = "rail", autoFocusNewChat, onPick 
                         </div>
                         {renaming ? (
                           <div className="flex items-center gap-0.5 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
-                            <button type="button" onClick={() => commitRename(s.id)} title="Save" aria-label="Save the name" className="ai-iconbtn w-6 h-6 flex items-center justify-center" style={{ borderRadius: 7, color: T.dark }}><TbCheck size={14} aria-hidden="true" /></button>
-                            <button type="button" onClick={() => setRenamingId(null)} title="Cancel" aria-label="Cancel renaming" className="ai-iconbtn w-6 h-6 flex items-center justify-center" style={{ borderRadius: 7, color: T.mut }}><TbX size={14} aria-hidden="true" /></button>
+                            <button type="button" onClick={() => commitRename(s.id)} title="Save" aria-label="Save the name" className="ai-iconbtn w-6 h-6 flex items-center justify-center" style={{ borderRadius: T.r, color: T.dark }}><TbCheck size={14} aria-hidden="true" /></button>
+                            <button type="button" onClick={() => setRenamingId(null)} title="Cancel" aria-label="Cancel renaming" className="ai-iconbtn w-6 h-6 flex items-center justify-center" style={{ borderRadius: T.r, color: T.mut }}><TbX size={14} aria-hidden="true" /></button>
                           </div>
                         ) : (
                           <div className={`flex-shrink-0 transition-opacity ${active ? "" : `${REVEAL} has-[[aria-expanded=true]]:opacity-100`}`}>

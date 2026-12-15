@@ -12,7 +12,8 @@
 // odd cheap purchase cannot set it) and where each class sits in the Item Master (formulary, non
 // formulary, out of formulary). Every figure is the API's.
 import React from "react";
-import { HONEY_INK, HONEY_TINT } from "@/components/portfolio/ledger/kit";
+import { HUE_INK } from "@/components/portfolio/ledger/kit";
+import { COLORS } from "@/styles/tokens";
 import type { SourceSpec } from "@/components/portfolio/ledger/status";
 import { F_COL, NF_COL, OOF_COL, X_COL } from "../../formulary/parts";
 import type { Filters, GenericOverview, Meta } from "../api";
@@ -41,8 +42,8 @@ export const GENERIC_SOURCE: SourceSpec = {
   note: "Estimated definition: branded = a product of the company that invented the medicine (an originator), the app's own reading; the values are HCG's purchases (GRN). The (i) says how.",
 };
 
-/** The Item Master's flags in the Formulary page's colours: formulary SAGE, non formulary
- *  (outside the compliance ratio) hatched stone, not in the master TEAL_LIGHT. Out of formulary
+/** The Item Master's flags in the Formulary page's colours: formulary FILL.sage, non formulary
+ *  (outside the compliance ratio) hatched stone, not in the master FILL.mist. Out of formulary
  *  keeps its coral but hatched, and names its source, so it never reads as the extra branded
  *  purchases cost. `label` replaces the API's on the chart. */
 export const FLAG_STYLE: Record<string, { color: string; hatched?: boolean; label?: string }> = {
@@ -82,9 +83,9 @@ export function Method({ c, children }: { c: Ctx; children: React.ReactNode }) {
  *  rests on the app's reading of who invented each medicine. */
 export function DefinitionBadge({ label, title }: { label: string; title?: string }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full px-2 py-[2px] text-[11px] font-semibold whitespace-nowrap" title={title}
-      style={{ color: HONEY_INK, background: HONEY_TINT }}>
-      <span aria-hidden="true" className="inline-block w-[7px] h-[7px] rounded-full" style={{ border: `1px dashed ${HONEY_INK}` }} />
+    <span className="inline-flex items-center gap-1.5 rounded-mark px-2 py-[2px] text-meta font-semibold whitespace-nowrap" title={title}
+      style={{ color: HUE_INK.butter, background: COLORS["watch-tint"] }}>
+      <span aria-hidden="true" className="inline-block w-[7px] h-[7px] rounded-full" style={{ border: `1px dashed ${HUE_INK.butter}` }} />
       {label}
     </span>
   );

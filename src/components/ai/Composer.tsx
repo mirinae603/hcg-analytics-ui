@@ -62,14 +62,15 @@ export default function Composer({
             question about everything should not be narrowed to the tab you happen to be on. */}
         {pageContext ? (
           <div className="flex px-2.5 pt-2 min-w-0">
-            <span className="inline-flex items-center gap-1.5 h-7 max-w-full min-w-0 pl-2.5 pr-1 text-[12.5px]"
+            <span className="inline-flex items-center gap-1.5 h-7 max-w-full min-w-0 pl-2.5 pr-0.5 text-[12px] font-medium"
               title="Your question will be read in the context of this page. Remove it to ask about everything."
-              style={{ border: `1px solid ${T.line}`, borderRadius: 999, color: T.ink2, background: T.sunk }}>
-              <TbFilter size={12} className="flex-shrink-0" aria-hidden="true" style={{ color: T.mut }} />
+              style={{ border: `1px solid ${T.line}`, borderRadius: T.r, color: T.ink2, background: T.sunk }}>
+              <TbFilter size={13} className="flex-shrink-0" aria-hidden="true" style={{ color: T.mut }} />
               <span className="truncate">{ctxLine(pageContext)}</span>
+              {/* A 24px mark inside a 32px hit area. */}
               <button type="button" onClick={onDismissPageContext} aria-label="Remove page context"
-                className="ai-ghost w-6 h-6 flex items-center justify-center flex-shrink-0"
-                style={{ borderRadius: 999, color: T.mut }}><TbX size={12} aria-hidden="true" /></button>
+                className="ai-ghost relative w-6 h-6 flex items-center justify-center flex-shrink-0 before:absolute before:-inset-1 before:content-['']"
+                style={{ borderRadius: T.r, color: T.mut }}><TbX size={13} aria-hidden="true" /></button>
             </span>
           </div>
         ) : null}
@@ -89,8 +90,8 @@ export default function Composer({
               : "Deep analysis: decompose the question, run several queries in parallel, re-derive the key figures independently, and review before answering. Slower, for questions where being right matters more than being quick."}
             className="ai-tool ai-c-ctl inline-flex items-center gap-1.5 h-8 px-2.5"
             style={deep
-              ? { border: `1px solid ${T.dark}`, borderRadius: 999, color: "#fff", background: T.dark }
-              : { border: `1px solid ${T.line}`, borderRadius: 999, color: T.ink2 }}>
+              ? { border: `1px solid ${T.dark}`, borderRadius: T.r, color: T.surface, background: T.dark }
+              : { border: `1px solid ${T.lineStrong}`, borderRadius: T.r, color: T.ink2 }}>
             <TbTelescope size={14} aria-hidden="true" /> Deep
           </button>
           {/* Sized to its content, so it moves to a line of its own before it squeezes;
@@ -107,13 +108,12 @@ export default function Composer({
             ) : null}
             {busy ? (
               <button type="button" onClick={onStop} title="Stop generating" aria-label="Stop generating"
-                className="ai-send w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0"
-                style={{ background: T.ink, color: "#fff" }}>
+                className="ai-send ai-c-send w-8 h-8 rounded-control flex items-center justify-center flex-shrink-0">
                 <TbPlayerStopFilled size={12} aria-hidden="true" />
               </button>
             ) : (
               <button type="button" onClick={onSubmit} disabled={!input.trim()} aria-label="Send" title="Send"
-                className="ai-send ai-c-send w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0">
+                className="ai-send ai-c-send w-8 h-8 rounded-control flex items-center justify-center flex-shrink-0">
                 <TbArrowUp size={17} aria-hidden="true" />
               </button>
             )}
@@ -124,7 +124,7 @@ export default function Composer({
       {/* The keys, on the full page only and only where there is a keyboard (a hover
           pointer); the line keeps its height so the box does not jump as you type. */}
       {variant === "page" ? (
-        <div className="h-[18px] mt-1.5 text-center text-[11.5px] leading-[18px]" style={{ color: T.mut }}>
+        <div className="h-[18px] mt-1.5 text-center text-[12px] leading-[18px]" style={{ color: T.mut }}>
           {input.trim() ? (
             <span className="hidden [@media(hover:hover)]:inline ai-fade">
               <kbd className="ai-kbd">Enter</kbd> {busy ? "to send next" : "to send"} · <kbd className="ai-kbd">Shift+Enter</kbd> for a new line

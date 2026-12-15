@@ -4,7 +4,7 @@
 // `GlobalLoader` patches window.fetch at MODULE load (before any component effect) so it
 // catches even the very first request — important because the backend sleeps after ~15 min
 // idle and can take a while to answer the first call. Slow calls are surfaced *non-blockingly*:
-// a 2px indeterminate rail along the top edge plus a small translucent pill in the corner.
+// a 2px indeterminate rail along the top edge plus a small pill at the page's bottom-left.
 // Nothing is dimmed, nothing is covered, and the page stays fully interactive throughout.
 //
 // The same patch is where the session reaches the backend: every backend request gets
@@ -148,13 +148,12 @@ if (typeof window !== "undefined" && BASE && !(window as WGL).__glPatched) {
 }
 
 // ---------------------------------------------------------------------------
-// Presentation — shared by GlobalLoader and by LoaderOverlay so the whole app has
-// exactly ONE loading language. Monochrome (app ink), translucent, non-blocking.
+// Presentation — the whole app has exactly ONE loading language, in the design tokens (DESIGN.md
+// "Empty, loading and error states": the global top rail stays; no spinning rings, no glass).
 // ---------------------------------------------------------------------------
 
 const CSS = `
 @keyframes hcgLoadRail { 0% { transform: translateX(-105%); } 100% { transform: translateX(430%); } }
-@keyframes hcgLoadSpin { to { transform: rotate(360deg); } }
 
 .hcg-load {
   position: fixed; inset: 0; z-index: 9999;
@@ -169,49 +168,45 @@ const CSS = `
 
 .hcg-load-rail {
   position: absolute; top: 0; left: 0; right: 0; height: 2px;
-  overflow: hidden; background: rgba(26, 31, 54, 0.05);
+  overflow: hidden; background: var(--color-line);
 }
+/* A flat 2px accent segment sliding along the hairline: no gradient, square ends. */
 .hcg-load-rail > span {
-  position: absolute; top: 0; bottom: 0; left: 0; width: 24%; border-radius: 2px;
-  background: linear-gradient(90deg, rgba(26,31,54,0) 0%, rgba(26,31,54,0.34) 38%, rgba(26,31,54,0.44) 62%, rgba(26,31,54,0) 100%);
+  position: absolute; top: 0; bottom: 0; left: 0; width: 24%;
+  background: var(--color-accent);
   animation: hcgLoadRail 1.45s cubic-bezier(.45,.05,.35,1) infinite;
 }
 
+/* Bottom-left of the page, never over the menu: inside the signed-in shell it clears the open or
+   collapsed menu (--sidebar-w, SidebarContext) from lg up, where the menu stands beside the page. */
 .hcg-load-pill {
-  /* 64px clears the Next dev-tools badge locally; 106px clears the 88px icon rail on desktop */
-  position: absolute; bottom: 18px; left: 64px;
+  position: absolute; bottom: 16px; left: 16px;
   display: inline-flex; align-items: center; gap: 8px;
-  padding: 6px 13px 6px 11px; border-radius: 999px;
-  background: rgba(255, 255, 255, 0.78);
-  -webkit-backdrop-filter: blur(10px) saturate(1.08);
-  backdrop-filter: blur(10px) saturate(1.08);
-  border: 1px solid rgba(26, 31, 54, 0.06);
-  box-shadow: 0 8px 22px -14px rgba(20, 24, 40, 0.35), 0 1px 2px rgba(20, 24, 40, 0.04);
+  padding: 6px 12px 6px 10px; border-radius: var(--radius-control);
+  background: var(--color-surface);
+  border: 1px solid var(--color-rule);
+  box-shadow: var(--shadow-overlay);
   transform: translateY(6px);
-  transition: transform .34s cubic-bezier(.22, 1, .36, 1);
+  transition: transform .24s var(--ease-hcg);
 }
-@media (min-width: 1024px) { .hcg-load-pill { left: 106px; } }
+@media (min-width: 1024px) {
+  :root:has(main#main) .hcg-load-pill { left: calc(var(--sidebar-w, var(--sidebar-w-open)) + 24px); }
+}
 .hcg-load[data-visible="true"] .hcg-load-pill { transform: translateY(0); }
 
-.hcg-load-ring {
-  width: 13px; height: 13px; border-radius: 50%; box-sizing: border-box;
-  border: 1.5px solid rgba(26, 31, 54, 0.13);
-  border-top-color: rgba(26, 31, 54, 0.55);
-  animation: hcgLoadSpin .72s linear infinite;
-}
+/* A still accent dot, as the chat's analyst mark: the rail above carries the motion. */
+.hcg-load-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--color-accent); }
 
 .hcg-load-text {
-  font-size: 12px; font-weight: 500; letter-spacing: .005em;
-  color: #4b5468; white-space: nowrap;
+  font-size: 12px; line-height: 16px; font-weight: 500;
+  color: var(--color-sub); white-space: nowrap;
 }
 
 /* idle: stop burning frames behind an invisible layer */
-.hcg-load[data-visible="false"] .hcg-load-rail > span,
-.hcg-load[data-visible="false"] .hcg-load-ring { animation-play-state: paused; }
+.hcg-load[data-visible="false"] .hcg-load-rail > span { animation-play-state: paused; }
 
 @media (prefers-reduced-motion: reduce) {
-  .hcg-load-rail > span { animation: none; width: 100%; background: rgba(26, 31, 54, 0.16); }
-  .hcg-load-ring { animation: none; border-top-color: rgba(26, 31, 54, 0.3); }
+  .hcg-load-rail > span { animation: none; width: 100%; background: color-mix(in srgb, var(--color-ink) 18%, transparent); }
   .hcg-load-pill { transform: none; transition: none; }
   .hcg-load { transition: opacity .15s linear, visibility 0s linear .15s; }
   .hcg-load[data-visible="true"] { transition: opacity .15s linear; }
@@ -229,7 +224,7 @@ export type LoadingIndicatorProps = {
 
 /**
  * The app-wide loading treatment: a hairline indeterminate rail on the top edge and a
- * small translucent pill in the corner. Non-blocking and non-obscuring by design — it
+ * small white pill at the page's bottom-left corner. Non-blocking and non-obscuring by design — it
  * reports that work is happening without claiming progress it cannot measure.
  */
 export function LoadingIndicator({ active = true, delay = 450, slowAfter = 6000 }: LoadingIndicatorProps) {
@@ -249,33 +244,12 @@ export function LoadingIndicator({ active = true, delay = 450, slowAfter = 6000 
       <div className="hcg-load" data-visible={visible ? "true" : "false"} role="status" aria-live="polite" aria-hidden={!visible}>
         <div className="hcg-load-rail"><span /></div>
         <div className="hcg-load-pill">
-          <span className="hcg-load-ring" />
+          <span className="hcg-load-dot" aria-hidden="true" />
           <span className="hcg-load-text">{slow ? "Still loading" : "Loading"}</span>
         </div>
       </div>
     </>
   );
-}
-
-/**
- * Registers a NON-fetch loading source (a page that gates on its own state) with the very
- * same counter the fetch patch feeds. It renders nothing: the single <GlobalLoader/> in the
- * root layout stays the only thing that ever draws the indicator. That matters — two
- * components each rendering their own copy would stack two translucent pills and two rails
- * in the same place, and translucency compounds, so the "subtle" treatment would render
- * visibly darker exactly when the app is busiest.
- */
-export function useLoadingBeacon(active: boolean = true) {
-  useEffect(() => {
-    if (!active) return;
-    const st = store();
-    st.active += 1;
-    notifyAll();
-    return () => {
-      st.active = Math.max(0, st.active - 1);
-      notifyAll();
-    };
-  }, [active]);
 }
 
 export default function GlobalLoader() {

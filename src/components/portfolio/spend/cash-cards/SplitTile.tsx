@@ -114,7 +114,7 @@ export function SplitTile({ c, place }: { c: Ctx; place: Place }) {
   const title = "Where margin was missed";
   return (
     <>
-      <ChartPanel id="split" title={title} context={c.context} accent={c.tone} place={place} source={c.source}
+      <ChartPanel id="split" title={title} accent={c.tone} place={place} source={c.source}
         label={[`${title}: margin missed by payer, material type and patient type`, c.context,
           ...cuts.map((cut) => `${cut.name}: ${cut.slices.map(sliceWords).join("; ")}`)].join(". ")}
         onOpen={() => dr.show("breakdown")} onInfo={() => dr.show("method")}>

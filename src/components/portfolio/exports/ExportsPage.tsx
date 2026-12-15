@@ -14,10 +14,12 @@
 // The frame is the one HCG's other pages use (PageBar + FilterStrip in the OneScreenShell),
 // scrolling as their table tabs do. The tab lives in `?view=` and is synced with
 // history.replaceState (no useSearchParams under static export). Filters are local to the page
-// and kept per tab, since the two tables hold different months; the hospital is the global
-// header selector.
+// and kept per tab, since the two tables hold different months; the hospital chip (the global
+// selection) leads the strip.
 import React, { useEffect, useState } from "react";
-import { useRegion, displayRegion } from "@/context/RegionContext";
+import { useRegion } from "@/context/RegionContext";
+import { hospitalWords } from "@/components/hcg/HospitalChip";
+import { PAGE_NAMES } from "@/lib/appName";
 import { Skeleton } from "@/components/portfolio/ledger/kit";
 import { OneScreenShell } from "@/components/portfolio/ledger/onescreen";
 import { PageBar } from "@/components/portfolio/ledger/pagebar";
@@ -31,8 +33,8 @@ import {
   type DatasetKey, type ExportMeta, type Filters,
 } from "./api";
 
-const TITLE = "Data exports";
-const ABOUT = "HCG's IP & OP sales by item (a monthly summary per item, not bill by bill) and its GRN purchases as CSV files, a tab each. Download a whole month at once, or pick the hospital in the header and the month and filters here: the table shows the rows, and its Export button writes every row it matches.";
+const TITLE = PAGE_NAMES.exports;
+const ABOUT = "HCG's IP & OP sales by item (a monthly summary per item, not bill by bill) and its GRN purchases as CSV files, a tab each. Download a whole month at once, or pick the hospital, the month and the filters here: the table shows the rows, and its Export button writes every row it matches.";
 
 export default function ExportsPage() {
   const { selectedRegion } = useRegion();
@@ -43,15 +45,17 @@ export default function ExportsPage() {
   const [picked, setPicked] = useState<DatasetKey | null | undefined>(undefined);
   const [meta, setMeta] = useState<ExportMeta | null>(null);
   const [metaErr, setMetaErr] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [filters, setFilters] = useState<Record<DatasetKey, Filters>>({ sales: DEFAULT_FILTERS, grn: DEFAULT_FILTERS });
 
   useEffect(() => {
     let dead = false;
+    setMetaErr(null);
     getMeta()
       .then((m) => { if (!dead) setMeta(m); })
       .catch((e) => { if (!dead) setMetaErr(errText(e)); });
     return () => { dead = true; };
-  }, []);
+  }, [attempt]);
 
   useEffect(() => { setPicked(readView(window.location.search)); }, []);
 
@@ -90,7 +94,7 @@ export default function ExportsPage() {
   // the tab opens on the table's latest month.
   const shown = ds ? fitFilters(ds, filters[tab]) : filters[tab];
   const setShown = (f: Filters) => setFilters((all) => ({ ...all, [tab]: f }));
-  const where = plant === "ALL" ? "All hospitals" : displayRegion(selectedRegion.name);
+  const where = hospitalWords(selectedRegion);
   const asOf = dayLabel(ds?.built_at ?? meta?.data_as_of);
 
   const bar = (
@@ -104,15 +108,15 @@ export default function ExportsPage() {
 
   let content: React.ReactNode;
   if (metaErr) {
-    content = <Notice title="Data exports aren't available">{metaErr}</Notice>;
+    content = <Notice kind="error" title="Couldn't load the data exports" onRetry={() => setAttempt((n) => n + 1)} details={metaErr} />;
   } else if (!meta || picked === undefined) {
     content = <Skeleton />;
   } else if (!ds) {
-    content = <Notice title={`${tabLabel} isn't offered by the server yet`}>The export list (GET /export/meta) has no such table; the API is older than this page.</Notice>;
+    content = <Notice kind="unpublished" title={`${tabLabel} isn't offered yet`}>The server&apos;s list of exports has no such table yet: it arrives with the next update of the server.</Notice>;
   } else if (!ds.available) {
-    content = <Notice title={`${tabLabel} has not been built yet`}>{ds.note}</Notice>;
+    content = <Notice kind="unpublished" title={`${tabLabel} has not been built yet`}>{ds.note}</Notice>;
   } else if (!ready) {
-    content = <Notice title={`${tabLabel} holds no months yet`}>{ds.note}</Notice>;
+    content = <Notice kind="empty" title={`${tabLabel} holds no months yet`}>{ds.note}</Notice>;
   } else {
     content = <DatasetPanel ds={ds} notes={meta.notes ?? []} filters={shown} plant={plant} />;
   }

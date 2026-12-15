@@ -20,15 +20,16 @@
 // One number runs the page: the share of drug spend that went to FORMULARY items, out of
 // formulary + out-of-formulary spend. Non formulary spend (group C) is real money but sits
 // outside HCG's ratio, so it is drawn beside the number (hatched) and never inside it.
-// Consumables are outside the ratio too. The header's Value ↔ Quantity switch takes every panel to
+// Consumables are outside the ratio too. The strip's Value ↔ Quantity switch takes every panel to
 // units sold (the same ratio on counts, never judged against the budget) and back.
+import { ErrorState } from "@/components/hcg/Notice";
 import React from "react";
 import { OneScreenGrid, type Place } from "@/components/portfolio/ledger/onescreen";
-import { Notice } from "./parts";
+import { PANEL_LINK_H } from "@/components/portfolio/ledger/panel";
 import ComplianceTile from "./ComplianceCard";
 import { ClassesTile, DrugSpendTile, MonthTrendTile } from "./overview-cards/DrugSpend";
 import { MixTile } from "./overview-cards/Consumption";
-import { MIX_LINK_H, PositionTile, UnitRankTile } from "./overview-cards/UnitsCard";
+import { PositionTile, UnitRankTile } from "./overview-cards/UnitsCard";
 import { TopDoctorsTile, TopItemsTile } from "./overview-cards/TopLists";
 import { overviewScope, useMonthBefore, type OverviewScope } from "./overview-cards/shared";
 import { isOneUnit } from "@/lib/dashboardFilters";
@@ -57,22 +58,27 @@ const NETWORK = {
   doctors: { col: 9, span: 4, row: 3 },
 } satisfies Record<string, Place>;
 
+/** One unit's rows: the middle row (where the unit stands, the mix, the drug spend) a little taller,
+ *  so the position strip's dots stand whole under its legend at 1280×760; the first and last a
+ *  little shorter, their lists giving "+N more" rather than tighter rows. */
+const ONE_UNIT_ROWS = "minmax(0,0.92fr) minmax(0,1.2fr) minmax(0,0.88fr)";
+
 const placesOf = (network: boolean): Place[] => Object.values(network ? NETWORK : ONE_UNIT);
 
 /** The unit ranking's height when the page stacks: a 22px row per unit under the panel's header
- *  (50px), a legend line and the axis (36px) and the "Mix by unit" line, so every unit shows as
+ *  (50px), a legend line and the axis (36px) and the "Mix by unit" link, so every unit shows as
  *  HCG adds units; never less than the grid plans for. */
-const unitsMinH = (units: number) => Math.max(NETWORK.units.minH, 86 + MIX_LINK_H + units * 22);
+const unitsMinH = (units: number) => Math.max(NETWORK.units.minH, 86 + PANEL_LINK_H + units * 22);
 
 /** The grid's panels as placeholders, in their places, while the first answer loads. */
 export function OverviewSkeleton({ network }: { network: boolean }) {
-  return <OneScreenGrid ariaLabel="Formulary compliance, loading" loading skeleton={placesOf(network)}>{null}</OneScreenGrid>;
+  return <OneScreenGrid ariaLabel="Formulary compliance, loading" loading skeleton={placesOf(network)} rows={network ? undefined : ONE_UNIT_ROWS}>{null}</OneScreenGrid>;
 }
 
 export default function Overview({ meta, filters, plant, onOpen }: { meta: Meta; filters: Filters; plant: string; onOpen: OverviewScope["onOpen"] }) {
-  const { data, error, loading } = useOverview({ Plant: plant, ...filterParams(filters, { method: true }) });
+  const { data, error, loading, retry } = useOverview({ Plant: plant, ...filterParams(filters, { method: true }) });
   const before = useMonthBefore(meta, filters, plant);
-  if (error) return <Notice title="Couldn't load formulary compliance">{error}</Notice>;
+  if (error) return <ErrorState what="formulary compliance" status={error.status} message={error.message} onRetry={retry} />;
   if (!data) return <OverviewSkeleton network={!isOneUnit(plant)} />;
   const s = overviewScope(data, meta, filters, plant, before, onOpen);
   const ariaLabel = `Formulary compliance${s.m.units ? " on quantity" : ""}, ${s.context}`;
@@ -97,7 +103,7 @@ export default function Overview({ meta, filters, plant, onOpen }: { meta: Meta;
   }
   const P = ONE_UNIT;
   return (
-    <OneScreenGrid ariaLabel={ariaLabel} stale={loading}>
+    <OneScreenGrid ariaLabel={ariaLabel} stale={loading} rows={ONE_UNIT_ROWS}>
       <ComplianceTile s={s} place={P.compliance} />
       <DrugSpendTile s={s} place={P.spend} />
       <MonthTrendTile s={s} place={P.trend} />

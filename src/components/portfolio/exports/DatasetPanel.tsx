@@ -8,17 +8,18 @@
 // asks first above CONFIRM_ROWS (table/exportCsv). Beside it the header offers the whole month
 // picked as one file (WholeMonthDownload: every hospital, no filter). Both files start with the
 // dataset's note line (meta's csv_note: a monthly summary per item, not bill by bill), then the
-// columns' plain labels. The title wears the "Current stock value" page's header, as the
-// analysis screens' headline tiles do: a coral icon chip beside it.
+// columns' plain labels. The title has a neutral icon chip beside it (round 3: a 32px square on
+// surface-tint, ink-2 icon; no topic colour, as a chart colour here would carry no data).
+// Each fact is said once:
+// the badge counts the rows, "Months held" names the months.
 import React, { useMemo } from "react";
-import dynamic from "next/dynamic";
+import KpiTable from "@/components/portfolio/LazyKpiTable";
 import { TbFileSpreadsheet } from "react-icons/tb";
-import { Card, Head, INK, SUB, CORAL, CORAL_TINT, num } from "@/components/portfolio/ledger/kit";
+import { Card, Head, INK, SUB, num } from "@/components/portfolio/ledger/kit";
 import { CONFIRM_ROWS } from "../table/exportCsv";
 import { exportParams, monthWords, monthsHeld, narrowing, rowsIn, tableColumns, type ExportDataset, type Filters } from "./api";
 import WholeMonthDownload from "./WholeMonthDownload";
 
-const KpiTable = dynamic(() => import("../KpiTable"), { ssr: false, loading: () => <div className="p-6">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-10 rounded-lg bg-gray-50 animate-pulse mb-2" />)}</div> });
 
 const plural = (n: number, one: string, many: string) => `${num(n)} ${n === 1 ? one : many}`;
 
@@ -46,22 +47,22 @@ export default function DatasetPanel({ ds, notes, filters, plant }: {
   const hospital = plant !== "ALL", filtered = narrowing(ds, filters).length > 0;
   const narrowedBy = hospital && filtered ? "hospital and filters" : hospital ? "hospital" : filtered ? "filters" : null;
   const facts: [string, React.ReactNode][] = [
-    ["Months held", monthsHeld(ds)],
+    ["Months held", `${monthsHeld(ds)} · ${plural(ds.months.length, "month", "months")}`],
     ["This selection", selectionWords(ds, filters, narrowedBy)],
     ["Whole month", <WholeMonthDownload key="whole-month" ds={ds} month={filters.month} columns={columns} />],
     ["Source", ds.source],
   ];
 
   return (
-    <Card delay={60}>
+    <Card>
       <Head label={(
         <span className="inline-flex items-center gap-2.5">
-          <span aria-hidden="true" className="inline-flex items-center justify-center w-9 h-9 rounded-xl flex-shrink-0" style={{ background: CORAL_TINT, color: CORAL }}>
+          <span aria-hidden="true" className="inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-mark bg-surface-tint text-ink-2">
             <TbFileSpreadsheet size={17} />
           </span>
           {ds.label}
         </span>
-      )} badge={`${plural(ds.rows, "row", "rows")} · ${plural(ds.months.length, "month", "months")}`} note={ds.note} />
+      )} badge={plural(ds.rows, "row", "rows")} note={ds.note} />
       <dl className="grid gap-x-5 gap-y-1.5 text-[12px] leading-snug" style={{ gridTemplateColumns: "max-content minmax(0,1fr)" }}>
         {facts.map(([k, v]) => (
           <React.Fragment key={k}>
@@ -71,7 +72,7 @@ export default function DatasetPanel({ ds, notes, filters, plant }: {
         ))}
       </dl>
       {notes.length > 0 && (
-        <ul className="mt-3 mb-4 pl-4 list-disc space-y-1 text-[11.5px] leading-snug" style={{ color: SUB }}>
+        <ul className="mt-3 mb-4 pl-4 list-disc space-y-1 text-meta text-sub">
           {notes.map((n) => <li key={n}>{n}</li>)}
         </ul>
       )}

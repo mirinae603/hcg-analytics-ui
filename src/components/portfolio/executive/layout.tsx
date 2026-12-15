@@ -28,9 +28,11 @@ import { PanelSkeleton, type Place } from "@/components/portfolio/ledger/onescre
 // The KPI row: 17% of the grid's height, between 128px (a figure, its change, a sparkline and two
 // lines of notes) and 150px. The class names below carry these sizes as literals, because Tailwind
 // only sees whole class names.
-//   one screen:   clamp(128px, 17%, 150px)  then the two content rows share the rest
-//   scrolling:    128px 236px 236px         the 1280 × 800 sizes
-const ROWS = "[--exec-rows:128px_236px_236px] fit:[--exec-rows:clamp(128px,17%,150px)_minmax(0,1fr)_minmax(0,1fr)]";
+//   one screen:   clamp(128px, 17%, 150px)  then the two content rows share the rest, the charts'
+//                 row a little more (11:9): a month chart needs its height for the bars and the
+//                 % line above them, and the insights' lists give up a line instead
+//   scrolling:    128px 248px 224px         the 1280 × 800 sizes
+const ROWS = "[--exec-rows:128px_248px_224px] fit:[--exec-rows:clamp(128px,17%,150px)_minmax(0,1.1fr)_minmax(0,0.9fr)]";
 
 const kpi = (i: number): Place => ({ col: 1 + i * 2, span: 2, row: 1, minH: 132 });
 
@@ -60,7 +62,7 @@ export function ExecGrid({ ariaLabel, loading = false, stale = false, children }
 }) {
   return (
     <div role="region" aria-label={ariaLabel} aria-busy={loading || stale || undefined} data-scroll-grid=""
-      className={`grid gap-3 grid-cols-1 md:grid-cols-2 md:grid-flow-dense scrollgrid:grid-cols-12 scrollgrid:[grid-template-rows:var(--exec-rows)] fit:h-full fit:flex-1 fit:min-h-0 ${ROWS}`}
+      className={`grid gap-3 md:gap-4 grid-cols-1 md:grid-cols-2 md:grid-flow-dense scrollgrid:grid-cols-12 scrollgrid:[grid-template-rows:var(--exec-rows)] fit:h-full fit:flex-1 fit:min-h-0 ${ROWS}`}
       style={{ opacity: stale ? 0.6 : 1, transition: "opacity .2s ease" }}>
       {loading ? ALL_PLACES.map((p) => <PanelSkeleton key={`${p.row}-${p.col}`} place={p} />) : children}
     </div>

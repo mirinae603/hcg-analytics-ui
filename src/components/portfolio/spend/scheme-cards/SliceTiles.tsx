@@ -72,7 +72,7 @@ export function SlicesTile({ groups, total, scope, place, drawer }: {
   const label = [`${TITLE}, ${scope.context}: parts of the ${lakhs(total)} scheme ${w.loss.toLowerCase()}, not added to it`, ...entries.map(([, words]) => words)].join(". ");
 
   return (
-    <ChartPanel id="slices" title={TITLE} context={`parts of the ${lakhs(total)} ${w.loss.toLowerCase()}`} accent={SCHEME_COL} place={place}
+    <ChartPanel id="slices" title={TITLE} context={`parts of ${lakhs(total)}`} accent={SCHEME_COL} place={place}
       label={label} interactive onOpen={() => drawer.show("attis")} onInfo={() => drawer.show("method")}>
       <BulletRows rows={entries.map(([r]) => r)} ariaLabel={`${TITLE}: spend on the brands used against the suggested brands' price`}
         scale={{
@@ -147,7 +147,7 @@ function SliceTable({ rows }: { rows: { key: string; label: string; b: SubBlock 
   const cols = "minmax(0,1fr) 128px 128px 128px 60px";
   return (
     <div className="overflow-x-auto -mx-1"><div className="flex flex-col text-[12px] tabular-nums" style={{ minWidth: 560 }}>
-      <div className="grid gap-2 pb-1 text-[10px] font-semibold uppercase" style={{ gridTemplateColumns: cols, color: SUB, letterSpacing: ".06em", borderBottom: `1px solid ${RULE}` }}>
+      <div className="grid gap-2 pb-1 text-meta font-semibold" style={{ gridTemplateColumns: cols, color: SUB, borderBottom: `1px solid ${RULE}` }}>
         <span /><span className="text-right">J&amp;J / Cov.</span><span className="text-right">Healthium</span><span className="text-right">Missed</span><span className="text-right">%</span>
       </div>
       {rows.map((r) => (

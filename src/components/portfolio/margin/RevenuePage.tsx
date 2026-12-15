@@ -15,7 +15,7 @@
 // tab; their options come from GET /revenue/meta, so the Unit filter offers only the units with
 // sales. They live in the address bar beside ?view= (a link opens the page on them: the Executive
 // overview's drill links carry ?month=&type=&segment=); a link's month the sales do not hold
-// falls back to the latest. The Value ↔ Quantity switch is the header's global basis (volume views
+// falls back to the latest. The Value ↔ Quantity switch is the strip's (the global basis) (volume views
 // count units sold; money stays rupees).
 import React, { useEffect, useState } from "react";
 import { useAiPageContext } from "@/context/AiChatContext";
@@ -28,8 +28,9 @@ import { OneScreenShell } from "@/components/portfolio/ledger/onescreen";
 import { PageBar } from "@/components/portfolio/ledger/pagebar";
 import { LinkButton } from "@/components/portfolio/ledger/panel";
 import { dayLabel } from "@/components/portfolio/ledger/format";
-import { Notice } from "@/components/portfolio/formulary/parts";
-import { errText } from "@/components/portfolio/formulary/api";
+import Notice, { ErrorState } from "@/components/hcg/Notice";
+import { unpublishedLine } from "@/components/hcg/notice";
+import { loadErrorOf } from "@/components/portfolio/formulary/api";
 import { PAGE_NAMES } from "@/lib/appName";
 import { revenueApplies } from "@/lib/filterApplicability";
 import {
@@ -44,28 +45,29 @@ import {
   VIEWS, filterParams, getRevenueMeta, optionsOf, overviewQuery, readView, useRevenueOverview,
   type Filters, type LoadError, type RevenueMeta, type View,
 } from "./api";
+import { EXACT_RUPEES_NOTE } from "@/lib/money";
 
 const TITLE = PAGE_NAMES.revenue;
-const ABOUT = "Pharmacy sales at MRP (revenue), their cost and the margin between, for inpatients and outpatients: HIS IP + OP sales lines, drugs and consumables, in HCG's formulary buckets from each month's Item Master. Margin = MRP − cost; margin % = margin ÷ MRP.";
+const ABOUT = `Pharmacy sales at MRP (revenue), their cost and the margin between, for inpatients and outpatients: HIS IP + OP sales lines, drugs and consumables, in HCG's formulary buckets from each month's Item Master. Margin = MRP − cost; margin % = margin ÷ MRP. ${EXACT_RUPEES_NOTE}`;
 
-/** The Notice a failed request shows, by what failed. A filter the server refuses (400) can be
- *  put back to the latest month from the Notice itself. */
-function failure(e: LoadError, onLatest: (() => void) | null): React.ReactNode {
+/** The Notice a failed overview shows, by what failed (hcg/notice statusNotice gives the words of
+ *  the rest). A filter the server refuses (400) can be put back to the latest month from the
+ *  Notice itself; the server's reason is kept for the data team under Details. */
+function failure(e: LoadError, onRetry: () => void, onLatest: (() => void) | null, lastPublished: string | null): React.ReactNode {
   if (e.status === 503) {
-    return <Notice title="Revenue by item hasn't been built yet">{e.message}</Notice>;
+    return <Notice kind="unpublished" title="Revenue by item hasn't been published yet" details={e.message}>{unpublishedLine(lastPublished)}</Notice>;
   }
   if (e.status === 404) {
-    return <Notice title="This hospital isn't in the sales data">{e.message} Pick another unit, or all units, in the Unit filter.</Notice>;
+    return <Notice kind="empty" title="This hospital isn't in the sales data" details={e.message}>Pick another unit, or all units, in the Unit filter.</Notice>;
   }
   if (e.status === 400) {
     return (
-      <Notice title="That selection can't be shown">
-        <span className="block">{e.message}</span>
-        {onLatest && <span className="inline-block mt-3"><LinkButton onClick={onLatest}>Show the latest month</LinkButton></span>}
+      <Notice kind="error" title="That selection can't be shown" details={e.message}>
+        {onLatest ? <span className="mt-1 inline-block"><LinkButton onClick={onLatest}>Show the latest month</LinkButton></span> : "Change the filters above and the page asks again."}
       </Notice>
     );
   }
-  return <Notice title="Couldn't load revenue and margin">{e.message}</Notice>;
+  return <ErrorState what="revenue and margin" status={e.status} message={e.message} onRetry={onRetry} />;
 }
 
 export default function RevenuePage() {
@@ -75,16 +77,19 @@ export default function RevenuePage() {
   // render), null when none was asked for (the page then opens on the Overview).
   const [picked, setPicked] = useState<View | null | undefined>(undefined);
   const [meta, setMeta] = useState<RevenueMeta | null>(null);
-  const [metaErr, setMetaErr] = useState<string | null>(null);
+  const [metaErr, setMetaErr] = useState<LoadError | null>(null);
+  // Try again on a failed meta asks once more.
+  const [metaAttempt, setMetaAttempt] = useState(0);
   const { filters, setFilters, takeLink, units } = useDashboardFilters<Filters>(EMPTY_FILTERS);
 
   useEffect(() => {
     let dead = false;
+    setMetaErr(null);
     getRevenueMeta()
       .then((m) => { if (!dead) setMeta(m); })
-      .catch((e) => { if (!dead) setMetaErr(errText(e)); });
+      .catch((e) => { if (!dead) setMetaErr(loadErrorOf(e)); });
     return () => { dead = true; };
-  }, []);
+  }, [metaAttempt]);
 
   const options = meta ? optionsOf(meta) : null;
   const applies = revenueApplies();
@@ -162,23 +167,26 @@ export default function RevenuePage() {
 
   let content: React.ReactNode;
   // A failure is shown for the request it answers, not for one the filters have just replaced.
+  // Only the Overview waits for the overview: Items reads its own table (the overview gives its
+  // header's totals when it comes) and Molecule margin its own answers, each with its own
+  // loading and failure.
   const failed = q.error && q.settled === query ? q.error : null;
   if (metaErr) {
-    content = <Notice title="Revenue data isn't available">{metaErr}</Notice>;
-  } else if (failed) {
-    content = failure(failed, filters.month || filters.fys.length ? () => setFilters({ ...filters, month: "", fys: [] }) : null);
+    content = <ErrorState what="revenue data" status={metaErr.status} message={metaErr.message} onRetry={() => setMetaAttempt((n) => n + 1)} />;
   } else if (meta && !published) {
-    content = (
-      <Notice title="No sales months have been published yet">
-        The build step publishes one month at a time from the HIS sales files and that month&apos;s Item Master.
-      </Notice>
-    );
-  } else if (!d || !view || !shown) {
+    content = <Notice kind="unpublished" title="No sales months have been published yet">{unpublishedLine(dayLabel(meta.built_at))}</Notice>;
+  } else if (!meta || !view || !shown) {
     content = tab === "overview" ? <OverviewSkeleton network={network} /> : <Skeleton />;
+  } else if (view === "molecules") {
+    content = <Molecules filterParams={filterParams(shown)} plant={plant} basis={basis} context={`${whereWords(shown, options!)} · ${monthsWords(months, options!)}`} />;
+  } else if (view === "items") {
+    content = <Items d={failed ? null : d} filters={shown} plant={plant} />;
+  } else if (failed) {
+    content = failure(failed, q.retry, filters.month || filters.fys.length ? () => setFilters({ ...filters, month: "", fys: [] }) : null, dayLabel(meta.built_at));
+  } else if (!d) {
+    content = <OverviewSkeleton network={network} />;
   } else {
-    content = view === "overview" ? <Overview d={d} plant={plant} basis={basis} stale={q.loading} onOpen={setPicked} />
-      : view === "molecules" ? <Molecules filterParams={filterParams(shown)} plant={plant} basis={basis} context={`${whereWords(shown, options!)} · ${monthsWords(months, options!)}`} />
-      : <Items d={d} filters={shown} plant={plant} />;
+    content = <Overview d={d} plant={plant} basis={basis} stale={q.loading} onOpen={setPicked} />;
   }
 
   return (

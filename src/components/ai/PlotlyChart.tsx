@@ -1,127 +1,55 @@
 "use client";
-// Renderer + presentation layer for every chart the assistant produces.
-//
-// The backend picks the chart TYPE and the encodings (charts.py); this file owns how the
-// result actually LOOKS. It used to pass the figure through with almost nothing added,
-// which left Plotly's defaults showing: 11.5px labels, a full box of gridlines in both
-// axes, a fixed 360px height regardless of how many categories were plotted, and default
-// margins that clipped long vendor names like "Advanced Medtech Solutions Pvt Ltd".
-//
-// It also left the charts a different COLOUR from the product. charts.py paints its first
-// series #3b5bdb — a blue that appears nowhere else in this application — so every answer
-// ended with a chart that looked borrowed from another tool. The theme below repaints the
-// default series in the app's own violet, and gives a single-series ranking chart a gentle
-// ramp so position in the ranking is legible even where two bars are close in length.
-//
-// Everything here is applied UNDER the backend's own layout (spread after the defaults,
-// before the hard overrides), so a chart that deliberately sets its own axis titles or
-// colours still wins — this only fills in what nobody specified.
+// Draws a chart the assistant produced. How it LOOKS is plotlyTheme's (the app's palette,
+// Figtree, plain-word legends, the dashboards' chart craft); this file measures where it is
+// drawn and keeps it fitted:
+//   - its width decides the narrow layout (labels above the bars, four value ticks);
+//   - the reading area it scrolls in (.ai-scroll) caps its height at 60% of that area, so a
+//     ten-bar ranking no longer fills the pop-up.
+// Both are watched, and the chart is laid out again only when one of them changes its layout;
+// otherwise it is simply resized.
 import { useEffect, useRef } from "react";
-import { T } from "./theme";
-import { themed, FONT, SERIES } from "./plotlyTheme";
+import { chartFont, themed, themedLayout, NARROW_PX, type Figure } from "./plotlyTheme";
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const Plotly = typeof window !== "undefined" ? require("plotly.js-dist-min") : null;
 
-/** Height that scales with the number of categories: a 12-bar horizontal chart squeezed
- *  into a fixed 360px gives every bar 22px including its label, which is where the
- *  cramped, overlapping look came from. */
-function autoHeight(figure: { data: any[]; layout?: any }): number {
-  const t = figure?.data?.[0] || {};
-  const horizontal = t.orientation === "h";
-  const n = Math.max(
-    ...(figure.data || []).map((tr: any) => (Array.isArray(horizontal ? tr.y : tr.x) ? (horizontal ? tr.y : tr.x).length : 0)),
-    1,
-  );
-  if (!horizontal) return 380;
-  return Math.min(Math.max(n * 34 + 130, 300), 720);
-}
-
-export default function PlotlyChart({ figure, title }: { figure: { data: any[]; layout?: any }; title?: string }) {
+export default function PlotlyChart({ figure }: { figure: Figure }) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!ref.current || !Plotly || !figure?.data) return;
-
-    const horizontal = figure.data?.[0]?.orientation === "h";
-    const axisBase = {
-      showgrid: true,
-      gridcolor: T.hair,
-      gridwidth: 1,
-      zeroline: false,
-      showline: false,
-      ticks: "" as const,
-      automargin: true,          // long category labels get the room they need
-      tickfont: { family: FONT, size: 11.5, color: T.mut },
-      // `titlefont` was removed in plotly.js 3 (installed: 3.7) and silently did nothing
-      title: { font: { family: FONT, size: 11, color: T.faint } },
-    };
-    /** The backend's axis on top of ours, one level deep. A plain spread let the backend's
-     *  axis object replace ours wholesale, and it always sends one, so our tick font and
-     *  title font never applied; now only the keys it actually sets win. */
-    const axis = (over: any, showgrid: boolean) => {
-      const o = over || {};
-      const t = typeof o.title === "string" ? { text: o.title } : (o.title || {});
-      return {
-        ...axisBase, showgrid, ...o,
-        tickfont: { ...axisBase.tickfont, ...(o.tickfont || {}) },
-        title: { ...t, font: { ...axisBase.title.font, ...(t.font || {}) } },
-      };
-    };
-
-    const layout = {
-      autosize: true,
-      height: autoHeight(figure),
-      font: { family: FONT, size: 12, color: T.ink2 },
-      bargap: 0.34,
-      hoverlabel: {
-        bgcolor: T.ink,
-        bordercolor: T.ink,
-        font: { family: FONT, size: 12.5, color: "#fff" },
-      },
-      hovermode: (horizontal ? "closest" : "x unified") as any,
-      legend: {
-        orientation: "h" as const,
-        yanchor: "bottom" as const, y: -0.18,
-        xanchor: "left" as const, x: 0,
-        font: { family: FONT, size: 11.5, color: T.mut },
-      },
-      colorway: SERIES,
-      ...figure.layout,
-      // The backend reserves 52-56px at the top for a title the card replaces, which left
-      // an empty band over every chart; keep only a little air above the plot.
-      margin: { l: 8, r: 24, b: 8, ...(figure.layout?.margin || {}), t: 14 },
-      // Gridlines only across the measure axis. A full grid in both directions boxes the
-      // data in and competes with it; one direction is enough to read a value off.
-      xaxis: axis(figure.layout?.xaxis, horizontal),
-      yaxis: axis(figure.layout?.yaxis, !horizontal),
-      // hard overrides — the card supplies its own title and background
-      title: undefined,
-      paper_bgcolor: "rgba(0,0,0,0)",
-      plot_bgcolor: "rgba(0,0,0,0)",
-    };
-
-    // No native modebar — the chart card has its own PNG button (declutter).
-    const config = { displaylogo: false, responsive: true, displayModeBar: false, staticPlot: false };
     const el = ref.current;
-    try {
-      Plotly.react(el, themed(figure.data), layout, config);
-    } catch (e) {
-      // eslint-disable-next-line no-console
-      console.error("Plotly render failed", e);
-    }
-    // `responsive` only listens to the WINDOW. A chart whose column changes width without
-    // the window changing (floater to page, the sessions drawer) kept its old size, so
-    // watch the chart's own box as well. One resize per frame at most.
+    if (!el || !Plotly || !figure?.data) return;
+    const font = chartFont();
+    const data = themed(figure.data, { font, layout: figure.layout });
+    /** The reading area's height, from the scroll container the chart sits in. */
+    const room = () => (el.closest(".ai-scroll") as HTMLElement | null)?.clientHeight || undefined;
+    /** What the layout depends on: narrow or not, and the height cap. */
+    const fit = () => ({ narrow: el.clientWidth < NARROW_PX, room: room() });
+    let last = fit();
+
+    // No native modebar: the evidence card has its own PNG button.
+    const config = { displaylogo: false, responsive: true, displayModeBar: false, staticPlot: false };
+    const draw = () => {
+      try {
+        Plotly.react(el, data, themedLayout(figure, { font, width: el.clientWidth, room: last.room }), config);
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        console.error("Plotly render failed", e);
+      }
+    };
+    draw();
+
+    // `responsive` only listens to the WINDOW. A chart whose column changes width without the
+    // window changing (the pop-up to the page, the sessions drawer) kept its old size, so its
+    // own box is watched, and the reading area's. One update per frame at most.
     //
-    // Plotly refuses to resize a div that is not displayed ("Resize must be passed a displayed
-    // plot div element": the AI panel closed or hidden, the chart's turn not on screen), and it
-    // refuses with a REJECTED PROMISE, which a try/catch never sees, so Next reported it as an
-    // unhandled error. A hidden, detached or purged div is skipped (showing it again changes
-    // its box, which resizes it then); a rejection from one hidden between the frame being
-    // asked for and run is absorbed.
-    const resize = () => {
+    // Plotly refuses to resize a div that is not displayed (the panel closed, the chart's view
+    // switched away), and refuses with a REJECTED PROMISE that a try/catch never sees. A
+    // hidden, detached or purged div is skipped; a rejection mid-frame is absorbed.
+    const update = () => {
       if (!el.isConnected || el.getClientRects().length === 0 || !(el as any)._fullLayout) return;
+      const now = fit();
+      if (now.narrow !== last.narrow || now.room !== last.room) { last = now; draw(); return; }
       try {
         Promise.resolve(Plotly.Plots.resize(el)).catch(() => undefined);
       } catch { /* purged */ }
@@ -129,15 +57,17 @@ export default function PlotlyChart({ figure, title }: { figure: { data: any[]; 
     let frame = 0;
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(resize);
+      frame = requestAnimationFrame(update);
     }) : null;
     ro?.observe(el);
+    const area = el.closest(".ai-scroll");
+    if (area) ro?.observe(area);
     return () => {
       ro?.disconnect();
       cancelAnimationFrame(frame);
-      if (el && Plotly) try { Plotly.purge(el); } catch { /* noop */ }
+      try { Plotly.purge(el); } catch { /* noop */ }
     };
-  }, [figure, title]);
+  }, [figure]);
 
   return <div ref={ref} className="w-full" />;
 }

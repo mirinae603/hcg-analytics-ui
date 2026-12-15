@@ -6,9 +6,10 @@
 // commentary, with no measure of their own.
 import React from "react";
 import Link from "next/link";
-import { Card, Head, INK, SUB, RULE } from "@/components/portfolio/ledger/kit";
-import { inr, pct } from "@/lib/kpiFormat";
+import { Card, Head, CARD, INK, RULE } from "@/components/portfolio/ledger/kit";
+import { lakhs, pct } from "@/components/portfolio/ledger/format";
 import { OOF_COL, VERDICT, RATE_COL } from "./parts";
+import { KeySwatch } from "@/components/portfolio/spend/shared";
 import { filterParams, inRatioOf, useOverview, valueOnly, type Filters, type RuleMeasure, type RulesOverview } from "./api";
 
 type Guideline = {
@@ -53,39 +54,43 @@ export default function Guidelines({ d, filters, plant, selected, onPick }: {
   const h = ov?.headline;
 
   return (
-    <Card delay={120}>
+    <Card>
       <Head label="HCG guidelines"
-        note="The eight guidelines in every HCG compliance MIS mail (the spend mail repeats 1–6), each with the measure that puts a figure on it for this selection. Shares are of all drug spend in the selection, every payer, as HCG divides them. Click a measure to open its trend, hospitals, brands and doctors below."
-        badge={`drug spend ${inr(d.drug_spend.total)}`} />
+        note="Each guideline with the measure that puts a figure on it for this selection. A measure picks it above."
+        about="The eight guidelines in every HCG compliance MIS mail (the spend mail repeats 1–6). Shares are of all drug spend in the selection, every payer, as HCG divides them. Picking a measure shows its trend and hospitals above and its brands and doctors below."
+        badge={`drug spend ${lakhs(d.drug_spend.total)}`} />
       <ol className="flex flex-col">
         {GUIDELINES.map((g) => {
           const ms = g.measures.map((k) => byKey.get(k)).filter((m): m is RuleMeasure => !!m);
           return (
             <li key={g.n} className="grid gap-3 py-3" style={{ gridTemplateColumns: "26px minmax(0,1fr)", borderTop: g.n > 1 ? `1px solid ${RULE}` : undefined }}>
-              <span className="w-[22px] h-[22px] rounded-full inline-flex items-center justify-center text-[11px] font-bold tabular-nums"
+              <span className="w-[22px] h-[22px] rounded-mark inline-flex items-center justify-center text-meta font-semibold"
                 style={{ color: INK, border: `1px solid ${RULE}` }}>{g.n}</span>
               <div className="min-w-0">
-                <div className="text-[12.5px] leading-snug" style={{ color: INK }}>{g.text}</div>
+                <div className="text-body-sm text-ink">{g.text}</div>
                 {(ms.length > 0 || g.oof || g.link) && (
                   <div className="flex flex-wrap gap-2 mt-2">
                     {ms.map((m) => <MeasureChip key={m.measure} m={m} base={d.drug_spend.total} active={m.measure === selected} onClick={() => onPick(m.measure)} />)}
                     {g.oof && h && (
-                      <span className="inline-flex flex-wrap items-baseline gap-x-1.5 rounded-[10px] px-2.5 py-1.5 text-[11.5px] tabular-nums"
-                        style={{ border: `1px solid ${RULE}`, color: SUB }}>
-                        <span className="font-semibold" style={{ color: OOF_COL }}>Out of formulary, every payer</span>
-                        <b style={{ color: INK }}>{inr(h.out_of_formulary)}</b>
-                        <span>· compliance <b style={{ color: RATE_COL }}>{pct(h.compliance_pct, 2)}</b> of {inr(inRatioOf(h))} (formulary + out of formulary)</span>
+                      <span className="inline-flex flex-wrap items-baseline gap-x-1.5 rounded-card px-2.5 py-1.5 text-meta tnum text-sub"
+                        style={{ border: `1px solid ${RULE}` }}>
+                        <span className="inline-flex items-center gap-1.5 self-center font-semibold" style={{ color: INK }}>
+                          <KeySwatch color={OOF_COL} />
+                          Out of formulary, every payer
+                        </span>
+                        <b style={{ color: INK }}>{lakhs(h.out_of_formulary)}</b>
+                        <span>· compliance <b style={{ color: RATE_COL }}>{pct(h.compliance_pct, 2)}</b> of {lakhs(inRatioOf(h))} (formulary + out of formulary)</span>
                       </span>
                     )}
                     {g.link && (
-                      <Link href={g.link.href} className="inline-flex items-center rounded-[10px] px-2.5 py-1.5 text-[11.5px] font-semibold hover:bg-[#F4EFE8]"
+                      <Link href={g.link.href} className="inline-flex items-center rounded-card px-2.5 py-1.5 text-meta font-semibold hover:bg-surface-tint"
                         style={{ border: `1px solid ${RULE}`, color: INK }}>
                         {g.link.label} →
                       </Link>
                     )}
                   </div>
                 )}
-                {g.note && <p className="text-[11px] mt-1.5 leading-relaxed" style={{ color: SUB }}>{g.note}</p>}
+                {g.note && <p className="mt-1.5 text-meta text-sub">{g.note}</p>}
               </div>
             </li>
           );
@@ -99,12 +104,12 @@ function MeasureChip({ m, base, active, onClick }: { m: RuleMeasure; base: numbe
   const v = VERDICT[m.verdict] ?? VERDICT.info;
   return (
     <button type="button" onClick={onClick} title={`${m.label} — ${v.label.toLowerCase()} (${v.note})${m.rule_ref ? ` · ${m.rule_ref}` : ""}`}
-      className="inline-flex flex-wrap items-baseline gap-x-1.5 rounded-[10px] px-2.5 py-1.5 text-[11.5px] tabular-nums text-left transition-colors hover:bg-[#F4EFE8]"
-      style={{ border: `1px solid ${active ? INK : RULE}`, color: SUB, background: active ? "#fff" : undefined }}>
-      <span className="text-[9.5px] font-bold uppercase" style={{ color: v.ink, letterSpacing: ".06em" }}>{v.label}</span>
+      className="inline-flex flex-wrap items-baseline gap-x-1.5 rounded-card px-2.5 py-1.5 text-meta tnum text-sub text-left transition-colors hover:bg-surface-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      style={{ border: `1px solid ${active ? INK : RULE}`, background: active ? CARD : undefined }}>
+      <span className="font-semibold" style={{ color: v.ink }}>{v.label}</span>
       <span className="font-semibold" style={{ color: INK }}>{m.label}</span>
-      <b style={{ color: INK }}>{inr(m.cost)}</b>
-      <span>· {pct(m.share_pct, 2)} of {inr(base)}</span>
+      <b style={{ color: INK }}>{lakhs(m.cost)}</b>
+      <span>· {pct(m.share_pct, 2)} of {lakhs(base)}</span>
     </button>
   );
 }

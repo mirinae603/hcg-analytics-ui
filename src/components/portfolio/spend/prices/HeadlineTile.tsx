@@ -21,6 +21,7 @@ import { num } from "@/lib/kpiFormat";
 import type { LowPriceItem, NotCompared } from "../api";
 import { DataTable, type Col } from "../DataTable";
 import { plural, productName, unitPrice, usualCheapestShort } from "../insights";
+import { KeySwatch } from "../shared";
 import { CHECK_COL, EXTRA_COL, PRODUCT_COL, PRICES_SOURCE, Method, type Ctx } from "./context";
 
 /** "3 purchases under half the usual cheapest" (the API's ratio; "unusually low" without it). */
@@ -178,7 +179,7 @@ export function HeadlineTile({ c, place }: { c: Ctx; place: Place }) {
   const low = c.d.low_prices;
   return (
     <>
-      <ChartPanel id="headline" title={title} context={c.context} icon={TbReceipt2} place={place}
+      <ChartPanel id="headline" title={title} icon={TbReceipt2} place={place}
         label={h.molecules ? [
           `${title}, ${c.context}`, words,
           `${lakhs(h.extra_paid_vs_cheapest)} paid above the usual cheapest price, ${pct(h.extra_pct)} of the ${lakhs(h.compared_value)} paid for the products compared`,
@@ -189,7 +190,7 @@ export function HeadlineTile({ c, place }: { c: Ctx; place: Place }) {
         {h.molecules ? (
           <div className="flex flex-col h-full">
             <p className="flex-shrink-0 text-[12px] leading-snug pb-1" style={{ color: SUB }}>
-              <span className="inline-block w-2 h-2 rounded-full mr-1.5 align-middle" aria-hidden="true" style={{ background: PRODUCT_COL }} />
+              <KeySwatch color={PRODUCT_COL} className="mr-1.5" />
               <b className="tabular-nums" style={{ color: INK }}>{num(h.molecules_with_spread)}</b> of {plural(h.molecules, "product")} bought above the usual cheapest;
               {" "}<b className="tabular-nums" style={{ color: INK }}>{lakhs(h.extra_paid_vs_cheapest)}</b> paid above it
             </p>
@@ -198,17 +199,17 @@ export function HeadlineTile({ c, place }: { c: Ctx; place: Place }) {
                 parts={[{ key: "extra", label: "Above the usual cheapest", share: h.extra_pct, valueLabel: lakhs(h.extra_paid_vs_cheapest), color: EXTRA_COL }]} />
             </PanelPart>
             {isNum(h.extra_paid_vs_network_cheapest) && (
-              <p className="flex-shrink-0 truncate text-[11.5px] pt-1 tabular-nums" style={{ color: SUB }}>
+              <p className="flex-shrink-0 truncate text-meta pt-1 tabular-nums" style={{ color: SUB }}>
                 Above all hospitals&apos; usual cheapest <b style={{ color: INK }}>{lakhs(h.extra_paid_vs_network_cheapest)}</b>
               </p>
             )}
             {low?.rows ? (
-              <p className="flex-shrink-0 truncate text-[11.5px] pt-1 tabular-nums" style={{ color: SUB }} title={`${lowWords(c, low.rows)}: ${lakhs(low.value)}, to check`}>
-                <span className="inline-block w-2 h-2 rounded-full mr-1.5 align-middle" aria-hidden="true" style={{ background: CHECK_COL }} />
+              <p className="flex-shrink-0 truncate text-meta pt-1 tabular-nums" style={{ color: SUB }} title={`${lowWords(c, low.rows)}: ${lakhs(low.value)}, to check`}>
+                <KeySwatch color={CHECK_COL} className="mr-1.5" />
                 <b style={{ color: INK }}>{num(low.rows)}</b> {low.rows === 1 ? "purchase" : "purchases"} {c.low ? `under ${c.low}` : "priced unusually low"} · <b style={{ color: INK }}>{lakhs(low.value)}</b>, to check
               </p>
             ) : null}
-            <p className="flex-shrink-0 truncate text-[11px] pt-1" style={{ color: SUB }} title={c.rule}>{usualCheapestShort(c.d.rule)}</p>
+            <p className="flex-shrink-0 truncate text-meta pt-1" style={{ color: SUB }} title={c.rule}>{usualCheapestShort(c.d.rule)}</p>
           </div>
         ) : (
           <p className="text-[12px]" style={{ color: SUB }}>{c.w.none}.</p>

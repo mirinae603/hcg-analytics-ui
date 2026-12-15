@@ -14,7 +14,7 @@ import { useDrawer } from "@/components/portfolio/ledger/DetailDrawer";
 import { SUB } from "@/components/portfolio/ledger/kit";
 import { pct, rupeesExact } from "@/components/portfolio/ledger/format";
 import { num } from "@/lib/kpiFormat";
-import { ACCENT, RUPEES_ONLY, BUCKET_COL, HowBuilt, MethodText, bucketCol, filterChips, sizeOf, sizeShort, sizeWord, type RevScope } from "./shared";
+import { RANK_COL, RUPEES_ONLY, BUCKET_COL, HowBuilt, MethodText, bucketCol, bucketHatched, filterChips, sizeOf, sizeShort, sizeWord, type RevScope } from "./shared";
 import { MATERIALS_PATH, filterParams, type BucketKey, type MaterialRow } from "./api";
 import { PAGE_NAMES } from "@/lib/appName";
 
@@ -36,25 +36,25 @@ export function TopItemsTile({ s, place }: { s: RevScope; place: Place }) {
   const rows: RankRow[] = items.map((r) => {
     const v = sizeOf(r, s.basis);
     return {
-      key: `${r.material}-${r.bucket}`, label: r.material_desc || r.material, sub: r.material, value: v, color: bucketCol(r.bucket),
+      key: `${r.material}-${r.bucket}`, label: r.material_desc || r.material, sub: r.material, value: v, color: bucketCol(r.bucket), hatched: bucketHatched(r.bucket),
       valueLabel: `${sizeShort(v, s.basis)} · ${pct(r.margin_pct, 1)}`,
     };
   });
   // The colour is the item's bucket, which the bars do not print: the legend names it.
   const present = new Set(items.map((r) => r.bucket));
   const legend: LegendItem[] = (Object.keys(BUCKET_COL) as BucketKey[]).filter((k) => present.has(k))
-    .map((k) => ({ key: k, label: items.find((r) => r.bucket === k)?.bucket_label ?? k, color: BUCKET_COL[k] }));
+    .map((k) => ({ key: k, label: items.find((r) => r.bucket === k)?.bucket_label ?? k, color: BUCKET_COL[k], hatched: bucketHatched(k) }));
   const word = sizeWord(s.basis).toLowerCase();
   const title = `Top ${TOP_N} items by ${word}`;
   const label = [`${title}, ${s.context}`, ...rows.map((r) => `${r.label} (${r.sub}) ${r.valueLabel}`)].join(". ");
   const goItems = () => { dr.close(); s.onOpen("items"); };
   return (
     <>
-      <ChartPanel id="items" title={title} context={`${s.context} · margin % beside${s.basis === "qty" ? ` (${RUPEES_ONLY})` : ""}`} accent={ACCENT}
+      <ChartPanel id="items" title={title} context={`margin % beside${s.basis === "qty" ? ` (${RUPEES_ONLY})` : ""}`} accent={RANK_COL}
         place={place} legend={legend} label={label} onOpen={() => dr.show("top")} onInfo={() => dr.show("method")}>
         {error ? <p className="text-[12px]" style={{ color: SUB }}>Couldn&apos;t load the items: {error}</p>
           : page == null ? <p className="text-[12px]" style={{ color: SUB }}>Loading…</p>
-          : <RankBars ariaLabel={`${title}, ${s.context}`} rows={rows} format={(v) => sizeShort(v, s.basis)} color={ACCENT} empty="No item sold in this selection." />}
+          : <RankBars ariaLabel={`${title}, ${s.context}`} rows={rows} format={(v) => sizeShort(v, s.basis)} color={RANK_COL} empty="No item sold in this selection." />}
       </ChartPanel>
       <TopListDrawer<MaterialRow> open={dr.open} onClose={dr.close} initialTab={dr.tab}
         eyebrow={`${PAGE_NAMES.revenue} · Overview`} title={`${title} · ${s.where}`}

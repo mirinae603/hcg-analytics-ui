@@ -17,7 +17,8 @@
 // from zero; a 0–100 axis would flatten 98.4 vs 99.2 into one line.
 import React, { useState } from "react";
 import { TbShieldCheck } from "react-icons/tb";
-import { Readout, useArmed, useSlots, INK, SUB, LINE, EASE, SEL_BG } from "@/components/portfolio/ledger/kit";
+import { MonthCombo } from "@/components/portfolio/ledger/charts";
+import { INK } from "@/components/portfolio/ledger/kit";
 import type { DeltaProps } from "@/components/portfolio/ledger/KpiCard";
 import DetailDrawer, { DrawerSection, useDrawer, KeyFigures } from "@/components/portfolio/ledger/DetailDrawer";
 import { ChartPanel } from "@/components/portfolio/ledger/panel";
@@ -35,7 +36,7 @@ import {
   HowBuilt, MethodText, SplitRows, budgetOf, filterChips, shareOfRatio,
   type BudgetView, type OverviewScope,
 } from "./overview-cards/shared";
-import { effectiveMethod, gapOf, inRatioOf, monthLabel, niceMax, type View } from "./api";
+import { effectiveMethod, gapOf, inRatioOf, monthLabel, type View } from "./api";
 
 /** Why the overall figure carries no budget marker, beside its label. */
 const NO_BUDGET: Record<NonNullable<BudgetView["why"]>, string> = {
@@ -76,9 +77,8 @@ export default function ComplianceTile({ s, place }: { s: OverviewScope; place: 
   // Each % as a bar on one axis from 0 to 100%, so 98% reads as a bar 98% full: a dot on an axis
   // fitted to 96–100% sat mid-track and read as misplaced. The budget and the month before are
   // ticks on the same axis; the bar takes the row's status colour, or the rate colour unjudged.
-  const title = s.m.units
-    ? (s.network ? "Network compliance on quantity" : "Formulary compliance on quantity")
-    : (s.network ? "Network compliance" : "Formulary compliance vs budget");
+  // Short enough to stand whole in a third of a 1280px screen; the strip already says where and when.
+  const title = s.m.units ? "Compliance on quantity" : s.network ? "Network compliance" : "Compliance vs budget";
   const label = [
     `${title}, ${s.context}: ${pct(value)}`,
     budget.applies ? `budget ${budget.value}%, ${STATUS_LABEL[status]}` : budget.why ? NO_BUDGET[budget.why] : null,
@@ -88,7 +88,7 @@ export default function ComplianceTile({ s, place }: { s: OverviewScope; place: 
 
   return (
     <>
-      <ChartPanel id="compliance" title={title} context={s.context} icon={TbShieldCheck} place={place} label={label} interactive
+      <ChartPanel id="compliance" title={title} icon={TbShieldCheck} place={place} label={label} interactive
         onOpen={() => dr.show("summary")} onInfo={() => dr.show("method")}>
         <BulletRows ariaLabel={`Formulary compliance${s.m.units ? " on quantity" : ""}, ${s.context}`} rows={rows}
           scale={{ kind: "pct", min: 0, max: 100, bars: true, color: RATE_COL }} empty={`No formulary or out-of-formulary drug ${s.m.noun} in this selection.`} />
@@ -282,62 +282,19 @@ function TrendPanel({ s }: { s: OverviewScope }) {
   );
 }
 
-/** Every published month, whatever the Month filter says — the months in the selection are shaded. */
+/** Every published month, whatever the Month filter says (the months in the selection shaded):
+ *  the points short of 100% as bars from zero, each month's compliance riding its bar's top. */
 function Trend({ s }: { s: OverviewScope }) {
   const { d, meta } = s;
-  const on = useArmed();
-  const rows = d.trend || [];
   const sel = new Set(d.scope?.months || []);
-  const W = 560, H = 290, PL = 52, PR = 12, PT = 34, PB = 42;
-  const PW = W - PL - PR, PH = H - PT - PB;
-  const n = Math.max(rows.length, 1), slotW = PW / n, bw = Math.min(slotW * 0.46, 64);
-  const gaps = rows.map((r) => gapOf(r.compliance_pct));
-  const gmax = niceMax(Math.max(0.5, ...gaps.map((g) => g ?? 0)));
-  const Y = (g: number) => PT + PH - (g / gmax) * PH;
-  const { hi, onMove, onLeave } = useSlots(W, PL, slotW, n);
-  const a = hi != null ? rows[hi] : null;
-
   return (
-    <>
-      <div className="text-[10px] font-semibold uppercase" style={{ color: SUB, letterSpacing: ".14em" }}>Every month · points short of 100%, from zero</div>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ height: "auto", marginTop: 6, cursor: "crosshair" }} preserveAspectRatio="xMidYMid meet"
-        onMouseMove={onMove} onMouseLeave={onLeave} role="img" aria-label="Out-of-formulary share by month, labelled with each month's compliance">
-        {rows.map((r, i) => sel.has(r.period) && (
-          <rect key={`s-${r.period}`} x={PL + i * slotW + 4} y={PT - 28} width={slotW - 8} height={PH + 28 + 30} rx={10} fill={SEL_BG} />
-        ))}
-        {[0, 0.5, 1].map((f) => (
-          <g key={f}>
-            <line x1={PL} y1={Y(gmax * f)} x2={W - PR} y2={Y(gmax * f)} stroke={LINE} strokeWidth="1" />
-            <text x={PL - 8} y={Y(gmax * f) + 3.5} textAnchor="end" style={{ fontSize: 9.5, fill: SUB }}>{fmtPts(gmax * f)}</text>
-          </g>
-        ))}
-        {rows.map((r, i) => {
-          const g = gaps[i];
-          const bh = g == null ? 0 : (g / gmax) * PH;
-          const x = PL + i * slotW + slotW / 2 - bw / 2;
-          const isSel = sel.has(r.period), act = hi === i;
-          return (
-            <g key={r.period} style={{ opacity: hi == null || act ? 1 : 0.5, transition: "opacity 170ms" }}>
-              <rect x={x} y={on ? PT + PH - bh : PT + PH} width={bw} height={on ? bh : 0} rx={4} fill={OOF_COL} opacity={isSel ? 1 : 0.42}
-                style={{ transition: `y 640ms ${EASE} ${120 + i * 60}ms, height 640ms ${EASE} ${120 + i * 60}ms` }} />
-              <text x={x + bw / 2} y={PT + PH - bh - 8} textAnchor="middle"
-                style={{ fontSize: 11, fontWeight: 700, fill: RATE_COL, opacity: on ? 1 : 0, transition: "opacity 400ms ease 700ms" }}>{pct(r.compliance_pct)}</text>
-              <text x={x + bw / 2} y={PT + PH + 18} textAnchor="middle"
-                style={{ fontSize: 10.5, fontWeight: isSel || act ? 700 : 500, fill: isSel || act ? INK : SUB }}>{r.label || monthLabel(meta, r.period)}</text>
-            </g>
-          );
-        })}
-        <line x1={PL} y1={PT + PH} x2={W - PR} y2={PT + PH} stroke={INK} strokeWidth="1" />
-      </svg>
-      <Readout k={hi} dark minH={52}>
-        {a ? (
-          <span><b>{a.label || monthLabel(meta, a.period)}</b> — compliance <b style={{ color: RATE_COL }}>{pct(a.compliance_pct)}</b>
-            {" "}of {s.m.exact(inRatioOf(a))}{s.m.units ? " units" : ""} · formulary {s.m.exact(a.formulary)} · out of formulary <b style={{ color: OOF_COL }}>{s.m.exact(a.out_of_formulary)}</b>
-            <span style={{ color: SUB }}> · non formulary {s.m.exact(a.non_formulary)} (outside the ratio)</span></span>
-        ) : (
-          <span style={{ color: SUB }}>bars = points short of 100% · labels = compliance · shaded = months in your selection</span>
-        )}
-      </Readout>
-    </>
+    <MonthCombo ariaLabel="Points short of 100% by month, with each month's compliance on its bar"
+      series={[{ key: "gap", label: "Points short of 100%", color: OOF_COL }]}
+      months={(d.trend || []).map((r) => ({
+        key: r.period, label: r.label || monthLabel(meta, r.period), selected: sel.has(r.period),
+        values: { gap: gapOf(r.compliance_pct) }, pct: r.compliance_pct,
+        detail: <>formulary <b>{s.m.exact(r.formulary)}</b> and out of formulary <b>{s.m.exact(r.out_of_formulary)}</b> of {s.m.exact(inRatioOf(r))}{s.m.units ? " units" : ""} in the ratio · non formulary {s.m.exact(r.non_formulary)} (outside it)</>,
+      }))}
+      format={fmtPts} line={{ label: "Compliance", decimals: 2 }} />
   );
 }

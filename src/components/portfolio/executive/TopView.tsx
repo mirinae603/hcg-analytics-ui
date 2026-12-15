@@ -20,7 +20,8 @@ import { LinkButton } from "@/components/portfolio/ledger/panel";
 import { RankBars, type RankRow } from "@/components/portfolio/ledger/bars";
 import { DrawerSection } from "@/components/portfolio/ledger/DetailDrawer";
 import { isNum, pct, rupeesExact } from "@/components/portfolio/ledger/format";
-import { ExactTable, HOSPITAL_COL, ITEM_COL, MethodText, PAGES, QUANTITY, RUPEES_ONLY, Segmented, sizeExact, sizeShort, unitName, unitsExact, type ExactColumn, type ExecCtx } from "./shared";
+import Segmented from "@/components/hcg/Segmented";
+import { ExactTable, HOSPITAL_COL, ITEM_COL, MethodText, PAGES, QUANTITY, RUPEES_ONLY, sizeExact, sizeShort, unitName, unitsExact, type ExactColumn, type ExecCtx } from "./shared";
 import type { BottomItem, BottomUnit, TopItem, TopUnit } from "./api";
 
 export type End = "top" | "bottom";

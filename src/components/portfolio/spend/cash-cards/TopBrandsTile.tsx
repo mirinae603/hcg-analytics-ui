@@ -36,7 +36,7 @@ function TopBrandsDrawer({ c, dr }: { c: Ctx; dr: DrawerCtl }) {
       label: `Brand used → ${c.w.arrow}`, align: "left", wrap: true, render: ({ r }) => (
         <span className="block min-w-0">
           <span className="block font-semibold" style={{ color: INK }} title={`${brandOf(r)} (${r.material})`}>{brandOf(r)}</span>
-          <span className="block text-[11px] font-normal" style={{ color: SUB }}>
+          <span className="block text-meta font-normal" style={{ color: SUB }}>
             → <span style={{ color: INK }}>{switchOf(r)}</span>{r.bifurcated ? " · bifurcated" : ""}{r.molecule ? ` · ${r.molecule}` : ""}
           </span>
         </span>
@@ -96,7 +96,7 @@ export function TopBrandsTile({ c, place }: { c: Ctx; place: Place }) {
   const wide = place.span >= GRID_COLS / 2;
   return (
     <>
-      <ChartPanel id="brands" title={title} context={c.context} accent={BRAND_COL} place={place} source={c.source}
+      <ChartPanel id="brands" title={title} accent={BRAND_COL} place={place} source={c.source}
         label={[
           title, c.context,
           ...top.map((r, i) => `${i + 1}. ${brandOf(r)}, switch to ${switchOf(r)}: ${lakhs(r.margin_loss)} lost${shareText(r) ? `, ${shareText(r)}` : ""}`),

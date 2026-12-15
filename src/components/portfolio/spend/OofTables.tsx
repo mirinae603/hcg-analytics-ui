@@ -13,17 +13,16 @@
 // Total is the sum of the rows as shown, each to the paisa, so it can differ from the overview's
 // headline by a few paise; the headline is the figure of record.
 import React, { useCallback, useState } from "react";
-import dynamic from "next/dynamic";
+import KpiTable from "@/components/portfolio/LazyKpiTable";
 import type { Col } from "@/lib/kpiRegistry";
 import { Card, Head } from "@/components/portfolio/ledger/kit";
-import { inr } from "@/lib/kpiFormat";
+import { lakhs } from "@/components/portfolio/ledger/format";
 import { SlideOver } from "../formulary/parts";
 import { sectionParams, type Filters } from "./api";
 import { useTableSums } from "../formulary/api";
 import { codesText } from "./shared";
 import { SHARES_NOTE } from "../table/query";
 
-const KpiTable = dynamic(() => import("../KpiTable"), { ssr: false, loading: () => <div className="p-6">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-10 rounded-lg bg-gray-50 animate-pulse mb-2" />)}</div> });
 
 const BRANDS = "/spend/oof/items";
 const VENDORS = "/spend/oof/vendors";
@@ -35,32 +34,32 @@ const BRAND_COLS: Col[] = [
   { field: "material", label: "Material" },
   { field: "suggested_desc", label: "Suggested brand" },
   { field: "suggested_by_label", label: "Suggested by" },
-  { field: "margin_loss", label: "Margin missed", kind: "inr" },
+  { field: "margin_loss", label: "Margin missed", kind: "lakhs" },
   { field: "loss_pct", label: "% missed", kind: "pct2" },
-  { field: "actual_margin", label: "Margin earned", kind: "inr" },
-  { field: "potential_margin", label: "Margin possible", kind: "inr" },
-  { field: "purchase_value", label: "Spent", kind: "inr" },
+  { field: "actual_margin", label: "Margin earned", kind: "lakhs" },
+  { field: "potential_margin", label: "Margin possible", kind: "lakhs" },
+  { field: "purchase_value", label: "Spent", kind: "lakhs" },
   { field: "estimated", label: "Estimated", kind: "bool" },
   { field: "rule", label: "How the app matched" },
   { field: "minor_group", label: "Molecule" },
   { field: "manufacturer", label: "Manufacturer" },
   { field: "category", label: "Category" },
   { field: "suggested_material", label: "Suggested material" },
-  { field: "base_price_min", label: "Price paid, lowest", kind: "inr" },
-  { field: "base_price_max", label: "Price paid, highest", kind: "inr" },
-  { field: "sug_price", label: "Suggested brand price", kind: "inr" },
-  { field: "sug_mrp", label: "Suggested brand MRP", kind: "inr" },
+  { field: "base_price_min", label: "Price paid, lowest (₹ per unit)", kind: "num" },
+  { field: "base_price_max", label: "Price paid, highest (₹ per unit)", kind: "num" },
+  { field: "sug_price", label: "Suggested brand price (₹ per unit)", kind: "num" },
+  { field: "sug_mrp", label: "Suggested brand MRP (₹ per unit)", kind: "num" },
   { field: "sug_gst", label: "Suggested brand GST %", kind: "num" },
-  { field: "used_margin", label: "Margin / unit bought", kind: "inr" },
+  { field: "used_margin", label: "Margin per unit bought (₹)", kind: "num" },
   { field: "used_margin_pct", label: "Bought margin %", kind: "pct2" },
-  { field: "suggested_margin", label: "Margin / unit suggested", kind: "inr" },
+  { field: "suggested_margin", label: "Margin per unit suggested (₹)", kind: "num" },
   { field: "suggested_margin_pct", label: "Suggested margin %", kind: "pct2" },
-  { field: "margin_gap", label: "Gap / unit", kind: "inr" },
-  { field: "gain_loss", label: "Missed where switching gains", kind: "inr" },
-  { field: "better_loss", label: "Where the brand bought earns more", kind: "inr" },
+  { field: "margin_gap", label: "Gap per unit (₹)", kind: "num" },
+  { field: "gain_loss", label: "Missed where switching gains", kind: "lakhs" },
+  { field: "better_loss", label: "Where the brand bought earns more", kind: "lakhs" },
   { field: "qty", label: "Units", kind: "num" },
-  { field: "value_after_discount", label: "Spent after discount", kind: "inr" },
-  { field: "counted_value", label: "Spent, counted", kind: "inr" },
+  { field: "value_after_discount", label: "Spent after discount", kind: "lakhs" },
+  { field: "counted_value", label: "Spent, counted", kind: "lakhs" },
   { field: "share_pct", label: "Share of the switching gain", kind: "pct2" },
   { field: "vendors", label: "Vendors", kind: "num" },
   { field: "hospitals", label: "Hospitals", kind: "num" },
@@ -70,19 +69,19 @@ const BRAND_COLS: Col[] = [
 const VENDOR_COLS: Col[] = [
   { field: "vendor_name", label: "Vendor" },
   { field: "vendor_codes", label: "SAP codes" },
-  { field: "margin_loss", label: "Margin missed", kind: "inr" },
+  { field: "margin_loss", label: "Margin missed", kind: "lakhs" },
   { field: "loss_pct", label: "% missed", kind: "pct2" },
-  { field: "actual_margin", label: "Margin earned", kind: "inr" },
-  { field: "potential_margin", label: "Margin possible", kind: "inr" },
-  { field: "purchase_value", label: "Spent", kind: "inr" },
-  { field: "no_alternative_value", label: "Spent, no alternative", kind: "inr" },
+  { field: "actual_margin", label: "Margin earned", kind: "lakhs" },
+  { field: "potential_margin", label: "Margin possible", kind: "lakhs" },
+  { field: "purchase_value", label: "Spent", kind: "lakhs" },
+  { field: "no_alternative_value", label: "Spent, no alternative", kind: "lakhs" },
   { field: "brands", label: "Brands", kind: "num" },
   { field: "hospitals", label: "Hospitals", kind: "num" },
-  { field: "gain_loss", label: "Missed where switching gains", kind: "inr" },
-  { field: "better_loss", label: "Where the brand bought earns more", kind: "inr" },
+  { field: "gain_loss", label: "Missed where switching gains", kind: "lakhs" },
+  { field: "better_loss", label: "Where the brand bought earns more", kind: "lakhs" },
   { field: "qty", label: "Units", kind: "num" },
-  { field: "value_after_discount", label: "Spent after discount", kind: "inr" },
-  { field: "counted_value", label: "Spent, counted", kind: "inr" },
+  { field: "value_after_discount", label: "Spent after discount", kind: "lakhs" },
+  { field: "counted_value", label: "Spent, counted", kind: "lakhs" },
   { field: "share_pct", label: "Share of the switching gain", kind: "pct2" },
   { field: "lines", label: "Receipts", kind: "num" },
 ];
@@ -93,7 +92,7 @@ const METHOD = "Out-of-formulary purchases: every goods receipt of a drug the mo
 const NOTE_BRANDS = `${METHOD} ${SHARE} One row per brand bought and suggested brand: a brand partly parked, or with another suggestion in another month, has a row for each. Click a brand to see the vendors it was bought from.`;
 const NOTE_VENDORS = `${METHOD} ${SHARE} A vendor is the GRN's goods supplier by name: one supplier can hold several SAP codes (one per region), listed beside it. Click a vendor to see the brands bought from it.`;
 
-const badge = (total: number | undefined) => `purchases · HCG's method${total != null ? ` · ${inr(total)} margin missed in total` : ""}`;
+const badge = (total: number | undefined) => `purchases · HCG's method${total != null ? ` · ${lakhs(total)} margin missed in total` : ""}`;
 
 type BrandRow = { material: string; material_desc: string | null; suggested_desc: string | null; suggested_by_label: string | null };
 type VendorRow = { vendor: string; vendor_codes: string[]; vendor_name: string | null };
@@ -109,8 +108,9 @@ export function OofBrands({ filters, plant }: { filters: Filters; plant: string 
   const total = useTableSums(BRANDS, { Plant: plant, ...params })?.margin_loss;
   return (
     <>
-      <Card delay={80}>
-        <Head label="Out-of-formulary brands bought vs the suggested brand" note={`${NOTE_BRANDS} ${SHARES_NOTE}`} badge={badge(total)} />
+      <Card>
+        <Head label="Out-of-formulary brands bought vs the suggested brand" note="Open a brand to see the vendors it was bought from."
+          about={`${NOTE_BRANDS} ${SHARES_NOTE}`} badge={badge(total)} />
         <KpiTable kpiKey="spend-oof-items" endpoint={BRANDS} plant={plant} columns={BRAND_COLS} extraParams={params}
           onRowClick={(r: BrandRow) => { setItem(r); setOpen(true); }} />
       </Card>
@@ -134,8 +134,9 @@ export function OofVendors({ filters, plant }: { filters: Filters; plant: string
   const total = useTableSums(VENDORS, { Plant: plant, ...params })?.margin_loss;
   return (
     <>
-      <Card delay={80}>
-        <Head label="Vendors by out-of-formulary margin missed" note={`${NOTE_VENDORS} ${SHARES_NOTE}`} badge={badge(total)} />
+      <Card>
+        <Head label="Vendors by out-of-formulary margin missed" note="Open a vendor to see the brands bought from it."
+          about={`${NOTE_VENDORS} ${SHARES_NOTE}`} badge={badge(total)} />
         <KpiTable kpiKey="spend-oof-vendors" endpoint={VENDORS} plant={plant} columns={VENDOR_COLS} extraParams={params}
           onRowClick={(r: VendorRow) => { setVendor(r); setOpen(true); }} />
       </Card>

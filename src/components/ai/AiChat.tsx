@@ -24,7 +24,7 @@ import ExportMenu from "./ExportMenu";
 import { exportConversation } from "./exportConversation";
 import Composer from "./Composer";
 import { Greeting, Starters, type Starter } from "./StartScreen";
-import { CENTRED_MEDIA, composerPlacement, placeholderFor, showThinkingLine, type ChatVariant } from "./chatLayout";
+import { CENTRED_MEDIA, answerAnnouncement, composerPlacement, placeholderFor, showThinkingLine, statusDelay, type ChatVariant } from "./chatLayout";
 
 /** Six starters, each an actual executive question with the section it comes from and a
  *  glyph for the shape of the answer. Six, laid out 3x2, because that is the size at which
@@ -227,9 +227,9 @@ export default function AiChat({ variant = "floater", onOpenSessions, sessionsOp
     : voiceNotice?.kind === "info" ? voiceNotice.text : "";
   const voiceCaption = voice.view.unspoken;
   const [atBottom, setAtBottom] = useState(true);
-  // The header is a hairline while the document is at rest and gains a shadow once
+  // The header has no edge while the document is at rest and gains its rule hairline once
   // content runs under it — without that the sticky bar and the first question read as
-  // one block and you cannot tell there is more above.
+  // one block and you cannot tell there is more above. A hairline, never a shadow.
   const [scrolled, setScrolled] = useState(false);
   // read once — this comes from localStorage and does not change inside a session
   const firstName = useMemo(() => getUser()?.firstName?.trim() || "", []);
@@ -377,6 +377,34 @@ export default function AiChat({ variant = "floater", onOpenSessions, sessionsOp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [busy, queued]);
 
+  /** What a screen reader hears of a typed question's answer, in a polite status region: the
+   *  step being worked on while it waits (at most every STATUS_GAP_MS, so a fast run of steps
+   *  is not read out one over another), then "Answer ready" and the answer's first sentence.
+   *  A spoken question's bar has its own announcements (above). */
+  const [chatStatus, setChatStatus] = useState("");
+  const statusAtRef = useRef(0);
+  const waiting = showThinkingLine({ isLast: true, busy, answerStarted, voiceTurn });
+  const waitingText = step || (deep ? "Starting deep analysis" : "Thinking");
+  useEffect(() => {
+    if (!waiting) return;
+    const say = () => { statusAtRef.current = Date.now(); setChatStatus(waitingText); };
+    const wait = statusDelay(statusAtRef.current, Date.now());
+    if (!wait) { say(); return; }
+    const t = setTimeout(say, wait);
+    return () => clearTimeout(t);
+  }, [waiting, waitingText]);
+  const announcedBusyRef = useRef(false);
+  useEffect(() => {
+    const was = announcedBusyRef.current;
+    announcedBusyRef.current = busy;
+    if (!was || busy || !lastTurn || voiceTurn) return;
+    const text = lastTurn.texts.map((t) => t.text || "").filter(Boolean).join("\n\n");
+    if (!text) return;
+    statusAtRef.current = Date.now();
+    setChatStatus(answerAnnouncement({ text, error: lastTurn.texts.some((t) => t.error) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busy]);
+
   // Hand the keyboard back when an answer finishes, if focus is still in the chat (or
   // nowhere). Pointer devices only: on a phone it would pop the keyboard over the answer.
   const wasBusyRef = useRef(false);
@@ -414,16 +442,16 @@ export default function AiChat({ variant = "floater", onOpenSessions, sessionsOp
       <GlobalStyle rules={CHAT_CSS} />
 
       {/* A document has a title bar: which conversation you are in, and what you can do to
-          it. A hairline and a shadow appear only once content runs under it. */}
+          it. A hairline appears only once content runs under it. */}
       {variant === "page" ? (
         <header className="ai-head sticky top-0 flex items-center gap-3 flex-shrink-0 h-[52px] px-4 sm:px-6 z-20"
-                style={{ background: T.canvas, borderBottom: `1px solid ${scrolled ? T.line : "transparent"}`, boxShadow: scrolled ? "0 6px 16px -12px rgba(37,34,32,.40)" : "none" }}>
+                style={{ background: T.canvas, borderBottom: `1px solid ${scrolled ? T.line : "transparent"}` }}>
           {onOpenSessions ? (
             <button type="button" onClick={onOpenSessions} aria-label="Conversations" title="Conversations" aria-expanded={!!sessionsOpen}
               className="ai-h-icon md:hidden -ml-1 w-8 h-8 inline-flex items-center justify-center flex-shrink-0"><TbMenu2 size={18} aria-hidden="true" /></button>
           ) : null}
           <div className="min-w-0 flex items-baseline gap-2">
-            <h1 className="text-[14px] font-semibold truncate" style={{ color: T.ink }}>
+            <h1 className="text-[15px] font-semibold truncate" style={{ color: T.ink }}>
               {activeSession?.title || "New conversation"}
             </h1>
             {activeSession?.createdBy && (
@@ -448,12 +476,12 @@ export default function AiChat({ variant = "floater", onOpenSessions, sessionsOp
       {/* The scroll area is always on the page, even holding only the greeting, so its
           height observer (--ai-vh) binds once; it stays `relative` with nothing positioned
           between it and the turns, so a turn's offsetTop is measured from it. */}
-      <div ref={scrollRef} onScroll={onScroll} className={`ai-scroll relative ${centred ? "flex-none" : "flex-1 min-h-0"}`}
+      <div ref={scrollRef} onScroll={onScroll} className={`ai-scroll scroll-inner relative ${centred ? "flex-none" : "flex-1 min-h-0"}`}
            style={centred ? { overflow: "visible" } : { overflowX: "hidden", overflowY: "auto" }}>
         {stillLoadingHistory ? (
           <div className="ai-thread">
             <div aria-busy="true" aria-label="Loading conversation">
-              <div className="flex justify-end"><div className="ai-sk h-[40px] w-[46%]" style={{ borderRadius: T.r3 }} /></div>
+              <div className="flex justify-end"><div className="ai-sk h-[40px] w-[46%]" style={{ borderRadius: T.r2 }} /></div>
               <div className="mt-6 space-y-2.5">
                 <div className="ai-sk h-[13px] w-full" />
                 <div className="ai-sk h-[13px] w-[94%]" />
@@ -488,7 +516,7 @@ export default function AiChat({ variant = "floater", onOpenSessions, sessionsOp
                     spoken question, whose bar says "Thinking…" (showThinkingLine). */}
                 {showThinkingLine({ isLast: i === lastIndex, busy, answerStarted, voiceTurn }) ? (
                   <div className="ai-c-thinking mt-5 flex items-center gap-2.5">
-                    <span aria-hidden="true" className="ai-pulse w-2 h-2 rounded-full flex-shrink-0" style={{ background: T.dark }} />
+                    <span aria-hidden="true" className="ai-pulse w-2 h-2 rounded-full flex-shrink-0" />
                     <span className="ai-shimmer truncate">{step || (deep ? "Starting deep analysis" : "Thinking")}</span>
                   </div>
                 ) : null}
@@ -502,19 +530,20 @@ export default function AiChat({ variant = "floater", onOpenSessions, sessionsOp
         <div className="ai-dock-col relative">
           {!atBottom && messages.length > 0 && !centred ? (
             <button type="button" onClick={() => { atBottomRef.current = true; setAtBottom(true); scrollToBottom(); }} aria-label="Scroll to latest" title="Scroll to latest"
-              className="ai-jump absolute -top-11 left-1/2 -translate-x-1/2 w-9 h-9 rounded-full flex items-center justify-center z-10"
+              className="ai-jump absolute -top-11 left-1/2 -translate-x-1/2 w-9 h-9 rounded-control flex items-center justify-center z-10"
               style={{ background: T.surface, boxShadow: T.pop, border: `1px solid ${T.line}`, color: T.mut }}>
               <TbArrowDown size={16} aria-hidden="true" />
             </button>
           ) : null}
           {sendErr ? (
-            <div role="alert" className="flex items-start gap-2 mb-2 px-3 py-2 text-[12.5px]"
+            <div role="alert" className="flex items-start gap-2 mb-2 px-3 py-2 text-[13px]"
                  style={{ background: T.badBg, color: T.bad, borderRadius: T.r }}>
               <TbAlertTriangle size={14} className="flex-shrink-0 mt-[2px]" aria-hidden="true" />
               <span className="flex-1">{sendErr}</span>
-              <button type="button" onClick={() => setSendErr(null)} aria-label="Dismiss" className="w-6 h-6 -my-1 -mr-1 flex items-center justify-center flex-shrink-0"><TbX size={13} aria-hidden="true" /></button>
+              <button type="button" onClick={() => setSendErr(null)} aria-label="Dismiss" className="ai-ghost w-8 h-8 -my-1.5 -mr-1.5 rounded-control flex items-center justify-center flex-shrink-0"><TbX size={14} aria-hidden="true" /></button>
             </div>
           ) : null}
+          <div role="status" aria-live="polite" className="sr-only">{chatStatus}</div>
           <div role="status" aria-live="polite" className="sr-only">{voiceAnnouncement}</div>
           <div aria-live="polite" className="sr-only">{voiceCaption}</div>
           {conversing ? null : <ConversationNotice notice={voiceNotice} />}
@@ -522,7 +551,7 @@ export default function AiChat({ variant = "floater", onOpenSessions, sessionsOp
             <div className="flex items-center gap-2 mb-2 px-1 text-[12px] min-w-0" style={{ color: T.mut }}>
               <span className="truncate">Next: {queued}</span>
               <span className="hidden sm:inline flex-shrink-0" style={{ color: T.mut }}>· sends when this answer finishes</span>
-              <button type="button" onClick={() => setQueued(null)} className="ai-link ml-auto flex-shrink-0 text-[11.5px] font-medium" style={{ color: T.mut }}>Cancel</button>
+              <button type="button" onClick={() => setQueued(null)} className="ai-link ml-auto flex-shrink-0 h-8 px-1 text-[12px] font-semibold" style={{ color: T.ink }}>Cancel</button>
             </div>
           ) : null}
           <Composer variant={variant} input={input} setInput={setInput} onSubmit={submit} busy={busy}

@@ -41,21 +41,21 @@ export function LossTable({ rows, words, caption, strong = [] }: { rows: LossRow
         <thead>
           <tr>
             {head.map((h, i) => (
-              <th key={i} scope="col" className={`px-2 py-2 text-[10px] font-semibold uppercase whitespace-nowrap ${i ? "text-right" : "text-left"}`}
-                style={{ color: SUB, letterSpacing: ".06em", borderBottom: `1px solid ${RULE}` }}>{h}</th>
+              <th key={i} scope="col" className={`px-2 py-2 text-meta font-semibold whitespace-nowrap ${i ? "text-right" : "text-left"}`}
+                style={{ color: SUB, borderBottom: `1px solid ${RULE}` }}>{h}</th>
             ))}
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => {
             const total = strong.includes(r.key);
-            const cell = { borderBottom: `1px solid ${LINE}`, color: INK, fontWeight: total ? 700 : 500 };
+            const cell = { borderBottom: `1px solid ${LINE}`, color: INK, fontWeight: total ? 600 : 500 };
             return (
               <tr key={r.key} style={{ background: total ? SEL_BG : undefined }}>
-                <th scope="row" className="px-2 py-[7px] text-left whitespace-nowrap" style={{ ...cell, fontWeight: total ? 700 : 600 }}>{r.label}</th>
+                <th scope="row" className="px-2 py-[7px] text-left whitespace-nowrap" style={{ ...cell, fontWeight: 600 }}>{r.label}</th>
                 <td className="px-2 py-[7px] text-right whitespace-nowrap" style={cell}>{rupeesExact(r.actual)}</td>
                 <td className="px-2 py-[7px] text-right whitespace-nowrap" style={cell}>{rupeesExact(r.proposed)}</td>
-                <td className="px-2 py-[7px] text-right whitespace-nowrap" style={{ ...cell, fontWeight: 700 }}>{rupeesExact(r.loss)}</td>
+                <td className="px-2 py-[7px] text-right whitespace-nowrap" style={{ ...cell, fontWeight: 600 }}>{rupeesExact(r.loss)}</td>
                 <td className="px-2 py-[7px] text-right whitespace-nowrap" style={cell}>{pct(r.pct, 2)}</td>
               </tr>
             );

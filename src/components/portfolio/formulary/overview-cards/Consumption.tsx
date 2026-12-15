@@ -4,10 +4,11 @@
 // formulary, out of formulary and non formulary, with the amount after it in lakhs. Both ignore
 // the Payer and Material type filters, and the panel says so. A segment row opens the segments'
 // drawer, a payer row the payers' drawer: the payer drill-down (payer → payer group → payers,
-// ../PayerDrill) and how each is built. On the quantity view every bar splits units sold.
+// ../PayerDrill) and how each is built; the "By payer" link under the chart opens that drill-down
+// directly. On the quantity view every bar splits units sold.
 import React from "react";
 import { StackBars, type StackRow } from "@/components/portfolio/ledger/charts";
-import { ChartPanel } from "@/components/portfolio/ledger/panel";
+import { ChartPanel, PanelLink, PanelPart } from "@/components/portfolio/ledger/panel";
 import type { Place } from "@/components/portfolio/ledger/onescreen";
 import DetailDrawer, { useDrawer } from "@/components/portfolio/ledger/DetailDrawer";
 import { pct } from "@/components/portfolio/ledger/format";
@@ -38,7 +39,10 @@ export function MixTile({ s, place }: { s: OverviewScope; place: Place }) {
     })),
   ];
   const open = (key: string) => (key.startsWith(PAYER_ROW) ? pay.show() : cons.show());
-  const title = m.units ? "Formulary mix by segment and payer, units" : "Formulary mix by segment and payer";
+  const title = m.units ? "Units by segment and payer" : "Mix by segment and payer";
+  // The mix draws every payer and both material types whatever the strip picks: said only when
+  // the strip narrows either, so it never repeats the strip.
+  const context = s.filters.payers.length || s.filters.segments.length ? "every payer and type" : undefined;
   const label = [
     `${title}, ${s.when}, every payer and both material types. Each bar is the whole drug consumption${m.units ? " in units sold" : ""} of the row`,
     ...segments.map((r) => `${SEG_LABEL[r.segment] ?? r.segment} ${m.short(r.total)}: formulary ${pct(r.formulary_pct, 1)}, out of formulary ${pct(r.oof_pct, 1)}, non formulary ${pct(r.nf_pct, 1)}`),
@@ -47,18 +51,25 @@ export function MixTile({ s, place }: { s: OverviewScope; place: Place }) {
 
   return (
     <>
-      <ChartPanel id="mix" title={title} context={`${s.when} · every payer, onco + non-onco`} accent={F_COL} place={place}
+      <ChartPanel id="mix" title={title} context={context} accent={F_COL} place={place}
         label={label} interactive onOpen={() => cons.show()} onInfo={() => cons.show("method")}>
-        {/* Rows that do not fit are the last ones, the payers: "+N more" opens their drawer. */}
-        <StackBars ariaLabel={`Formulary, out-of-formulary and non formulary consumption${m.units ? " in units sold" : ""} by segment and by payer, ${s.when}`}
-          onRow={open} onMore={() => pay.show()} labelWidth={112} asideWidth={76} format={m.short}
-          empty="No drug consumption in this selection."
-          segments={[
-            { key: "f", label: "Formulary", color: F_COL },
-            { key: "oof", label: "Out of formulary", color: OOF_COL },
-            { key: "nf", label: "Non formulary", color: NF_COL, hatched: true },
-          ]}
-          rows={rows} />
+        <div className="flex h-full flex-col">
+          <PanelPart>
+            {/* Rows that do not fit are the last ones, the payers: "+N more" opens their drawer. */}
+            <StackBars ariaLabel={`Formulary, out-of-formulary and non formulary consumption${m.units ? " in units sold" : ""} by segment and by payer, ${s.when}`}
+              onRow={open} onMore={() => pay.show()} labelWidth={112} asideWidth={76} format={m.short}
+              empty="No drug consumption in this selection."
+              segments={[
+                { key: "f", label: "Formulary", color: F_COL },
+                { key: "oof", label: "Out of formulary", color: OOF_COL },
+                { key: "nf", label: "Non formulary", color: NF_COL, hatched: true },
+              ]}
+              rows={rows} />
+          </PanelPart>
+          {payers.length > 0 && (
+            <PanelLink onClick={() => pay.show("groups")} label="By payer: each payer's groups and payers, with their formulary mix">By payer</PanelLink>
+          )}
+        </div>
       </ChartPanel>
       <ConsumptionDrawer s={s} open={cons.open} first={cons.tab} onClose={cons.close} />
       <PayerDrawer s={s} open={pay.open} first={pay.tab} onClose={pay.close} />

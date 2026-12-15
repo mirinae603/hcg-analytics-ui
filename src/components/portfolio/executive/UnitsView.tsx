@@ -26,7 +26,7 @@ import type { Status, UnitRow } from "./api";
 
 /** The mark before a judged compliance figure: the status without its colour. */
 export const STATUS_MARK: Record<Status, string> = { met: "✓", within: "~", below: "✕" };
-export const STATUS_KEY: Record<Status, string> = { met: "Met budget", within: `Within ${WITHIN_PTS} pts`, below: "Below budget" };
+const STATUS_KEY: Record<Status, string> = { met: "Met budget", within: `Within ${WITHIN_PTS} pts`, below: "Below budget" };
 
 /** The UnitRow fields that hold a number. */
 type NumKey = { [K in keyof UnitRow]: UnitRow[K] extends number | null ? K : never }[keyof UnitRow];

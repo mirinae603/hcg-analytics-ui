@@ -1,10 +1,11 @@
 'use client'
 
 import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from '@headlessui/react'
-import { ChevronUpDownIcon } from '@heroicons/react/16/solid'
 import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
-import { TbBuildingHospital, TbBuildings } from 'react-icons/tb'
+import { TbBuildingHospital, TbBuildings, TbChevronDown } from 'react-icons/tb'
+import { CHIP_LABEL_CLASS, CHIP_VALUE_CLASS, chipClass } from '@/components/portfolio/ledger/chip'
+import { buttonClass } from '@/components/hcg/Button'
 import { useRegion, displayRegion } from '@/context/RegionContext'
 import { byKey } from '@/lib/kpiRegistry'
 import { DASHBOARD_API_BASE_URL } from '@/utils/config'
@@ -25,14 +26,14 @@ function sectionDomain(pathname: string): string | null {
   return null   // executive summary etc. → show every plant
 }
 
-// Inline hospital icon — no external image (the old icons8 URL was blocked).
-function PlantIcon({ code, size = 24 }: { code?: string; size?: number }) {
+// Inline hospital icon — no external image (the old icons8 URL was blocked). Ink on the ledger
+// tint: the hospital picker wears the filter chips' look, not a blue of its own.
+function PlantIcon({ code, size = 22 }: { code?: string; size?: number }) {
   const isAll = !code || code === 'ALL'
   const Icon = isAll ? TbBuildings : TbBuildingHospital
   return (
-    <span className="shrink-0 flex items-center justify-center rounded-md"
-      style={{ width: size, height: size, background: '#eef1ff', color: '#4f5bd5' }}>
-      <Icon size={Math.round(size * 0.6)} />
+    <span aria-hidden="true" className="flex shrink-0 items-center justify-center rounded-mark bg-surface-tint text-ink" style={{ width: size, height: size }}>
+      <Icon size={Math.round(size * 0.62)} />
     </span>
   )
 }
@@ -77,12 +78,10 @@ export default function RegionFilter() {
        time they open the menu — previously it reopened still showing one result. */
     <Listbox value={selectedRegion} onChange={(r) => { setSelectedRegion(r); setQuery('') }}>
       <div className="relative mt-0">
-        <ListboxButton className="grid w-full min-w-[210px] cursor-pointer grid-cols-1 rounded-lg bg-white py-2.5 pr-3 pl-3 text-left text-blue-900 shadow-xs ring-1 ring-inset ring-blue-100 focus:outline-none focus:ring-1 focus:ring-blue-200 sm:text-sm transition-all">
-          <span className="col-start-1 row-start-1 flex items-center gap-2.5 pr-6">
-            <PlantIcon code={selectedRegion.code} />
-            <span className="block truncate font-medium">{displayRegion(selectedRegion.name)}</span>
-          </span>
-          <ChevronUpDownIcon aria-hidden="true" className="col-start-1 row-start-1 size-5 self-center justify-self-end text-blue-400 sm:size-4" />
+        <ListboxButton className={`${chipClass('default')} cursor-pointer`}>
+          <span className={CHIP_LABEL_CLASS}>Hospital</span>
+          <span className={`${CHIP_VALUE_CLASS.default} max-w-[9rem] truncate sm:max-w-[14rem]`}>{displayRegion(selectedRegion.name)}</span>
+          <span aria-hidden="true" className="absolute right-[3px] top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center text-sub"><TbChevronDown size={14} /></span>
         </ListboxButton>
 
         {/* `anchor` portals the panel to the top layer and flips it when it would run
@@ -92,20 +91,19 @@ export default function RegionFilter() {
           anchor={{ to: 'bottom start', gap: 8 }}
           className="z-[70] w-[calc(100vw-2rem)] sm:w-[max(var(--button-width),20rem)] sm:max-w-[26rem]
                      max-h-[min(20rem,var(--anchor-max-height,20rem))] overflow-y-auto overscroll-contain
-                     rounded-xl bg-white pb-1 text-sm shadow-[0_16px_40px_-12px_rgba(30,41,90,0.28)]
-                     ring-1 ring-blue-100 focus:outline-none"
+                     rounded-control border border-rule bg-surface pb-1 text-body-sm text-ink shadow-overlay focus:outline-none scroll-inner"
         >
           {/* z-20 is the actual bug fix. Every ListboxOption below carries `relative`,
               which paints it in the same stacking context — with no z-index here, the
               rows scrolled straight over the search field. The solid background and
               bottom rule give the scrolled list somewhere to visibly stop. */}
-          <div className="sticky top-0 z-20 bg-white px-2 pt-2 pb-2 border-b border-blue-50">
+          <div className="sticky top-0 z-20 border-b border-line bg-surface px-2 pb-2 pt-2">
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search hospital…"
               aria-label="Search hospital"
-              className="w-full rounded-lg border border-blue-100 bg-white px-2.5 py-2 text-sm text-blue-900 placeholder:text-blue-300 focus:outline-none focus:ring-1 focus:ring-blue-300"
+              className="h-9 w-full rounded-control border border-field-edge bg-surface px-2.5 text-body text-ink placeholder:text-placeholder focus:border-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
               onClick={(e) => e.stopPropagation()}
               /* Listbox owns type-ahead: without this, typing "b" jumped the selection
                  to a plant instead of filtering, and space closed the menu. */
@@ -115,14 +113,14 @@ export default function RegionFilter() {
           <div className="pt-1">
             {filtered.map((region) => (
               <ListboxOption key={region.id} value={region}
-                className="group relative mx-1 cursor-pointer select-none rounded-lg py-2.5 sm:py-2 pr-3 pl-2.5 text-blue-900 hover:bg-blue-50 data-focus:bg-blue-100 data-selected:bg-blue-100 data-selected:font-semibold transition-colors">
+                className="group relative mx-1 cursor-pointer select-none rounded-control py-2.5 pl-2.5 pr-3 text-ink transition-colors hover:bg-surface-sunk data-focus:bg-surface-sunk data-selected:bg-selected data-selected:font-semibold sm:py-2">
                 <div className="flex items-center gap-2.5">
                   <PlantIcon code={region.code} size={22} />
                   {/* min-w-0 lets the name truncate instead of shoving the code off the
                       panel — long names used to push "HC40" past the right edge. */}
                   <span className="block truncate min-w-0 flex-1">{displayRegion(region.name)}</span>
                   {region.code && region.code !== 'ALL' && (
-                    <span className="shrink-0 tabular-nums text-xs font-medium text-blue-400">{region.code}</span>
+                    <span className="shrink-0 text-meta text-sub tnum">{region.code}</span>
                   )}
                 </div>
               </ListboxOption>
@@ -134,14 +132,13 @@ export default function RegionFilter() {
               <div className="px-4 py-6 text-center">
                 {query ? (
                   <>
-                    <div className="text-sm text-gray-500">No hospital matches “{query}”.</div>
-                    <button type="button" onClick={() => setQuery('')}
-                      className="mt-2 text-xs font-medium text-blue-500 hover:text-blue-600 hover:underline">
+                    <div className="text-body-sm text-sub">No hospital matches “{query}”.</div>
+                    <button type="button" onClick={() => setQuery('')} className={`${buttonClass('ghost')} mt-2`}>
                       Clear search
                     </button>
                   </>
                 ) : (
-                  <div className="text-sm text-gray-500">No hospital has data for this section.</div>
+                  <div className="text-body-sm text-sub">No hospital has data for this section.</div>
                 )}
               </div>
             )}

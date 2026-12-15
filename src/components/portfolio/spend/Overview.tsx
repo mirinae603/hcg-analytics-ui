@@ -15,10 +15,10 @@
 //   row 3  the brands to switch and the doctors.
 // Every panel opens its drawer, where the exact rupees, HCG's tables and the method live. The
 // tiles are in ./scheme-cards. Below the fit size the same panels stack in this order.
+import { ErrorState } from "@/components/hcg/Notice";
 import React from "react";
 import { OneScreenGrid, type Place } from "@/components/portfolio/ledger/onescreen";
 import { useDrawer } from "@/components/portfolio/ledger/DetailDrawer";
-import { Notice } from "../formulary/parts";
 import { sectionParams, useOverview, type Filters, type Meta, type Overview as OverviewData, type View } from "./api";
 import { WORDS, scopeOf } from "./scheme-cards/context";
 import { HeadlineDrawer, HeadlineTile } from "./scheme-cards/HeadlineTile";
@@ -58,12 +58,12 @@ export function OverviewSkeleton() {
 export default function Overview({ meta, filters, plant, onOpen }: {
   meta: Meta; filters: Filters; plant: string; onOpen: (v: View) => void;
 }) {
-  const { data, error, loading } = useOverview({ Plant: plant, ...sectionParams("scheme", filters) }, "scheme");
+  const { data, error, loading, retry } = useOverview({ Plant: plant, ...sectionParams("scheme", filters) }, "scheme");
   // Lifted here: the month tile opens the headline tile's drawer, and the slices tile's rows
   // open the slices drawer on their own tabs.
   const head = useDrawer();
   const slices = useDrawer();
-  if (error) return <Notice title="Couldn't load the scheme analysis">{error}</Notice>;
+  if (error) return <ErrorState what="the scheme analysis" status={error.status} message={error.message} onRetry={retry} />;
 
   const at = layoutOf(data);
   const scope = data ? scopeOf(data, meta) : null;

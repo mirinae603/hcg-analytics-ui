@@ -6,17 +6,17 @@
 // brands tab.
 import React from "react";
 import DetailDrawer, { DrawerSection } from "@/components/portfolio/ledger/DetailDrawer";
-import { SAGE_DEEP, INK, SUB, RULE } from "@/components/portfolio/ledger/kit";
+import { INK, SUB, RULE } from "@/components/portfolio/ledger/kit";
 import { pct } from "@/components/portfolio/ledger/format";
 import { num } from "@/lib/kpiFormat";
-import { LinkButton, RATE_COL } from "../parts";
+import { LinkButton, RATE_COL, SCHEME_COL } from "../parts";
 import type { Measure } from "../measure";
 import { HowBuilt, MethodText, filterChips, type OverviewScope } from "./shared";
 import type { Overview as OverviewData, SchemeBlock, View } from "../api";
 
-/** Restricted and preferred brands are formulary classes: a part of formulary spend, so they
- *  take a deeper shade of the formulary sage. */
-export const SCHEME_COL = SAGE_DEEP;
+// Restricted and preferred brands are formulary classes: a part of formulary spend, so they take
+// the formulary sage's strong step (parts SCHEME_COL), re-exported for the drug spend panel.
+export { SCHEME_COL };
 
 type Kind = "restricted" | "preferred" | "restricted_cash_tpa";
 const KINDS: { key: Kind; label: string; classes: string; payer: string }[] = [
@@ -54,7 +54,7 @@ export function SchemeDrawer({ s, open, first, onClose }: { s: OverviewScope; op
                 </div>
               </DrawerSection>
               <DrawerSection title={`GOV-billed drug ${m.noun}`} note="Every drug billed to GOV schemes, of which the restricted and preferred brands above are a part.">
-                <div className="text-[17px] font-bold tabular-nums" style={{ color: INK }}>{m.exact(sc?.gov_total)}</div>
+                <div className="text-[17px] font-semibold tabular-nums" style={{ color: INK }}>{m.exact(sc?.gov_total)}</div>
               </DrawerSection>
               <DrawerSection title="Brand by brand">
                 <LinkButton onClick={() => go("scheme")}>Scheme brands</LinkButton>
@@ -81,10 +81,10 @@ export function SchemeDrawer({ s, open, first, onClose }: { s: OverviewScope; op
 function SchemeFigure({ label, classes, payer, b, m }: { label: string; classes: string; payer: string; b: SchemeBlock; m: Measure }) {
   return (
     <div className="min-w-0 pl-3" style={{ borderLeft: `1px solid ${RULE}` }}>
-      <div className="text-[10.5px] font-semibold uppercase" style={{ color: SUB, letterSpacing: ".08em" }}>{label}</div>
-      <div className="text-[17px] font-bold tabular-nums mt-1" style={{ color: INK }}>{m.exact(b.cost)}</div>
-      <div className="text-[11.5px] tabular-nums" style={{ color: RATE_COL }}>{pct(b.share_pct)} of drug {m.noun}, all payers</div>
-      <div className="mt-2 space-y-0.5 text-[11.5px] tabular-nums" style={{ color: SUB }}>
+      <div className="text-meta font-semibold" style={{ color: SUB }}>{label}</div>
+      <div className="text-[17px] font-semibold tabular-nums mt-1" style={{ color: INK }}>{m.exact(b.cost)}</div>
+      <div className="text-meta tabular-nums" style={{ color: RATE_COL }}>{pct(b.share_pct)} of drug {m.noun}, all payers</div>
+      <div className="mt-2 space-y-0.5 text-meta tabular-nums" style={{ color: SUB }}>
         <div>Onco <b style={{ color: INK }}>{m.exact(b.onco?.cost)}</b> · {pct(b.onco?.share_pct)} of onco</div>
         <div>Non-onco <b style={{ color: INK }}>{m.exact(b.non_onco?.cost)}</b> · {pct(b.non_onco?.share_pct)} of non-onco</div>
         <div>{num(b.lines)} lines · {classes}, billed to {payer}</div>

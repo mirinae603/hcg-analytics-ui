@@ -14,7 +14,8 @@ import { isNum, lakhs, pct, pts, rupeesExact, withSign } from "@/components/port
 import { ExactTable, HowBuilt, IP_COL, MethodText, OP_COL, PAGES, QUANTITY, RATE_COL, RUPEES_ONLY, filterChips, inSelection, unitsExact, type ExecCtx } from "./shared";
 import type { TrendRow } from "./api";
 
-const TITLE = "Revenue & margin by month";
+/** Short enough for its panel at 1280px; the month axis says "by month". */
+const TITLE = "Revenue & margin";
 
 function comboOf(c: ExecCtx): { series: ComboSeries[]; months: ComboMonth[] } {
   const t = c.d.scope.type;
@@ -39,7 +40,7 @@ export function TrendTile({ c, place }: { c: ExecCtx; place: Place }) {
     + c.d.trend.map((r) => `${r.label} ${lakhs(r.mrp)}, margin ${pct(r.margin_pct, 1)}`).join("; ");
   return (
     <>
-      <ChartPanel id="trend" title={TITLE} context={`${c.where}${c.units ? ` · ${RUPEES_ONLY}` : ""}`} accent={IP_COL}
+      <ChartPanel id="trend" title={TITLE} context={c.units ? RUPEES_ONLY : undefined} accent={IP_COL}
         place={place} label={label} onOpen={() => dr.show("month")} onInfo={() => dr.show("method")}>
         <MonthCombo ariaLabel={`${TITLE}, with the margin % riding the bar tops, ${c.where}`} series={series} months={months}
           line={{ label: "Margin %", color: RATE_COL, decimals: 1 }} />

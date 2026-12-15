@@ -1,84 +1,46 @@
 "use client";
-// The main menu: a navy panel on the left, as in HCG's SCM Report Repository (asked for by HCG on
-// 01-12-2026). On top the HCG icon and the app's name, with a « button that collapses the menu to
-// an icon rail (» opens it again; the header's menu button does the same). Below, two groups that
+// The main menu: a white panel on the left with a 1px rule on its right edge (round 3, 15-12-2026:
+// "pure white and one other colour"; it was HCG's SCM navy from 01-12-2026). On top "Menu", with a
+// « button that collapses the menu to an icon rail (» opens it again; the header's menu button does the same). The HCG logo, the link to Home, is the header's
+// (round 2, 14-12-2026), and the product's name heads the first group, so the top row repeats
+// neither. Below, two groups that
 // open and close: the Compliance Dashboard (its three dashboards, each with its own tabs as
 // sub-items) and Other analytics (every other page of the app). The page on screen is
 // highlighted, and its group and dashboard open when it is reached (the viewer can still close
 // them); which ones are open is remembered per viewer (SidebarContext). Structure, matching and remembered state live in
 // ./sidebarNav, which the node tests check.
 //
-// Colours are the --sidebar-* theme tokens (globals.css), never literals here. Every control is a
+// Colours are the design tokens (bg-surface, text-ink, text-sub, the accent for the page on screen),
+// never literals here. Every control is a
 // native link or button, so the keyboard works in tree order with Enter and Space. On a phone the
-// menu slides in over the page (Backdrop behind it) and closes when a link is picked.
+// menu slides in over the page (Backdrop behind it) and closes when a link is picked. Sign out is
+// in the header's user menu; the footer carries only the vendor's credit line.
 import React, { useEffect, useMemo } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { IconType } from "react-icons";
-import {
-  TbPackage, TbShoppingCart, TbReportMedical, TbTelescope, TbChevronDown, TbChevronsLeft, TbChevronsRight,
-  TbStack2, TbHourglass, TbCalendarTime, TbArrowsExchange, TbChartDonut, TbHeartbeat,
-  TbBan, TbAlertTriangle, TbClockExclamation, TbRotateClockwise2, TbReportMoney,
-  TbCoin, TbReceipt, TbTrendingDown, TbBuildingFactory2, TbMapPin, TbClockHour4, TbTruckDelivery, TbProgressCheck,
-  TbPill, TbBuildingHospital, TbTargetArrow, TbRadar2, TbChartDots3, TbChartLine, TbCashBanknote, TbReload,
-  TbHome, TbLogout2, TbMessage2, TbShieldCheck, TbClipboardList, TbStethoscope, TbBuildingBank, TbCoinRupee,
-  TbReplace, TbListCheck, TbTags, TbPills, TbPresentationAnalytics, TbDownload, TbHistory, TbLayoutDashboard,
-  TbChartBar, TbVaccine, TbX, TbCopy, TbAtom2,
-} from "react-icons/tb";
+import { TbChevronDown, TbChevronsLeft, TbChevronsRight, TbX } from "react-icons/tb";
 import { useSidebar } from "@/context/SidebarContext";
-import { useAuth } from "@/hooks/useAuth";
 import { useLocationSearch } from "@/hooks/useLocationSearch";
-import { APP_NAME } from "@/lib/appName";
-import { monthLabel, useWindows, windowLabel, type Window } from "@/lib/useWindows";
-import { activeTrail, buildMenu, type NavGroup, type NavItem, type NavLeaf, type Trail } from "./sidebarNav";
+import { activeTrail, type NavGroup, type NavItem, type NavLeaf, type Trail } from "./sidebarNav";
+import { iconOf } from "./navIcons";
+import { useMenu } from "./useMenu";
 
-/** The menu's icons by sidebarNav IconKey: pages by name, KPI pages by their KPI key. */
-const ICONS: Record<string, IconType> = {
-  formulary: TbClipboardList, spend: TbCoinRupee, revenue: TbReportMoney,
-  overview: TbLayoutDashboard, consumption: TbChartBar, mnc: TbVaccine, doctors: TbStethoscope, items: TbPill,
-  scheme: TbBuildingBank, rules: TbListCheck, cash: TbCoinRupee, oof: TbReplace, prices: TbTags, generic: TbPills,
-  duplicates: TbCopy, molecules: TbAtom2,
-  home: TbHome, executive: TbPresentationAnalytics, ai: TbMessage2, inventory: TbPackage, procurement: TbShoppingCart,
-  consumptionRevenue: TbReportMedical, history: TbHistory, forecasting: TbTelescope, demand: TbChartLine,
-  cashflow: TbCashBanknote, replenish: TbReload, exports: TbDownload, admin: TbShieldCheck,
-  "current-stock-value": TbStack2, "inventory-aging": TbHourglass, "days-on-hand": TbCalendarTime,
-  "stock-change": TbArrowsExchange, "aging-distribution": TbChartDonut, "inventory-health-score": TbHeartbeat,
-  "non-moving-inventory": TbBan, "inventory-risk": TbAlertTriangle, "near-expiry": TbClockExclamation,
-  "inventory-turnover-ratio": TbRotateClockwise2, "inventory-valuation": TbReportMoney,
-  "purchase-value": TbCoin, "monthly-purchase-value": TbReceipt, "procurement-variance": TbTrendingDown,
-  "vendor-volume-contribution": TbBuildingFactory2, "purchase-by-location": TbMapPin,
-  "procurement-cycle-time": TbClockHour4, "vendor-lead-time": TbTruckDelivery, "fill-rate": TbProgressCheck,
-  "unit-sold-per-sku": TbPill, "consumption-by-department": TbBuildingHospital,
-  "fulfillment-rate": TbTargetArrow, "stock-radar": TbRadar2, "aging-risk-forecast": TbChartDots3,
-};
-const iconOf = (key: string): IconType => ICONS[key] ?? TbChartDots3;
+/** The menu's top row: what the panel is. The product's name heads the first group just below. */
+const MENU_TITLE = "Menu";
 
-/** The AI Analyst keeps its own blue (its page and launcher use it), in the menu's lighter shade. */
-const AI_ICON = "ai";
+/** The accent's focus ring, set inside the edge so it sits on white or the tint (≥ 3.37:1). */
+const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent";
 
-/** "Revenue history (Dec–May)": the older revenue page's months, from its window; the name alone
- *  while the window loads or when it is not built, rather than a guessed month. */
-const REVENUE_HISTORY = "Revenue history";
-function revenueHistoryName(w: Window | null | undefined): string {
-  if (!w) return REVENUE_HISTORY;
-  const mon = (ym: string) => monthLabel(ym).split(" ")[0];
-  const a = mon(w.from), b = mon(w.to);
-  return `${REVENUE_HISTORY} (${a === b ? a : `${a}–${b}`})`;
-}
-
-const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sidebar-focus";
-
-/** A link row: the page on screen in the active blue with the coral marker, its trail in
- *  semibold. */
+/** A link row (36px): the page on screen on the accent tint, its words and icon accent-deep (5.41:1)
+ *  in semibold; no bar down its side, no marker dot (the tint marks it). Its trail in semibold. */
 function Row({ leaf, depth, active, onTrail, onPick }: {
   leaf: NavLeaf; depth: 1 | 2; active: boolean; onTrail?: boolean; onPick: () => void;
 }) {
   const Icon = iconOf(leaf.icon);
   return (
     <Link href={leaf.href} onClick={onPick} aria-current={active ? "page" : undefined} title={leaf.title ?? leaf.name}
-      className={`relative flex min-w-0 flex-1 items-center gap-2.5 rounded-lg py-2 pr-2 transition-colors ${FOCUS} ${depth === 1 ? "pl-3 text-[13.5px]" : "pl-9 text-[12.75px]"} ${active ? "bg-sidebar-active text-sidebar-active-ink font-semibold" : `hover:bg-sidebar-raised ${onTrail ? "font-semibold text-sidebar-ink" : "text-sidebar-ink"}`}`}>
-      {active && <span aria-hidden="true" className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-sidebar-marker" />}
-      <Icon size={depth === 1 ? 18 : 15} aria-hidden="true" className={`flex-shrink-0 ${active ? "" : leaf.icon === AI_ICON ? "text-sidebar-ai" : "text-sidebar-muted"}`} />
+      className={`relative flex h-9 min-w-0 flex-1 items-center gap-2.5 rounded-control pr-2.5 text-body-sm transition-colors motion-reduce:transition-none ${FOCUS} ${depth === 1 ? "pl-3" : "pl-9"} ${active ? "bg-accent-tint text-accent-deep font-semibold" : `text-ink hover:bg-surface-tint ${onTrail ? "font-semibold" : "font-medium"}`}`}>
+      <Icon size={depth === 1 ? 18 : 15} strokeWidth={1.75} aria-hidden="true" className={`flex-shrink-0 ${active ? "text-accent-deep" : "text-sub"}`} />
       <span className="truncate">{leaf.name}</span>
     </Link>
   );
@@ -93,13 +55,14 @@ function Item({ item, trail, open, onToggle, onPick }: {
   const self = trail.item === item.href && !trail.leaf;
   return (
     <li>
-      <div className="flex items-center gap-0.5">
+      {/* The page on screen tints the whole row, its expand button too, so the mark is not cut short. */}
+      <div className={`flex items-center gap-0.5 rounded-control ${self ? "bg-accent-tint" : ""}`}>
         <Row leaf={item} depth={1} active={self} onTrail={trail.item === item.href} onPick={onPick} />
         {kids.length > 0 && (
           <button type="button" onClick={onToggle} aria-expanded={open} aria-controls={listId} aria-label={`Show ${item.name} pages`}
             title={open ? `Hide ${item.name} pages` : `Show ${item.name} pages`}
-            className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg text-sidebar-muted hover:bg-sidebar-raised hover:text-sidebar-ink ${FOCUS}`}>
-            <TbChevronDown size={15} aria-hidden="true" className={`transition-transform duration-200 ${open ? "" : "-rotate-90"}`} />
+            className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-control ${self ? "text-accent-deep hover:text-accent-hover" : "text-sub hover:bg-surface-tint hover:text-ink"} ${FOCUS}`}>
+            <TbChevronDown size={15} aria-hidden="true" className={`transition-transform duration-200 motion-reduce:transition-none ${open ? "" : "-rotate-90"}`} />
           </button>
         )}
       </div>
@@ -124,9 +87,9 @@ function Group({ group, trail, openKeys, toggleOpen, onPick }: {
   return (
     <section className="mb-2">
       <button type="button" onClick={() => toggleOpen(group.key)} aria-expanded={open} aria-controls={listId}
-        className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-sidebar-muted hover:text-sidebar-ink ${FOCUS}`}>
+        className={`flex w-full items-center justify-between rounded-control px-3 py-2 text-meta font-semibold text-sub hover:text-ink ${FOCUS}`}>
         <span>{group.label}</span>
-        <TbChevronDown size={14} aria-hidden="true" className={`transition-transform duration-200 ${open ? "" : "-rotate-90"}`} />
+        <TbChevronDown size={14} aria-hidden="true" className={`transition-transform duration-200 motion-reduce:transition-none ${open ? "" : "-rotate-90"}`} />
       </button>
       {open && (
         <ul id={listId} className="flex flex-col gap-0.5">
@@ -146,15 +109,14 @@ function Rail({ menu, trail, onPick }: { menu: NavGroup[]; trail: Trail; onPick:
     <ul className="flex flex-col items-center gap-1">
       {menu.map((g, i) => (
         <React.Fragment key={g.key}>
-          {i > 0 && <li aria-hidden="true" className="my-1.5 h-px w-8 bg-sidebar-rule" />}
+          {i > 0 && <li aria-hidden="true" className="my-1.5 h-px w-8 bg-rule" />}
           {g.items.map((it) => {
             const Icon = iconOf(it.icon);
             const on = trail.item === it.href;
             return (
               <li key={it.href}>
                 <Link href={it.href} onClick={onPick} title={it.name} aria-label={it.name} aria-current={on && !trail.leaf ? "page" : undefined}
-                  className={`relative flex h-11 w-11 items-center justify-center rounded-xl transition-colors ${FOCUS} ${on ? "bg-sidebar-active text-sidebar-active-ink" : `hover:bg-sidebar-raised ${it.icon === AI_ICON ? "text-sidebar-ai" : "text-sidebar-muted"}`}`}>
-                  {on && <span aria-hidden="true" className="absolute -left-3.5 top-2 bottom-2 w-[3px] rounded-r-full bg-sidebar-marker" />}
+                  className={`relative flex h-10 w-10 items-center justify-center rounded-control transition-colors ${FOCUS} ${on ? "bg-accent-tint text-accent-deep" : "text-sub hover:bg-surface-tint hover:text-ink"}`}>
                   <Icon size={20} aria-hidden="true" />
                 </Link>
               </li>
@@ -168,13 +130,9 @@ function Rail({ menu, trail, onPick }: { menu: NavGroup[]; trail: Trail; onPick:
 
 const AppSidebar: React.FC = () => {
   const { isCollapsed, isMobileOpen, toggleSidebar, toggleMobileSidebar, openKeys, toggleOpen, ensureOpen } = useSidebar();
-  const { logout, isAdmin } = useAuth();
+  const { menu } = useMenu();
   const pathname = usePathname() ?? "/";
   const search = useLocationSearch();
-  const legacySales = useWindows()?.windows.legacy_sales;
-  const menu = useMemo(() => buildMenu({
-    isAdmin, revenueHistoryName: revenueHistoryName(legacySales), revenueHistoryWindow: legacySales ? windowLabel(legacySales) : undefined,
-  }), [isAdmin, legacySales]);
   const trail = useMemo(() => activeTrail(menu, pathname, search), [menu, pathname, search]);
   // Reaching a page opens the way to it; closing it again is the viewer's.
   useEffect(() => {
@@ -182,28 +140,28 @@ const AppSidebar: React.FC = () => {
   }, [trail.group, trail.item, ensureOpen]);
   // Picking a page closes the phone menu; the desktop menu stays as it is.
   const onPick = () => { if (isMobileOpen) toggleMobileSidebar(); };
-  const signOut = () => { try { localStorage.removeItem("user"); } catch { /* storage blocked */ } logout(); onPick(); };
   const rail = isCollapsed;
 
   // On a phone the open menu lies over the sticky app header (z-50, later in the page), so its
   // own title row shows and it closes from its own button; on a desktop the two never overlap.
   return (
     <aside aria-label="Main menu"
-      className={`fixed top-0 left-0 z-[60] lg:z-50 flex h-screen flex-col bg-sidebar text-sidebar-ink transition-[transform,width] duration-300 ease-out w-[288px] lg:w-[var(--sidebar-w,272px)] ${isMobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}>
-      {/* The app's name and the collapse button */}
-      <div className={`flex flex-shrink-0 items-center gap-2.5 border-b border-sidebar-rule ${rail ? "flex-col px-2 py-4" : "px-4 py-4"}`}>
-        <Link href="/" onClick={onPick} title={`${APP_NAME} · Home`} aria-label={`${APP_NAME} · Home`}
-          className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-sidebar-raised ${FOCUS}`}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/images/logo/hcg-butterfly.svg" alt="" width={26} height={24} />
-        </Link>
-        {!rail && <span className="min-w-0 flex-1 text-[15px] font-semibold leading-tight tracking-[-0.01em] text-sidebar-ink">{APP_NAME}</span>}
+      className={`fixed top-0 left-0 z-[60] lg:z-50 flex h-screen flex-col border-r border-rule bg-surface text-ink transition-[transform,width] duration-300 ease-out motion-reduce:transition-none w-[288px] lg:w-[var(--sidebar-w,272px)] ${isMobileOpen ? "translate-x-0 shadow-overlay lg:shadow-none" : "-translate-x-full lg:translate-x-0"}`}>
+      {/* "Menu" and the collapse button. The product's name is the first group's heading right
+          below and the brand is the header's logo (a link to Home), so neither repeats here. */}
+      {/* 52px + the rule, the header's height, so the menu's top row lines up with the HCG logo's. */}
+      <div className={`flex h-[53px] flex-shrink-0 items-center gap-2.5 border-b border-rule ${rail ? "justify-center px-2" : "pl-5 pr-3"}`}>
+        {!rail && (
+          <span aria-hidden="true" className="min-w-0 flex-1 truncate text-section tracking-[-0.01em] text-ink">
+            {MENU_TITLE}
+          </span>
+        )}
         <button type="button" onClick={toggleSidebar} aria-expanded={!rail} aria-label={rail ? "Expand menu" : "Collapse menu"} title={rail ? "Expand menu" : "Collapse menu"}
-          className={`hidden h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg text-sidebar-muted hover:bg-sidebar-raised hover:text-sidebar-ink lg:flex ${FOCUS}`}>
+          className={`hidden h-8 w-8 flex-shrink-0 items-center justify-center rounded-control text-sub hover:bg-surface-tint hover:text-ink lg:flex ${FOCUS}`}>
           {rail ? <TbChevronsRight size={18} aria-hidden="true" /> : <TbChevronsLeft size={18} aria-hidden="true" />}
         </button>
         <button type="button" onClick={toggleMobileSidebar} aria-label="Close menu" title="Close menu"
-          className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg text-sidebar-muted hover:bg-sidebar-raised hover:text-sidebar-ink lg:hidden ${FOCUS}`}>
+          className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-control text-sub hover:bg-surface-tint hover:text-ink lg:hidden ${FOCUS}`}>
           <TbX size={18} aria-hidden="true" />
         </button>
       </div>
@@ -216,13 +174,10 @@ const AppSidebar: React.FC = () => {
           ))}
       </nav>
 
-      <div className={`flex-shrink-0 border-t border-sidebar-rule py-3 ${rail ? "flex justify-center px-2" : "px-2.5"}`}>
-        <button type="button" onClick={signOut} aria-label="Sign out" title="Sign out"
-          className={`flex items-center gap-2.5 rounded-lg py-2 text-[13.5px] text-sidebar-ink hover:bg-sidebar-raised ${FOCUS} ${rail ? "h-11 w-11 justify-center" : "w-full pl-3 pr-2"}`}>
-          <TbLogout2 size={18} aria-hidden="true" className="text-sidebar-marker" />
-          {!rail && <span>Sign out</span>}
-        </button>
-      </div>
+      {/* The vendor's credit, once and quietly (the user's choice of 10-12-2026). */}
+      {!rail && (
+        <p className="flex-shrink-0 border-t border-rule px-5 py-3 text-meta text-sub">Built by Bidezy</p>
+      )}
     </aside>
   );
 };

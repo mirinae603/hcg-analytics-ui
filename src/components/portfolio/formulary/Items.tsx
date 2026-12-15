@@ -11,17 +11,15 @@
 // formulary), whatever statuses are listed), so an Item, Manufacturer or Generic pick reads as
 // that pick's compliance.
 import React, { useCallback, useState } from "react";
-import dynamic from "next/dynamic";
+import KpiTable from "@/components/portfolio/LazyKpiTable";
 import type { Col } from "@/lib/kpiRegistry";
-import { Card, Head, SUB } from "@/components/portfolio/ledger/kit";
-import { inr } from "@/lib/kpiFormat";
+import { Card, Head } from "@/components/portfolio/ledger/kit";
 import { SlideOver } from "./parts";
-import { pct } from "@/components/portfolio/ledger/format";
+import { lakhs, pct } from "@/components/portfolio/ledger/format";
 import { count, measureFor, perBasis } from "./measure";
 import { DOCTOR_STATUSES, filterParams, useTableHead, type Filters, type ItemsCompliance } from "./api";
 import { SHARES_NOTE } from "../table/query";
 
-const KpiTable = dynamic(() => import("../KpiTable"), { ssr: false, loading: () => <div className="p-6">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-10 rounded-lg bg-gray-50 animate-pulse mb-2" />)}</div> });
 
 const ENDPOINT = "/formulary/items";
 
@@ -34,7 +32,7 @@ const ITEM_COLS = perBasis((m): Col[] => [
   { field: "category", label: "Category" },
   { field: "formulary_status_label", label: "Status" },
   { field: "formulary_class", label: "Class" },
-  { field: "cost", label: "Value", kind: "inr" },
+  { field: "cost", label: "Value", kind: "lakhs" },
   { field: "qty", label: "Units", kind: "num" },
   { field: "lines", label: "Lines", kind: "num" },
   { field: "share_pct", label: m.units ? "Share of list's units" : "Share of list", kind: "pct2" },
@@ -46,12 +44,15 @@ const ITEM_DOCTOR_COLS: Col[] = [
   { field: "doctor_id", label: "Doctor ID" },
   { field: "hospital_name", label: "Hospital" },
   { field: "formulary_class", label: "Class" },
-  { field: "cost", label: "Value", kind: "inr" },
+  { field: "cost", label: "Value", kind: "lakhs" },
   { field: "qty", label: "Units", kind: "num" },
   { field: "lines", label: "Lines", kind: "num" },
 ];
 
-const NOTE = "Out-of-formulary items are the only spend that lowers the compliance ratio; non-formulary items sit outside it and are listed so the spend is visible; formulary items include restricted, preferred and scheme classes. Click an out-of- or non-formulary item to see the doctors who prescribed it.";
+const NOTE = "Out-of-formulary items are the only spend that lowers the compliance ratio; non-formulary items sit outside it and are listed so the spend is visible; formulary items include restricted, preferred and scheme classes.";
+
+/** Only out-of- and non-formulary items have prescribing doctors to open. */
+const opensDoctors = (r: ItemRow) => !!r.formulary_status && DOCTOR_STATUSES.includes(r.formulary_status);
 
 type ItemRow = { material: string; material_desc: string; formulary_class?: string; formulary_status?: string; formulary_status_label?: string };
 
@@ -69,7 +70,7 @@ export default function Items({ filters, plant }: { filters: Filters; plant: str
   const head = useTableHead<{ compliance?: ItemsCompliance | null }>(ENDPOINT, { Plant: plant, ...params });
   const sums = head?.sums ?? null;
   const compliance = head?.compliance ?? null;
-  const amount = (v: number | null | undefined) => (asked.units ? `${count(v)} units` : inr(v));
+  const amount = (v: number | null | undefined) => (asked.units ? `${count(v)} units` : lakhs(v));
   const total = sums ? (asked.units ? sums.qty : sums.cost) : null;
   const [item, setItem] = useState<ItemRow | null>(null);
   const [open, setOpen] = useState(false);
@@ -78,19 +79,16 @@ export default function Items({ filters, plant }: { filters: Filters; plant: str
 
   return (
     <>
-      <Card delay={80}>
-        <div className="flex items-center justify-end gap-3 flex-wrap mb-4">
-          <span className="text-[11.5px]" style={{ color: SUB }}>drugs only · consumables excluded</span>
-        </div>
+      <Card>
         <Head label="Items by formulary status"
-          note={`${NOTE} ${asked.units
+          note="Open an out-of- or non-formulary item to see the doctors who prescribed it."
+          about={`${NOTE} ${asked.units
             ? `Ranked by units sold. "Share of list's units" is each item's units ÷ the list's units; Value is the same items' cost, for reference.`
-            : `"Share of list" is each item's value ÷ the list's total.`} ${SHARES_NOTE}`}
-          badge={total != null ? `List total ${amount(total)}${compliance ? ` · compliance ${pct(compliance.pooled_pct)}` : ""}` : undefined} />
-        {compliance?.note && <p className="-mt-2 mb-3 text-[11.5px]" style={{ color: SUB }}>{compliance.note}</p>}
+            : `"Share of list" is each item's value ÷ the list's total.`} ${SHARES_NOTE}${compliance?.note ? ` ${compliance.note}` : ""}`}
+          badge={[total != null ? `List total ${amount(total)}` : null, compliance ? `compliance ${pct(compliance.pooled_pct)}` : null, "drugs only"].filter(Boolean).join(" · ")} />
         <KpiTable key={listKey} kpiKey="formulary-items" endpoint={ENDPOINT} plant={plant} columns={ITEM_COLS[basis]}
-          extraParams={params}
-          onRowClick={(r: ItemRow) => { if (r.formulary_status && DOCTOR_STATUSES.includes(r.formulary_status)) { setItem(r); setOpen(true); } }} />
+          extraParams={params} isRowClickable={opensDoctors}
+          onRowClick={(r: ItemRow) => { setItem(r); setOpen(true); }} />
       </Card>
 
       <SlideOver open={open} onClose={close} eyebrow={`${item?.formulary_status_label ?? "Formulary"} item`}

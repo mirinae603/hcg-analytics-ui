@@ -95,7 +95,7 @@ export function MonthTile({ c, place }: { c: Ctx; place: Place }) {
   const title = "Margin missed by month";
   return (
     <>
-      <ChartPanel id="trend" title={title} context={c.where} accent={c.tone} place={place} source={c.source}
+      <ChartPanel id="trend" title={title} accent={c.tone} place={place} source={c.source}
         label={[
           `${c.w.title} by month, ${c.where}, bars with the % missed as a line`,
           `${c.when}: ${lakhs(h.margin_loss)} lost, ${pct(h.loss_pct)} of the margin possible`,

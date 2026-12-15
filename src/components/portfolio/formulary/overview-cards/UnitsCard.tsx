@@ -16,16 +16,15 @@
 // Clicking a unit selects it for the whole app; the selected unit goes back to all hospitals.
 // On the quantity view every figure counts units sold, and no unit is judged against a budget.
 import React from "react";
-import { TbArrowRight } from "react-icons/tb";
 import { useSelectHospital } from "@/context/RegionContext";
 import { BulletRows, DotStrip, type BulletRow, type Dot } from "@/components/portfolio/ledger/bullets";
 import { StackBars, type StackRow, type StackSegment } from "@/components/portfolio/ledger/charts";
-import { ChartPanel, PanelPart } from "@/components/portfolio/ledger/panel";
+import { ChartPanel, PanelLink, PanelPart } from "@/components/portfolio/ledger/panel";
 import type { Place } from "@/components/portfolio/ledger/onescreen";
 import { StatusChip } from "@/components/portfolio/ledger/KpiCard";
 import DetailDrawer, { DrawerSection, useDrawer } from "@/components/portfolio/ledger/DetailDrawer";
 import { STATUS_LABEL, WITHIN_PTS, classify, type Status } from "@/components/portfolio/ledger/status";
-import { INK, SUB, LINE, RULE, SEL_BG, RowStyles } from "@/components/portfolio/ledger/kit";
+import { INK, SUB, LINE, RULE, SEL_BG } from "@/components/portfolio/ledger/kit";
 import { isNum, pct, pts, withSign } from "@/components/portfolio/ledger/format";
 import { fitDomain } from "@/components/portfolio/ledger/scale";
 import { F_COL, OOF_COL, NF_COL, FORMULARY_PAGE } from "../parts";
@@ -36,10 +35,6 @@ import { HowBuilt, MethodText, filterChips, wholeSpend, type OverviewScope } fro
 import { effectiveMethod, inRatioOf, type Overview as OverviewData } from "../api";
 
 type Unit = OverviewData["by_hospital"][number];
-
-/** The height of the "Mix by unit" line under the ranking: the stacked page adds it to the
- *  panel's least height so no unit row gives way to it. */
-export const MIX_LINK_H = 22;
 
 /** What both panels read from the unit list: each unit's status (budgets are set for a unit's
  *  whole drug spend, pooled, in rupees, so under a narrower filter or on units no unit is judged
@@ -77,11 +72,11 @@ export function PositionTile({ s, place }: { s: OverviewScope; place: Place }) {
   const budget = judging && me && isNum(me.budget_pct) ? me.budget_pct : null;
   const domain = fitDomain([...units.map((u) => u.compliance_pct), network, budget].filter(isNum), { cap: 100 });
   const caption = me?.rank != null ? `${me.rank} of ${ranked}, lowest ${mean ? "mean " : ""}first` : "not ranked";
-  const title = s.m.units ? "How this hospital compares on quantity" : "How this hospital compares";
+  const title = s.m.units ? "How it compares on quantity" : "How this hospital compares";
 
   return (
     <>
-      <ChartPanel id="position" title={title} context={`${s.when} · every hospital${s.m.units ? " · no budget on quantity" : ""}`} accent={F_COL} place={place}
+      <ChartPanel id="position" title={title} context={s.m.units ? "every hospital, no budget" : "every hospital"} accent={F_COL} place={place}
         label={`Position among units${s.m.units ? ", on quantity" : ""}, ${s.when}: ${summary}`} interactive onOpen={() => dr.show("units")} onInfo={() => dr.show("method")}>
         <DotStrip ariaLabel={`Compliance of every unit${s.m.units ? " on quantity" : ""}, ${s.when}`} dots={dots} domain={domain} format={(v) => pct(v)} caption={caption}
           reference={isNum(network) ? { value: network, label: "All units" } : null}
@@ -102,12 +97,12 @@ export function UnitRankTile({ s, place }: { s: OverviewScope; place: Place }) {
   // One axis for every unit and every budget; each row is judged against its own budget, so no
   // single set of status bands is drawn behind them.
   const [min, max] = fitDomain(rows.flatMap((r) => [r.value, r.target]).filter(isNum), { cap: 100 });
-  const title = s.m.units ? "Each hospital's compliance on quantity" : "Each hospital's compliance vs its target";
+  const title = s.m.units ? "Compliance by hospital, units" : "Compliance by hospital";
   const order = `lowest ${mean ? "mean " : ""}first`;
 
   return (
     <>
-      <ChartPanel id="units" title={title} context={`${s.when} · ${order}${s.m.units ? " · no budget on quantity" : ""}`} accent={F_COL} place={place}
+      <ChartPanel id="units" title={title} context={s.m.units ? `${order}, no budget` : order} accent={F_COL} place={place}
         label={`${title}, ${s.when}: ${summary}`} interactive onOpen={() => dr.show("units")} onInfo={() => dr.show("method")}>
         <div className="flex flex-col h-full">
           <PanelPart>
@@ -115,14 +110,10 @@ export function UnitRankTile({ s, place }: { s: OverviewScope; place: Place }) {
               scale={{ kind: "pct", min, max }} onMore={() => dr.show("units")} empty={`No unit has drug ${s.m.noun} in this selection.`} />
           </PanelPart>
           {units.length > 0 && (
-            <div className="flex-shrink-0 flex justify-end" style={{ height: MIX_LINK_H, paddingTop: 4 }}>
-              <button type="button" onClick={() => dr.show("mix")} aria-haspopup="dialog"
-                aria-label={`Mix by unit: each hospital's formulary, out-of-formulary and non formulary share of its drug ${s.m.noun}`}
-                className="hcg-row inline-flex items-center gap-1 rounded px-1.5 text-[11.5px] font-semibold" style={{ color: INK }}>
-                Mix by unit<TbArrowRight size={12} aria-hidden="true" />
-              </button>
-              <RowStyles />
-            </div>
+            <PanelLink onClick={() => dr.show("mix")}
+              label={`Mix by unit: each hospital's formulary, out-of-formulary and non formulary share of its drug ${s.m.noun}`}>
+              Mix by unit
+            </PanelLink>
           )}
         </div>
       </ChartPanel>
@@ -169,7 +160,7 @@ function UnitTable({ units, statusOf, summary, mean, m, when }: {
   when: string;
 }) {
   if (!units.length) return <p className="text-[12px]" style={{ color: SUB }}>No unit has drug {m.noun} in this selection.</p>;
-  const th = "px-3 py-2 text-[10.5px] font-semibold uppercase whitespace-nowrap";
+  const th = "px-3 py-2 text-meta font-semibold whitespace-nowrap";
   const td = "px-3 py-2 text-[12px] tabular-nums text-right whitespace-nowrap";
   // On units there is no budget at all, so its three columns go; under a narrowing filter they
   // stay, showing each budget with no status, as before.
@@ -198,9 +189,9 @@ function UnitTable({ units, statusOf, summary, mean, m, when }: {
         <table className="min-w-full border-collapse">
           <thead>
             <tr style={{ color: SUB, borderBottom: `1px solid ${RULE}` }}>
-              {["#", "Unit"].map((h) => <th key={h} scope="col" className={`${th} text-left`} style={{ letterSpacing: ".08em" }}>{h}</th>)}
+              {["#", "Unit"].map((h) => <th key={h} scope="col" className={`${th} text-left`}>{h}</th>)}
               {[mean ? "Mean %" : "Compliance", ...(budgetCols ? ["Budget", "Status", "vs budget"] : []), `Formulary${u}`, "In the ratio", `Out of formulary${u}`].map((h) => (
-                <th key={h} scope="col" className={`${th} text-right`} style={{ letterSpacing: ".08em" }}>{h}</th>
+                <th key={h} scope="col" className={`${th} text-right`}>{h}</th>
               ))}
             </tr>
           </thead>
@@ -209,9 +200,9 @@ function UnitTable({ units, statusOf, summary, mean, m, when }: {
               const st = statusOf(row);
               return (
                 <tr key={row.plant} style={{ borderBottom: `1px solid ${LINE}`, background: row.selected ? SEL_BG : undefined }}>
-                  <td className="px-3 py-2 text-[11.5px] tabular-nums" style={{ color: SUB }}>{row.rank ?? "—"}</td>
-                  <th scope="row" className="px-3 py-2 text-[12px] text-left" style={{ color: INK, fontWeight: row.selected ? 700 : 500 }}>{nameOf(row)}</th>
-                  <td className={td} style={{ color: INK, fontWeight: 700 }}>{pct(row.compliance_pct)}</td>
+                  <td className="px-3 py-2 text-meta tabular-nums" style={{ color: SUB }}>{row.rank ?? "—"}</td>
+                  <th scope="row" className="px-3 py-2 text-[12px] text-left" style={{ color: INK, fontWeight: row.selected ? 600 : 500 }}>{nameOf(row)}</th>
+                  <td className={td} style={{ color: INK, fontWeight: 600 }}>{pct(row.compliance_pct)}</td>
                   {budgetCols && (
                     <>
                       <td className={td} style={{ color: SUB }}>{isNum(row.budget_pct) ? `${row.budget_pct}%` : "—"}</td>

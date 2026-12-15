@@ -5,10 +5,11 @@
 // Manufacturer, Generic: typed ahead against the sales items, or the purchased ones on GRN).
 // Which of these a tab shows and the values each offers come from /export/meta (each dataset's
 // `params` and `options`), so a chip never offers a value the server would refuse. The hospital
-// is the global header selector, named in the words on the right. The table's own filters add
+// chip (the global selection) leads the strip and is named in the words on the right. The table's own filters add
 // the rest (on sales: region, payer group, material type, formulary status and MNC group).
 import React from "react";
 import { FilterStrip, type FilterControl } from "@/components/portfolio/ledger/pagebar";
+import { useStripHospital } from "@/components/hcg/HospitalChip";
 import { searchChipProps, type SearchSource } from "../dashboard/searchApi";
 import { choicesOf, monthLabel, monthWords, narrowing, searchesOf, type DatasetKey, type ExportDataset, type Filters } from "./api";
 
@@ -20,9 +21,10 @@ export default function FilterBar({ ds, filters, onChange, where }: {
   /** Already fitted to `ds` (fitFilters): every value is one the chips offer. */
   filters: Filters;
   onChange: (f: Filters) => void;
-  /** The header hospital in words: "HCG KR, Bangalore", or "All hospitals". */
+  /** The hospital in words: "HCG KR, Bangalore", or "All hospitals". */
   where: string;
 }) {
+  const hospital = useStripHospital();
   const controls: FilterControl[] = [
     {
       key: "month", label: "Month", value: filters.month,
@@ -40,5 +42,5 @@ export default function FilterBar({ ds, filters, onChange, where }: {
     })),
   ];
   const selection = [where, monthWords(ds, filters.month), ...narrowing(ds, filters)].join(" · ");
-  return <FilterStrip controls={controls} selection={selection} />;
+  return <FilterStrip lead={hospital} controls={controls} selection={selection} />;
 }

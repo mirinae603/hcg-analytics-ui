@@ -66,7 +66,7 @@ export function SegmentsDrawer({ s, open, first, onClose }: { s: OverviewScope; 
 
 /** Each segment's compliance, and beside it the month before and the change when there is one. */
 function CompareTable({ rows, now, before, where }: { rows: SegmentView[]; now: string; before: string | null; where: string }) {
-  const th = "px-3 py-2 text-[10.5px] font-semibold uppercase text-right whitespace-nowrap";
+  const th = "px-3 py-2 text-meta font-semibold text-right whitespace-nowrap";
   const caption = `Onco and non-onco compliance, ${where}, ${now}${before ? ` against ${before}` : ""}`;
   const change = (r: SegmentView) => (isNum(r.now) && isNum(r.before) ? r.now - r.before : null);
   const csv: CsvColumn<SegmentView>[] = [
@@ -84,17 +84,17 @@ function CompareTable({ rows, now, before, where }: { rows: SegmentView[]; now: 
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr style={{ color: SUB, borderBottom: `1px solid ${RULE}` }}>
-            <th scope="col" className={`${th} text-left`} style={{ letterSpacing: ".08em" }}>Segment</th>
-            <th scope="col" className={th} style={{ letterSpacing: ".08em" }}>{now}</th>
-            {before && <th scope="col" className={th} style={{ letterSpacing: ".08em" }}>{before}</th>}
-            {before && <th scope="col" className={th} style={{ letterSpacing: ".08em" }}>Change</th>}
+            <th scope="col" className={`${th} text-left`}>Segment</th>
+            <th scope="col" className={th}>{now}</th>
+            {before && <th scope="col" className={th}>{before}</th>}
+            {before && <th scope="col" className={th}>Change</th>}
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.key} style={{ borderBottom: `1px solid ${LINE}` }}>
               <th scope="row" className="px-3 py-2 text-[12.5px] font-semibold text-left" style={{ color: INK }}>{r.label}</th>
-              <td className="px-3 py-2 text-[12.5px] font-bold tabular-nums text-right" style={{ color: INK }}>{pct(r.now)}</td>
+              <td className="px-3 py-2 text-[12.5px] font-semibold tabular-nums text-right" style={{ color: INK }}>{pct(r.now)}</td>
               {before && <td className="px-3 py-2 text-[12.5px] tabular-nums text-right" style={{ color: SUB }}>{pct(r.before)}</td>}
               {before && (
                 <td className="px-3 py-2 text-[12.5px] tabular-nums text-right" style={{ color: INK }}>

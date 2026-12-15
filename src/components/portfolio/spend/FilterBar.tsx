@@ -17,14 +17,18 @@
 // it compares brands, so it draws the shared Item chip as its item pick (searching the sales) and
 // no Brand filter (a brand picked on another tab shows as a locked chip). The strip's right end
 // says the whole selection in words or, with a brand picked, what switching that brand would have
-// added.
+// added. The strip opens with where the figures come from (patients' bills or HCG's purchases), so
+// the chips a purchase cannot take read as locked for that reason.
 import React from "react";
 import type { FilterControl } from "@/components/portfolio/ledger/pagebar";
 import DashboardFilterBar from "@/components/portfolio/dashboard/DashboardFilterBar";
 import { spendApplies } from "@/lib/filterApplicability";
 import type { SearchField } from "@/components/portfolio/dashboard/searchApi";
+import { SourceChip } from "@/components/hcg/FilterChip";
+import { resetFilters } from "@/lib/filterStrip";
+import { LAKHS_UNIT } from "@/lib/money";
 import { BrandFilter, BrandGain, brandQuery } from "./BrandFilter";
-import { DUPLICATES, isInsight, optionsFor, shownFor, type Filters, type Meta, type PageSection, type Section } from "./api";
+import { DEFAULT_FILTERS, DUPLICATES, isInsight, optionsFor, shownFor, type Filters, type Meta, type PageSection, type Section } from "./api";
 
 // The purchase analyses' brand chip: they compare products and suppliers, not one brand's switch.
 const NO_BRAND = { title: "Prices and Generic vs branded compare products and suppliers: the Brand filter applies to Scheme, Cash & TPA and Out of formulary. Pick a product on the Prices tab instead." };
@@ -35,13 +39,19 @@ const SPEND_SEARCH: readonly SearchField[] = ["manufacturer", "generic"];
 const DUPLICATES_SEARCH: readonly SearchField[] = ["item", "manufacturer", "generic"];
 const NO_BRAND_DUPLICATES = "Duplicate molecules compares every brand of a molecule: the Brand filter applies to Scheme, Cash & TPA and Out of formulary. Pick items with the Item chip instead.";
 
+/** What each tab reads, as the strip's data source chip: its words and what a tap says. */
+const SALES_SOURCE = { shows: "Sales", why: "Read from patients' bills (HIS IP + OP pharmacy sales), so the Patients and Payer filters apply." };
+const PURCHASE_SOURCE = { shows: "Purchases", why: "Read from HCG's purchases (GRN). A purchase is not linked to a patient, so Patients, Payer and Payer group are fixed here." };
+const SUMMARY_SOURCE = { shows: "Sales + purchases", why: "Scheme and Cash & TPA are read from patients' bills (HIS IP + OP sales), each over its own payers; out of formulary from HCG's purchases (GRN), which have no patient or payer." };
+const sourceOf = (s: PageSection) => (s === "summary" ? SUMMARY_SOURCE : s === "oof" || isInsight(s) ? PURCHASE_SOURCE : SALES_SOURCE);
+
 /** The Brand filter as a locked chip, on a tab it does not apply to. */
 const lockedBrand = (title: string, brand: Filters["brand"], idle: string): FilterControl => ({
   key: "brand", label: "Brand", value: "locked", onChange: () => undefined, locked: title,
   options: [{ key: "locked", label: brand ? `${brand.name}: not applied here` : idle }],
 });
 
-export default function FilterBar({ meta, filters, onChange, section, plant, inLakhs }: {
+export default function FilterBar({ meta, filters, onChange, section, plant }: {
   meta: Meta;
   /** The page's filters as picked (each chip shows them as the open tab applies them). */
   filters: Filters;
@@ -50,23 +60,25 @@ export default function FilterBar({ meta, filters, onChange, section, plant, inL
   section: PageSection;
   /** The units as one Plant= value, for the Brand filter's list. */
   plant: string;
-  /** The tab draws charts, whose faces print lakhs (their drawers exact rupees), not a table. */
-  inLakhs: boolean;
 }) {
   const options = optionsFor(meta, section);
   const applies = spendApplies(section);
   const set = (patch: Partial<Filters>) => onChange({ ...filters, ...patch });
-  const tail = [inLakhs ? "₹ in lakhs, exact rupees in details" : null];
+  // Charts and tables print lakhs: said once, at the strip's end (the page's (i) says the drawers
+  // and downloads give exact rupees).
+  const common = {
+    dashboard: "spend" as const, options, filters, onChange: set, applies, unit: LAKHS_UNIT,
+    onReset: () => onChange(resetFilters(filters, DEFAULT_FILTERS)),
+    lead: <SourceChip {...sourceOf(section)} />,
+  };
 
   if (isInsight(section)) {
-    return <DashboardFilterBar options={options} filters={filters} onChange={set} applies={applies}
-      extra={[lockedBrand(NO_BRAND.title, filters.brand, "Not for this section")]} tail={tail}
+    return <DashboardFilterBar {...common} extra={[lockedBrand(NO_BRAND.title, filters.brand, "Not for this section")]}
       searchChips={SPEND_SEARCH} searchSource="all" />;
   }
   if (section === DUPLICATES) {
     // Drawn only while a brand is picked, so a brand from another tab is never silently dropped.
-    return <DashboardFilterBar options={options} filters={filters} onChange={set} applies={applies}
-      extra={filters.brand ? [lockedBrand(NO_BRAND_DUPLICATES, filters.brand, "")] : undefined} tail={tail}
+    return <DashboardFilterBar {...common} extra={filters.brand ? [lockedBrand(NO_BRAND_DUPLICATES, filters.brand, "")] : undefined}
       searchChips={DUPLICATES_SEARCH} searchSource="sales" />;
   }
 
@@ -74,8 +86,7 @@ export default function FilterBar({ meta, filters, onChange, section, plant, inL
   const own: Section | null = section === "summary" ? null : section;
   const brandParams = brandQuery(shownFor(meta, section, filters), plant, own);
   return (
-    <DashboardFilterBar options={options} filters={filters} onChange={set} applies={applies} tail={tail}
-      searchChips={SPEND_SEARCH} searchSource="all"
+    <DashboardFilterBar {...common} searchChips={SPEND_SEARCH} searchSource="all" extraNarrowed={filters.brand ? 1 : 0}
       selection={filters.brand ? <BrandGain brand={filters.brand} params={brandParams} section={own} /> : undefined}>
       <BrandFilter value={filters.brand} params={brandParams} section={own} onChange={(brand) => set({ brand })} />
     </DashboardFilterBar>

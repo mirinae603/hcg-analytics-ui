@@ -2,21 +2,32 @@
 // each with its own tabs as sub-items) and every other page of the app, so nothing that was in the
 // old icon rail is lost. Which entry is open, which is the page on screen (the dashboards' tabs
 // live in ?view= / ?section=, so a query decides it), and how the menu's state is remembered per
-// viewer. AppSidebar draws it.
+// viewer. AppSidebar draws it, the header's trail reads it (trailCrumbs), Home draws a card per
+// top-level entry (portfolio/home/cards) and searches all of it (layout/hubNav): one source for
+// every way to a screen.
 //
 // Pure (no React, relative imports only): the node tests load it.
-import { APP_NAME, PAGE_NAMES } from "../lib/appName";
-import { byPortfolio } from "../lib/kpiRegistry";
+import { APP_NAME, PAGE_NAMES, SUB_PAGE_NAMES } from "../lib/appName";
+import { byKey, byPortfolio, simKpiByKey, simulatedByPortfolio, type SimKpiMeta } from "../lib/kpiRegistry";
+import { parentOf } from "../lib/nav";
 
-/** A key of AppSidebar's icon map: a page's own name ("formulary", "home") or a KPI's key. */
+/** A key of layout/navIcons: a page's own name ("formulary", "home") or a KPI's key. */
 export type IconKey = string;
-export type NavLeaf = { name: string; title?: string; href: string; icon: IconKey };
-export type NavItem = NavLeaf & { children?: NavLeaf[]; adminOnly?: boolean };
+/** `simulated`: a page drawn on representative simulated data (lib/kpiRegistry SIMULATED_KPIS). */
+export type NavLeaf = { name: string; title?: string; href: string; icon: IconKey; simulated?: boolean };
+/** A level-two entry. `previews` are its simulated KPI pages: Home's "Find a screen" lists
+ *  them (tagged Simulated) under the entry; the menu does not, as the entry's own landing links them from its
+ *  Simulated panel. */
+export type NavItem = NavLeaf & { children?: NavLeaf[]; previews?: NavLeaf[]; adminOnly?: boolean };
 export type NavGroup = { key: "compliance" | "other"; label: string; items: NavItem[] };
 
 /** A KPI page of a portfolio as a menu entry. */
 const kpiLeaves = (portfolio: string): NavLeaf[] =>
   byPortfolio(portfolio).map((k) => ({ name: k.short, title: k.title, href: `/kpi/${k.key}`, icon: k.key }));
+
+/** A portfolio's simulated KPI pages, as the hub lists them: the KPI's short name, what it is for. */
+const previewLeaves = (portfolio: SimKpiMeta["portfolio"]): NavLeaf[] =>
+  simulatedByPortfolio(portfolio).map((k) => ({ name: k.short, title: k.why, href: `/kpi/${k.key}`, icon: k.key, simulated: true }));
 
 /** The whole menu. `revenueHistoryName` names the older revenue page with its months and
  *  `revenueHistoryWindow` says them in full for its tooltip (both come from the server's windows:
@@ -27,43 +38,44 @@ export function buildMenu(o: { isAdmin: boolean; revenueHistoryName: string; rev
       name: PAGE_NAMES.formulary, title: "Share of drug spend on formulary items, by unit, doctor and item", href: "/formulary", icon: "formulary",
       children: [
         { name: "Overview", title: "Compliance on one screen", href: "/formulary", icon: "overview" },
-        { name: "Consumption", title: "IP and OP sales by formulary status, with no compliance %", href: "/formulary?view=consumption", icon: "consumption" },
+        { name: "Consumption", title: "IP and OP sales by formulary status", href: "/formulary?view=consumption", icon: "consumption" },
         { name: "MNC products", title: "MNC and immunotherapy products, unit-wise", href: "/formulary?view=mnc", icon: "mnc" },
         { name: "Doctors", title: "Out-of-formulary spend by doctor", href: "/formulary?view=doctors", icon: "doctors" },
-        { name: "Items", title: "Formulary, non-formulary and out-of-formulary items", href: "/formulary?view=items", icon: "items" },
-        { name: "Scheme brands", title: "Restricted & preferred brands billed to GOV schemes", href: "/formulary?view=scheme", icon: "scheme" },
-        { name: "Brand rules", title: "HCG's brand rules per payer: breaches, doctors and the rule book", href: "/formulary?view=rules", icon: "rules" },
+        { name: "Items", title: "Every item by its formulary status", href: "/formulary?view=items", icon: "items" },
+        { name: "Scheme brands", title: "Restricted & preferred brands on GOV schemes", href: "/formulary?view=scheme", icon: "scheme" },
+        { name: "Brand rules", title: "Brand rules per payer: breaches and doctors", href: "/formulary?view=rules", icon: "rules" },
       ],
     },
     {
       name: PAGE_NAMES.spend, title: "Margin missed, purchase prices and generic vs branded", href: "/spend", icon: "spend",
       children: [
-        { name: "Summary", title: "Every part of HCG's spend margin missed report, on one screen", href: "/spend", icon: "overview" },
-        { name: "Scheme brands", title: "Margin missed on scheme patients: cheaper suggested brands", href: "/spend?section=scheme", icon: "scheme" },
+        { name: "Summary", title: "The margin missed report on one screen", href: "/spend", icon: "overview" },
+        { name: "Scheme brands", title: "Cheaper brands for scheme patients", href: "/spend?section=scheme", icon: "scheme" },
         { name: "Cash & TPA margin", title: "Margin missed on cash and insurance patients", href: "/spend?section=cash", icon: "cash" },
         { name: "Out of formulary", title: "Margin missed on brands outside the formulary", href: "/spend?section=oof", icon: "oof" },
-        { name: "Prices", title: "The same product bought at different prices, by supplier and hospital", href: "/spend?section=prices", icon: "prices" },
-        { name: "Generic vs branded", title: "What originator brands cost above generics, and where they sit in the formulary", href: "/spend?section=generic", icon: "generic" },
-        { name: "Duplicate molecules", title: "The same molecule, strength and form under several brands: cost per unit and an indicative saving", href: "/spend?section=duplicates", icon: "duplicates" },
+        { name: "Prices", title: "One product bought at different prices", href: "/spend?section=prices", icon: "prices" },
+        { name: "Generic vs branded", title: "What originator brands cost above generics", href: "/spend?section=generic", icon: "generic" },
+        { name: "Duplicate molecules", title: "One molecule sold under several brands", href: "/spend?section=duplicates", icon: "duplicates" },
       ],
     },
     {
       name: PAGE_NAMES.revenue, title: "IP and OP pharmacy sales, margin and margin %", href: "/revenue", icon: "revenue",
       children: [
         { name: "Overview", title: "Revenue and margin on one screen", href: "/revenue", icon: "overview" },
-        { name: "Items", title: "Every item sold, with its revenue, cost and margin", href: "/revenue?view=items", icon: "items" },
-        { name: "Molecule margin", title: "Revenue, cost and margin per molecule, with its brands", href: "/revenue?view=molecules", icon: "molecules" },
+        { name: "Items", title: "Every item sold: revenue, cost and margin", href: "/revenue?view=items", icon: "items" },
+        { name: "Molecule margin", title: "Margin per molecule, with its brands", href: "/revenue?view=molecules", icon: "molecules" },
       ],
     },
   ];
   const other: NavItem[] = [
-    { name: "Home", href: "/", icon: "home" },
-    { name: "Executive overview", title: "HCG's first screen, across every portfolio", href: "/executive", icon: "executive" },
+    { name: PAGE_NAMES.home, href: "/", icon: "home" },
+    { name: PAGE_NAMES.executive, title: "HCG's first screen, across every portfolio", href: "/executive", icon: "executive" },
     { name: "AI Analyst", title: "Ask about the figures in plain words", href: "/ai", icon: "ai" },
-    { name: "Inventory", title: "Stock health, aging & risk", href: "/inventory", icon: "inventory", children: kpiLeaves("inventory") },
-    { name: "Procurement", title: "Spend, vendors & lead time", href: "/procurement", icon: "procurement", children: kpiLeaves("procurement") },
+    { name: PAGE_NAMES.inventory, title: "Stock health, aging & risk", href: "/inventory", icon: "inventory", children: kpiLeaves("inventory"), previews: previewLeaves("inventory") },
+    { name: PAGE_NAMES.procurement, title: "Spend, vendors & lead time", href: "/procurement", icon: "procurement", children: kpiLeaves("procurement"), previews: previewLeaves("procurement") },
     {
-      name: "Consumption & Revenue", title: "Internal consumption", href: "/consumption", icon: "consumptionRevenue",
+      name: PAGE_NAMES.consumption, title: "Internal consumption", href: "/consumption", icon: "consumptionRevenue",
+      previews: previewLeaves("consumption"),
       children: [
         ...kpiLeaves("consumption"),
         {
@@ -72,16 +84,19 @@ export function buildMenu(o: { isAdmin: boolean; revenueHistoryName: string; rev
         },
       ],
     },
+    // Forecasting's own KPI pages (fulfillment-rate, stock-radar, aging-risk-forecast) are not
+    // listed: since the first menu they fold into the Replenishment page, which carries them.
     {
-      name: "Forecasting", title: "Demand & replenishment", href: "/forecasting", icon: "forecasting",
+      name: PAGE_NAMES.forecasting, title: "Demand & replenishment", href: "/forecasting", icon: "forecasting",
+      previews: previewLeaves("forecasting"),
       children: [
-        { name: "Demand Forecast", title: "Expected Demand Forecast", href: "/salesQuantityForecast", icon: "demand" },
-        { name: "Cash-Flow Forecast", title: "Cash-Flow Forecast", href: "/cashFlowForecast", icon: "cashflow" },
-        { name: "Replenishment & Aging Risk", title: "Replenishment · Stock Radar · Aging Risk", href: "/stockReplenishmentForecast", icon: "replenish" },
+        { name: SUB_PAGE_NAMES.demandForecast, title: "Expected Demand Forecast", href: "/salesQuantityForecast", icon: "demand" },
+        { name: SUB_PAGE_NAMES.cashflowForecast, title: "Cash-Flow Forecast", href: "/cashFlowForecast", icon: "cashflow" },
+        { name: SUB_PAGE_NAMES.replenishment, title: "Replenishment · Stock Radar · Aging Risk", href: "/stockReplenishmentForecast", icon: "replenish" },
       ],
     },
-    { name: "Data exports", title: "IP & OP sales by item, GRN purchases", href: "/exports", icon: "exports" },
-    { name: "Admin", title: "Approve accounts", href: "/admin", icon: "admin", adminOnly: true },
+    { name: PAGE_NAMES.exports, title: "IP & OP sales by item, GRN purchases", href: "/exports", icon: "exports" },
+    { name: PAGE_NAMES.admin, title: "Approve accounts", href: "/admin", icon: "admin", adminOnly: true },
   ];
   return [
     { key: "compliance", label: APP_NAME, items: compliance },
@@ -121,6 +136,61 @@ export function activeTrail(menu: readonly NavGroup[], pathname: string, search:
     if (it) return { group: g.key, item: it.href };
   }
   return {};
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The header's trail
+// ─────────────────────────────────────────────────────────────────────────────
+/** One step of the header's "You are here" trail: a link to a parent, the group's plain words, or
+ *  the page on screen (`current`). */
+export type Crumb = { label: string; href?: string; current?: boolean };
+
+/** The name of a page the menu does not list (a simulated KPI page): its KPI's title. */
+function unlistedName(pathname: string): string | null {
+  const m = /^\/kpi\/([^/?#]+)/.exec(pathname);
+  if (!m) return null;
+  const key = decodeURIComponent(m[1]);
+  return byKey(key)?.short ?? simKpiByKey(key)?.title ?? null;
+}
+
+/** The trail to the page on screen, as the menu has it: its group (words), its item (a link when a
+ *  child is the page) and the child, the last one `current`. Home is itself alone. A page the menu
+ *  does not list falls back to its logical parent (lib/nav parentOf, the phone's Back) as a link
+ *  and its own name when it has one. */
+export function trailCrumbs(menu: readonly NavGroup[], pathname: string, search: string): Crumb[] {
+  const t = activeTrail(menu, pathname, search);
+  const group = menu.find((g) => g.key === t.group);
+  const item = group?.items.find((i) => i.href === t.item);
+  if (group && item) {
+    if (item.href === "/") return [{ label: item.name, current: true }];
+    const leaf = item.children?.find((c) => c.href === t.leaf);
+    return [
+      { label: group.label },
+      leaf ? { label: item.name, href: item.href } : { label: item.name, current: true },
+      ...(leaf ? [{ label: leaf.name, current: true }] : []),
+    ];
+  }
+  const parent = parentOf(pathname);
+  const name = unlistedName(pathname);
+  return [
+    ...(parent ? [{ label: parent.label.replace(/^Back to /, ""), href: parent.href }] : []),
+    ...(name ? [{ label: name, current: true }] : []),
+  ];
+}
+
+/** The gap and chevron between two crumbs, px. */
+export const CRUMB_SEP_W = 20;
+
+/** The crumbs that fit `width` px, given each label's width (`measure`): all of them; else the
+ *  middle ones folded to "…"; else without the group's words; else the page alone. */
+export function fitCrumbs(crumbs: readonly Crumb[], width: number, measure: (label: string) => number): Crumb[] {
+  const w = (cs: readonly Crumb[]) => cs.reduce((t, c, i) => t + measure(c.label) + (i ? CRUMB_SEP_W : 0), 0);
+  const last = crumbs[crumbs.length - 1];
+  const tries: Crumb[][] = [[...crumbs]];
+  if (crumbs.length >= 3) tries.push([crumbs[0], { label: "…" }, last]);
+  if (crumbs.length >= 2 && !crumbs[0].href) tries.push(crumbs.slice(1));
+  if (crumbs.length >= 3 && !crumbs[0].href) tries.push([{ label: "…" }, last]);
+  return tries.find((cs) => w(cs) <= width) ?? (last ? [last] : []);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

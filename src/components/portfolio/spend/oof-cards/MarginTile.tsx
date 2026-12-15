@@ -15,7 +15,7 @@ import { INK, SUB } from "@/components/portfolio/ledger/kit";
 import { isNum, lakhs, pct, rupeesExact } from "@/components/portfolio/ledger/format";
 import { num } from "@/lib/kpiFormat";
 import type { View } from "../api";
-import { lossMethod, plural } from "../shared";
+import { KeySwatch, lossMethod, plural } from "../shared";
 import { LOSS_COL, OOF_COL, PROPOSED_COL, RATE_COL, USED_COL, Method, WORDS, estimatedWhy, prevMonth, type Ctx, type Month } from "./context";
 import { MonthPanel } from "./MonthTile";
 import { RankingTable } from "./HospitalsTile";
@@ -114,7 +114,7 @@ function SpentLine({ c }: { c: Ctx }) {
   const h = c.d.headline;
   return (
     <p className="flex-shrink-0 truncate text-[12px] pb-1" style={{ color: SUB }} title={`${rupeesExact(h.purchase_value)} spent on out-of-formulary brands`}>
-      <span className="inline-block w-2 h-2 rounded-full mr-1.5 align-middle" aria-hidden="true" style={{ background: OOF_COL }} />
+      <KeySwatch color={OOF_COL} className="mr-1.5" />
       Spent <b className="tabular-nums" style={{ color: INK }}>{lakhs(h.purchase_value)}</b> on {plural(h.brands, "brand")} · {plural(h.vendors, "vendor")}
     </p>
   );
@@ -123,7 +123,7 @@ function SpentLine({ c }: { c: Ctx }) {
 /** The line under the bridge for an estimated month: built without HCG's own working. */
 function EstimatedLine({ c }: { c: Ctx }) {
   return (
-    <p className="flex-shrink-0 truncate text-[11.5px] pt-1" style={{ color: SUB }} title={`${c.w.estimatedMonth}: ${estimatedWhy(c.estimated)}`}>
+    <p className="flex-shrink-0 truncate text-meta pt-1" style={{ color: SUB }} title={`${c.w.estimatedMonth}: ${estimatedWhy(c.estimated)}`}>
       <b style={{ color: INK }}>{c.w.estimatedMonth}</b> · HCG&apos;s working for {c.estimated.join(", ")} not received
     </p>
   );
@@ -133,7 +133,7 @@ export function MarginTile({ c, place }: { c: Ctx; place: Place }) {
   const dr = useDrawer();
   const h = c.d.headline;
   const prev = prevMonth(c.d);
-  const title = "Margin: possible → earned";
+  const title = "Margin bridge";
   const steps: WaterStep[] = [
     { key: "proposed", label: "Margin possible", value: h.potential_margin, kind: "total", color: PROPOSED_COL, valueLabel: lakhs(h.potential_margin), note: "suggested brands" },
     // Earned − possible is minus the loss: the API's net loss, never a recomputed one.
@@ -142,7 +142,7 @@ export function MarginTile({ c, place }: { c: Ctx; place: Place }) {
   ];
   return (
     <>
-      <ChartPanel id="margin" title={title} context={c.context} icon={TbPill} place={place} source={c.source}
+      <ChartPanel id="margin" title={title} icon={TbPill} place={place} source={c.source}
         label={h.lines ? [
           `${WORDS.section} margin, ${c.context}`,
           `spent ${lakhs(h.purchase_value)} on ${plural(h.brands, "brand")}`,

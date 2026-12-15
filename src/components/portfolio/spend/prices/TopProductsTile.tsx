@@ -83,7 +83,7 @@ export function TopProductsTile({ c, place }: { c: Ctx; place: Place }) {
   const title = "Products with the most extra paid";
   return (
     <>
-      <ChartPanel id="top" title={title} context={c.context} accent={PRODUCT_COL} place={place}
+      <ChartPanel id="top" title={title} accent={PRODUCT_COL} place={place}
         label={[title, c.context, ...all.slice(0, 5).map((p, i) => `${i + 1}. ${productName(p)}: ${lakhs(p.extra_paid)} above the usual cheapest, dearest ${times(p.spread_ratio)} the usual cheapest`)].join(". ")}
         interactive onOpen={() => dr.show("products")} onInfo={() => dr.show("method")}>
         <RankBars format={lakhs} color={PRODUCT_COL} onMore={() => dr.show("products")} ariaLabel={`${title}, ${c.context}`} empty={`${c.w.none}.`}

@@ -4,28 +4,29 @@
 // prints, where each figure's own page is, and the small pieces several drawers print.
 //
 // COLOUR LAW on this page — each hue keeps the job it has on the page a figure comes from, so a
-// figure looks the same here as where its link leads (the kit's WARM hues, ledger/kit.tsx):
-//   KPI tiles  — the stock-value page's cards: a coral icon chip and a coral sparkline on each,
-//                the first (sales) the dark hero card. In a drawer each figure keeps its topic's
-//                hue: sales and margin % INK, compliance SAGE (Formulary), out-of-formulary share,
-//                missed and extra paid CORAL_MARK (what needs acting on).
-//   IP / OP    — TEAL / OCHRE, the Revenue page's validated pair; the margin % line INK.
-//   Bridge     — margin possible CORAL_SOFT (the pale whole), each part missed CORAL_MARK, margin
-//                earned SAGE.
-//   Buckets    — the Formulary and Revenue pages' own hues (formulary SAGE, out of formulary
-//                CORAL_MARK, non-formulary stone, consumables UMBER); non-formulary hatched where
+// figure looks the same here as where its link leads (the pastel families, DESIGN.md "Colors"):
+//   KPI tiles  — white tiles, the first (sales) the first figure (hero). Each tile's
+//                icon chip and sparkline wear its family (KPI_CHIP): revenue apricot, margin % and
+//                compliance sage, out of formulary, total missed and extra paid coral (what needs
+//                acting on). In a drawer the figure's swatch: sales and margin % INK, compliance
+//                FILL.sage, the rest FILL.coral.
+//   IP / OP    — FILL.sky / FILL.apricot, the Revenue page's validated pair; the margin % line INK.
+//   Bridge     — margin possible CORAL_WASH (the pale whole), each part missed FILL.coral, margin
+//                earned FILL.sage.
+//   Buckets    — the Formulary and Revenue pages' own hues (formulary FILL.sage, out of formulary
+//                FILL.coral, non-formulary stone, consumables FILL.lavender); non-formulary hatched where
 //                it sits outside the compliance ratio (the unit mix).
 //   Units      — hospitals and items in the coral, a one-measure ranking's colour.
 //   Material types are a pass-through on this page (the flow's middle, the treemap's blocks):
-//   neutral STONE, so the buckets they split into keep the colour.
+//   the plain stone fill, so the buckets they split into keep the colour.
 // Words stay in ink: colour only says which series a mark is.
 import React from "react";
 import { useRouter } from "next/navigation";
-import { TbDownload } from "react-icons/tb";
-import { CARD, CORAL, CORAL_INK, CORAL_MARK, INK, LINE, PILL_SHADOW, PILL_TRACK, RULE, SAGE, SEL_BG, STONE, SUB } from "@/components/portfolio/ledger/kit";
+import { INK, LINE, RULE, SEL_BG, SUB, TABLE_HEAD, FILL, type ChartFamily } from "@/components/portfolio/ledger/kit";
 import { DrawerSection, type DrawerFilter } from "@/components/portfolio/ledger/DetailDrawer";
 import { dayLabel, isNum, lakhs, pct, rupeesExact } from "@/components/portfolio/ledger/format";
 import { saveBlob } from "@/components/portfolio/table/exportCsv";
+import { CsvButton, tableCsvName } from "@/components/portfolio/table/DownloadCsv";
 import { csvCell } from "@/components/portfolio/table/csvText";
 import { useSelectHospital } from "@/context/RegionContext";
 import { BASIS_OPTIONS, type Basis } from "@/context/BasisContext";
@@ -37,18 +38,19 @@ import type { ExecOverview, ExecScope, Filters, Kpi, KpiKey, Segment, UnitRow } 
 export { BUCKET_COL, IP_COL, OP_COL, RATE_COL, bucketCol };
 
 export const KPI_COL: Record<KpiKey, string> = {
-  sales: INK, margin_pct: INK, compliance: SAGE, oof_share: CORAL_MARK, losses: CORAL_MARK, extra_paid: CORAL_MARK,
+  sales: INK, margin_pct: INK, compliance: FILL.sage, oof_share: FILL.coral, losses: FILL.coral, extra_paid: FILL.coral,
 };
-export const HOSPITAL_COL = CORAL_MARK;
-export const ITEM_COL = CORAL_MARK;
-export const TYPE_COL = STONE;
-/** The page's topic colour: the dot before the titles of the panels about the whole page. */
-export const ACCENT = CORAL;
-
+/** Each KPI tile's family: its icon chip's fill and its sparkline. */
+export const KPI_CHIP: Record<KpiKey, ChartFamily> = {
+  sales: "apricot", margin_pct: "sage", compliance: "sage", oof_share: "coral", losses: "coral", extra_paid: "coral",
+};
+export const HOSPITAL_COL = FILL.coral;
+export const ITEM_COL = FILL.coral;
+export const TYPE_COL = FILL.stone;
 /** Said wherever a money figure keeps rupees on the Quantity basis. */
 export const RUPEES_ONLY = "₹ only";
 
-/** The basis that counts pieces sold, by the header switch's own name for it (BasisContext), so
+/** The basis that counts pieces sold, by the switch's own name for it (BasisContext), so
  *  the page says what the switch says. On this page "unit" is a hospital, as in HCG's MIS, so the
  *  basis is never called "Units"; the pieces themselves (tablets, vials, bottles) are "units
  *  sold". */
@@ -262,38 +264,6 @@ export function filterChips(c: ExecCtx, o: { hospital?: boolean; months?: string
 // ─────────────────────────────────────────────────────────────────────────────
 // Controls and drawer pieces
 // ─────────────────────────────────────────────────────────────────────────────
-/** A compact segmented switch for a panel's own control (the panel is `interactive`): a radio
- *  group whose arrow keys move between the options, as the page's tabs do. */
-export function Segmented<T extends string>({ value, options, onChange, label }: {
-  value: T; options: { key: T; label: string }[]; onChange: (v: T) => void; label: string;
-}) {
-  const refs = React.useRef<Record<string, HTMLButtonElement | null>>({});
-  const onKey = (e: React.KeyboardEvent) => {
-    const i = options.findIndex((o) => o.key === value);
-    const to = e.key === "ArrowRight" ? (i + 1) % options.length : e.key === "ArrowLeft" ? (i - 1 + options.length) % options.length : -1;
-    if (to < 0) return;
-    e.preventDefault();
-    onChange(options[to].key);
-    refs.current[options[to].key]?.focus();
-  };
-  return (
-    <div role="radiogroup" aria-label={label} onKeyDown={onKey} className="inline-flex items-center rounded-full p-[2px] gap-0.5 flex-shrink-0"
-      style={{ background: PILL_TRACK, border: `1px solid ${RULE}` }}>
-      {options.map((o) => {
-        const on = o.key === value;
-        return (
-          <button key={o.key} ref={(el) => { refs.current[o.key] = el; }} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1}
-            onClick={() => { if (!on) onChange(o.key); }}
-            className="px-2 h-5 rounded-full text-[11px] font-semibold whitespace-nowrap transition-colors focus-visible:outline focus-visible:outline-2"
-            style={{ background: on ? CARD : "transparent", color: on ? CORAL_INK : SUB, boxShadow: on ? PILL_SHADOW : undefined }}>
-            {o.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 /** A short paragraph of method text inside a drawer tab. */
 export function MethodText({ children }: { children: React.ReactNode }) {
   return <div className="space-y-3 text-[12.5px] leading-relaxed mb-7" style={{ color: SUB }}>{children}</div>;
@@ -351,35 +321,34 @@ export const csvName = (caption: string) =>
   `Executive overview - ${caption.replace(/[^\w &+%-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 90)}.csv`;
 
 /** A simple exact table for a drawer: words left, figures right, the first column a row header,
- *  with a "Download CSV" of exactly these rows and columns (HCG asked for tables it can take
- *  away), named after the table's caption. */
-export function ExactTable<T>({ rows, rowKey, columns, caption, selected, empty = "Nothing in this selection." }: {
+ *  with a "Download CSV" of these rows (HCG asked for tables it can take away), named after the
+ *  table's caption. The file has the columns on screen, or `csvColumns` where it must carry more
+ *  than the screen has room for: the codes, the hospital, the status (the code-first rule). */
+export function ExactTable<T>({ rows, rowKey, columns, csvColumns, caption, selected, page, empty = "Nothing in this selection." }: {
   rows: T[];
   rowKey: (r: T) => string;
   columns: ExactColumn<T>[];
+  /** The CSV's own columns, when the file keeps fields the screen leaves out. */
+  csvColumns?: ExactColumn<T>[];
   caption: string;
   selected?: (r: T) => boolean;
+  /** The page the table is on, naming its file, when it is not the Executive overview. */
+  page?: string;
   empty?: string;
 }) {
   if (!rows.length) return <p className="text-[12px]" style={{ color: SUB }}>{empty}</p>;
   const [head, ...rest] = columns;
-  const download = () => saveBlob(new Blob([exactCsv(rows, columns)], { type: "text/csv;charset=utf-8" }), csvName(caption));
+  const file = page ? tableCsvName(page, caption) : csvName(caption);
+  const download = () => saveBlob(new Blob([exactCsv(rows, csvColumns ?? columns)], { type: "text/csv;charset=utf-8" }), file);
   return (
     <div className="overflow-x-auto">
-      <div className="flex justify-end mb-1">
-        <button type="button" onClick={download} aria-label={`Download CSV: ${caption}`}
-          className="inline-flex items-center gap-1 text-[11.5px] font-semibold rounded hover:underline focus-visible:outline focus-visible:outline-2"
-          style={{ color: INK }}>
-          <TbDownload size={13} aria-hidden="true" />Download CSV
-        </button>
-      </div>
+      <CsvButton caption={caption} onClick={download} />
       <table className="min-w-full border-collapse">
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr style={{ color: SUB, borderBottom: `1px solid ${RULE}` }}>
             {columns.map((col) => (
-              <th key={col.label} scope="col" className={`px-3 py-2 text-[10.5px] font-semibold uppercase whitespace-nowrap ${col.text ? "text-left" : "text-right"}`}
-                style={{ letterSpacing: ".08em" }}>{col.label}</th>
+              <th key={col.label} scope="col" className={`px-3 py-2 ${TABLE_HEAD} whitespace-nowrap ${col.text ? "text-left" : "text-right"}`}>{col.label}</th>
             ))}
           </tr>
         </thead>
@@ -388,10 +357,10 @@ export function ExactTable<T>({ rows, rowKey, columns, caption, selected, empty 
             const on = selected?.(r) ?? false;
             return (
               <tr key={rowKey(r)} style={{ borderBottom: `1px solid ${LINE}`, background: on ? SEL_BG : undefined }}>
-                <th scope="row" className="px-3 py-2 text-[12px] text-left" style={{ color: INK, fontWeight: on ? 700 : 600 }}>{head.value(r)}</th>
+                <th scope="row" className="px-3 py-2 text-[12px] text-left" style={{ color: INK, fontWeight: 600 }}>{head.value(r)}</th>
                 {rest.map((col) => (
                   <td key={col.label} className={`px-3 py-2 text-[12px] ${col.text ? "text-left" : "text-right tabular-nums whitespace-nowrap"}`}
-                    style={{ color: INK, fontWeight: col.strong ? 700 : 400 }}>{col.value(r)}</td>
+                    style={{ color: INK, fontWeight: col.strong ? 600 : 400 }}>{col.value(r)}</td>
                 ))}
               </tr>
             );

@@ -60,12 +60,12 @@ export default function ConversationBar({ view, audioPaused, levelRef, endRef, o
 
   return (
     <div className="ai-pop px-3 py-2 min-h-[44px] flex items-center gap-2"
-         style={{ background: T.sunk, borderBottom: `1px solid ${T.hair}`, borderRadius: `${T.r4 - 1}px ${T.r4 - 1}px 0 0` }}>
+         style={{ background: T.sunk, borderBottom: `1px solid ${T.hair}`, borderRadius: `${T.r2 - 1}px ${T.r2 - 1}px 0 0` }}>
       {meter ? (
         <span ref={levelRef as React.RefObject<HTMLSpanElement>} aria-hidden="true"
               className="flex items-center gap-[2px] h-[18px] w-[18px] flex-shrink-0" style={{ ["--lvl" as string]: 0 }}>
           {METER.map((k, i) => (
-            <span key={i} className="w-[3px] rounded-full"
+            <span key={i} className="w-[3px]"
                   style={{ background: indicator === "meter-hot" ? T.bad : T.dark, height: `calc(4px + var(--lvl) * ${Math.round(14 * k)}px)`, transition: "height 80ms linear" }} />
           ))}
         </span>
@@ -78,26 +78,26 @@ export default function ConversationBar({ view, audioPaused, levelRef, endRef, o
         <div className="flex items-baseline gap-2 min-w-0">
           {/* While the answer is worked out the label shimmers, as the chat's own thinking
               line does; the shimmer gives it its colour. */}
-          <span className={`text-[12.5px] font-medium truncate${thinking ? " ai-shimmer" : ""}`}
+          <span className={`text-[13px] font-medium truncate${thinking ? " ai-shimmer" : ""}`}
                 style={thinking ? undefined : { color: T.ink }}>{label}</span>
-          <span className="text-[10.5px] flex-shrink-0 hidden sm:inline" style={{ color: T.mut }}
+          <span className="text-[12px] flex-shrink-0 hidden sm:inline" style={{ color: T.mut }}
                 title="A spoken conversation always asks quick questions, not deep analysis.">Quick answers only</span>
         </div>
         {audioPaused ? (
           <button type="button" onClick={onResumeAudio}
-            className="ai-link block max-w-full text-left text-[11.5px] font-medium truncate" style={{ color: T.bad }}
+            className="ai-link block max-w-full text-left text-[12px] font-medium truncate" style={{ color: T.bad }}
             title="The browser paused the sound, so nothing is heard or played. Tap to resume it.">
             Sound paused by the browser · tap to resume
           </button>
         ) : null}
         {caption ? (
-          <div className="text-[11.5px] truncate" style={{ color: T.mut }} title={caption}>{caption}</div>
+          <div className="text-[12px] truncate" style={{ color: T.mut }} title={caption}>{caption}</div>
         ) : null}
         {note ? (
-          <div className="text-[11.5px] truncate" style={{ color: T.mut }} title={note}>{note}</div>
+          <div className="text-[12px] truncate" style={{ color: T.mut }} title={note}>{note}</div>
         ) : null}
         {pending ? (
-          <div className="text-[11.5px] truncate" style={{ color: T.mut }} title={pending}>
+          <div className="text-[12px] truncate" style={{ color: T.mut }} title={pending}>
             Next: {pending} <span style={{ color: T.mut }}>· asks when this answer finishes</span>
           </div>
         ) : null}
@@ -106,13 +106,13 @@ export default function ConversationBar({ view, audioPaused, levelRef, endRef, o
       {canStop ? (
         <button ref={stopRef} type="button" onClick={tap(onStop)} title="Stop this step, then keep listening" aria-label="Stop"
           className="ai-tool inline-flex items-center gap-1 h-[28px] px-2.5 text-[12px] font-medium flex-shrink-0"
-          style={{ border: `1px solid ${T.line}`, borderRadius: 999, color: T.ink2, background: T.surface }}>
+          style={{ border: `1px solid ${T.lineStrong}`, borderRadius: T.r, color: T.ink2, background: T.surface }}>
           <TbPlayerStopFilled size={10} /> Stop
         </button>
       ) : null}
       <button ref={endRef} type="button" onClick={tap(onEnd)} title="End the conversation (Esc)" aria-label="End the conversation"
         className="ai-send inline-flex items-center gap-1 h-[28px] px-2.5 text-[12px] font-medium flex-shrink-0"
-        style={{ borderRadius: 999, color: "#fff", background: T.dark }}>
+        style={{ borderRadius: T.r, color: T.surface, background: T.dark }}>
         <TbX size={12} /> End
       </button>
     </div>

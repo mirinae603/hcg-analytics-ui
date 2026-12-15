@@ -19,11 +19,12 @@ import { TbAlertTriangle, TbArrowRight, TbCircleCheck, TbCircleX, TbInfoCircle, 
 import { ChartPanel, usePanel } from "@/components/portfolio/ledger/panel";
 import type { Place } from "@/components/portfolio/ledger/onescreen";
 import DetailDrawer, { DrawerSection, useDrawer, type DrawerCtl } from "@/components/portfolio/ledger/DetailDrawer";
-import { CORAL_INK, HONEY_INK, INK, LINE, SAGE, SUB, tint } from "@/components/portfolio/ledger/kit";
+import { CARD, GRIDLINE, INK, LINE, SUB, HUE_INK } from "@/components/portfolio/ledger/kit";
+import { COLORS } from "@/styles/tokens";
 import { isNum, lakhs, rupeesExact } from "@/components/portfolio/ledger/format";
 import { clamp } from "@/components/portfolio/ledger/scale";
 import { useAiChat } from "@/context/AiChatContext";
-import { ACCENT, HowBuilt, MethodText, QUANTITY, QUANTITY_LC, SEGMENT_LABEL, filterChips, pageName, type ExecCtx } from "./shared";
+import { HowBuilt, MethodText, QUANTITY, QUANTITY_LC, SEGMENT_LABEL, filterChips, pageName, type ExecCtx } from "./shared";
 import type { Action, Insight, Tone } from "./api";
 
 const TITLE = "Insights & recommended actions";
@@ -32,10 +33,10 @@ export const RULES_CAPTION = "Written from the figures above by fixed rules, so 
 /** The same, short, after the tile's title. */
 const RULES_SHORT = "written from these figures by fixed rules";
 
-// The face's measures, in px: an item's text line (11.5px type) and its link line (11px), its
-// padding and rule, the lists' heads and the footer with the button. The first FACE_TOP of each
-// list come first: three of each at two lines fit a 1280 × 800 screen.
-const LINE_H = 14, LINK_H = 13, ITEM_PAD = 5, HEAD_H = 18, FOOT_H = 28, FACE_TOP = 3;
+// The face's measures, in px: an item's text line and its link line (both the 12px meta role on
+// a 16px line), its padding and rule, the lists' heads and the footer with the button. The first
+// FACE_TOP of each list come first, as many as fit: the drawer has every one whole.
+const LINE_H = 16, LINK_H = 16, ITEM_PAD = 5, HEAD_H = 18, FOOT_H = 28, FACE_TOP = 3;
 /** The fewest lines an item is cut to on the face; READ_LINES hold most sentences whole at
  *  1440px; a taller tile gives up to MAX_LINES. */
 const MIN_LINES = 2, READ_LINES = 3, MAX_LINES = 5;
@@ -46,14 +47,15 @@ const TWO_UP_W = 560;
 const clampStyle = (lines?: number): React.CSSProperties | undefined => (lines
   ? { display: "-webkit-box", WebkitLineClamp: lines, WebkitBoxOrient: "vertical", overflow: "hidden" } : undefined);
 
-/** Each tone's icon, colour and word: the word is what a screen reader hears (never colour alone).
- *  The icons say good or bad news, never a direction: an insight's figure can rise and be bad
- *  news (a loss up), and the KPI tiles' ▲/▼ already mean which way a figure moved. */
-const TONE: Record<Tone, { Icon: typeof TbInfoCircle; color: string; word: string }> = {
-  up: { Icon: TbCircleCheck, color: SAGE, word: "Better" },
-  down: { Icon: TbCircleX, color: CORAL_INK, word: "Worse" },
-  alert: { Icon: TbAlertTriangle, color: HONEY_INK, word: "Needs attention" },
-  info: { Icon: TbInfoCircle, color: SUB, word: "For the record" },
+/** Each tone's icon, its ink, the tint behind it and its word: the word is what a screen reader
+ *  hears (never colour alone). The icons say good or bad news, never a direction: an insight's
+ *  figure can rise and be bad news (a loss up), and the KPI tiles' ▲/▼ already mean which way a
+ *  figure moved. Each ink reads at 4.5:1 on its tint (DESIGN.md "Contrast, computed"). */
+const TONE: Record<Tone, { Icon: typeof TbInfoCircle; color: string; bg: string; word: string }> = {
+  up: { Icon: TbCircleCheck, color: HUE_INK.sage, bg: COLORS["good-tint"], word: "Better" },
+  down: { Icon: TbCircleX, color: COLORS["bad-ink"], bg: COLORS["bad-tint"], word: "Worse" },
+  alert: { Icon: TbAlertTriangle, color: HUE_INK.butter, bg: COLORS["watch-tint"], word: "Needs attention" },
+  info: { Icon: TbInfoCircle, color: SUB, bg: COLORS["surface-sunk"], word: "For the record" },
 };
 
 /** What the question asks about compliance, or null when there is none to ask about. Against the
@@ -82,19 +84,19 @@ export function questionFor(c: ExecCtx): string {
   return `Explain the executive overview for ${where} ${when}${narrowed ? ` (${narrowed})` : ""}${counted}: ${asks}?`;
 }
 
-/** An insight with its tone and the page that shows it. `lines` cuts its text on the face (the
- *  whole sentence is its tooltip); the drawer prints it whole. */
+/** An insight with its tone and the page that shows it. `lines` cuts its text on the face (an
+ *  ellipsis shows where); the tile's drawer prints it whole. Face text is the meta role, 12px. */
 function InsightItem({ c, i, lines }: { c: ExecCtx; i: Insight; lines?: number }) {
   const t = TONE[i.tone] ?? TONE.info;
   const face = lines != null;
   return (
-    <li className={`flex gap-2.5 ${face ? "py-[2px]" : "py-2"}`} style={{ borderBottom: `1px solid ${LINE}` }}>
-      <span aria-hidden="true" className={`flex-shrink-0 inline-flex items-center justify-center rounded-full mt-0.5 ${face ? "w-5 h-5" : "w-6 h-6"}`}
-        style={{ background: tint(t.color, 0.12), color: t.color }}>
+    <li className={`flex gap-2.5 ${face ? "py-[2px]" : "py-2"}`} style={{ borderBottom: `1px solid ${face ? GRIDLINE : LINE}` }}>
+      <span aria-hidden="true" className={`flex-shrink-0 inline-flex items-center justify-center rounded-mark mt-0.5 ${face ? "w-5 h-5" : "w-6 h-6"}`}
+        style={{ background: t.bg, color: t.color }}>
         <t.Icon size={face ? 12 : 14} />
       </span>
       <div className="min-w-0">
-        <p className={face ? "text-[11.5px] leading-[14px]" : "text-[12.5px] leading-snug"} style={{ color: INK, ...clampStyle(lines) }} title={face ? i.text : undefined}>
+        <p className={face ? "text-meta leading-[16px]" : "text-[12.5px] leading-snug"} style={{ color: INK, ...clampStyle(lines) }}>
           <span className="sr-only">{t.word}: </span>{i.text}
         </p>
         {i.link && <PageLink c={c} href={i.link} face={face} />}
@@ -107,14 +109,14 @@ function InsightItem({ c, i, lines }: { c: ExecCtx; i: Insight; lines?: number }
 function ActionItem({ c, a, n, lines }: { c: ExecCtx; a: Action; n: number; lines?: number }) {
   const face = lines != null;
   return (
-    <li className={`flex gap-2.5 ${face ? "py-[2px]" : "py-2"}`} style={{ borderBottom: `1px solid ${LINE}` }}>
-      <span aria-hidden="true" className={`flex-shrink-0 inline-flex items-center justify-center rounded-full mt-0.5 font-bold ${face ? "w-5 h-5 text-[11px]" : "w-6 h-6 text-[11.5px]"}`}
-        style={{ background: INK, color: "#fff" }}>{n}</span>
+    <li className={`flex gap-2.5 ${face ? "py-[2px]" : "py-2"}`} style={{ borderBottom: `1px solid ${face ? GRIDLINE : LINE}` }}>
+      <span aria-hidden="true" className={`flex-shrink-0 inline-flex items-center justify-center rounded-mark mt-0.5 font-semibold ${face ? "w-5 h-5 text-meta" : "w-6 h-6 text-meta"}`}
+        style={{ background: INK, color: CARD }}>{n}</span>
       <div className="min-w-0 flex-1">
-        <p className={face ? "text-[11.5px] leading-[14px]" : "text-[12.5px] leading-snug"} style={{ color: INK, ...clampStyle(lines) }} title={face ? a.text : undefined}>{a.text}</p>
-        <div className={`flex items-center flex-wrap ${face ? "gap-x-2.5 h-[13px] leading-[13px] overflow-hidden" : "gap-3"}`}>
+        <p className={face ? "text-meta leading-[16px]" : "text-[12.5px] leading-snug"} style={{ color: INK, ...clampStyle(lines) }}>{a.text}</p>
+        <div className={`flex items-center flex-wrap ${face ? "gap-x-2.5 h-[16px] leading-[16px] overflow-hidden" : "gap-3"}`}>
           {a.impact != null && (
-            <span className={`text-[11px] font-semibold tabular-nums ${face ? "" : "mt-1"}`} style={{ color: CORAL_INK }} title={`${rupeesExact(a.impact)}: what this switch or price would have kept`}>
+            <span className={`text-meta font-semibold tabular-nums ${face ? "" : "mt-1"}`} style={{ color: COLORS["bad-ink"] }} title={`${rupeesExact(a.impact)}: what this switch or price would have kept`}>
               worth {lakhs(a.impact)}
             </span>
           )}
@@ -129,7 +131,7 @@ function ActionItem({ c, a, n, lines }: { c: ExecCtx; a: Action; n: number; line
 function PageLink({ c, href, face = false }: { c: ExecCtx; href: string; face?: boolean }) {
   return (
     <Link href={c.link(href)} aria-label={`Open ${pageName(href)}`}
-      className={`items-center gap-1 font-semibold rounded hover:underline focus-visible:outline focus-visible:outline-2 ${face ? "flex w-fit h-[13px] text-[11px] leading-[13px]" : "inline-flex mt-1 text-[11.5px]"}`}
+      className={`items-center gap-1 font-semibold rounded-control hover:underline focus-visible:outline focus-visible:outline-2 ${face ? "flex w-fit h-[16px] text-meta leading-[16px]" : "inline-flex mt-1 text-meta"}`}
       style={{ color: INK }}>
       {pageName(href)}<TbArrowRight size={12} aria-hidden="true" />
     </Link>
@@ -137,7 +139,7 @@ function PageLink({ c, href, face = false }: { c: ExecCtx; href: string; face?: 
 }
 
 function ListHead({ children }: { children: React.ReactNode }) {
-  return <h4 className="text-[11px] font-semibold uppercase mb-0.5 leading-[16px]" style={{ color: SUB, letterSpacing: ".08em" }}>{children}</h4>;
+  return <h4 className="text-meta font-semibold mb-0.5" style={{ color: SUB }}>{children}</h4>;
 }
 
 /** Every insight and action, whole, for the drawer: the two lists side by side when there is
@@ -166,8 +168,8 @@ function AskButton({ c, compact = false }: { c: ExecCtx; compact?: boolean }) {
   return (
     <button type="button" onClick={ask} disabled={busy}
       title={busy ? "The AI Analyst is answering another question" : questionFor(c)}
-      className={`inline-flex items-center gap-1.5 rounded-full font-semibold whitespace-nowrap flex-shrink-0 transition-colors disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${compact ? "h-6 px-3 text-[11.5px]" : "px-3.5 py-1.5 text-[12px]"}`}
-      style={{ background: INK, color: "#fff" }}>
+      className={`inline-flex items-center gap-1.5 rounded-control font-semibold whitespace-nowrap flex-shrink-0 transition-colors disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${compact ? "h-6 px-3 text-meta" : "px-3.5 py-1.5 text-[12px]"}`}
+      style={{ background: INK, color: CARD }}>
       <TbSparkles size={compact ? 13 : 14} aria-hidden="true" />Ask the AI Analyst about this
     </button>
   );
@@ -209,14 +211,15 @@ function FaceLists({ c, onAll }: { c: ExecCtx; onAll: () => void }) {
             : <p className="text-[12px] py-1" style={{ color: SUB }}>No action has rupees behind it in this selection.</p>}
         </section>
       </div>
-      <div className="flex items-center gap-3 pt-1 flex-shrink-0" style={{ borderTop: `1px solid ${LINE}`, height: FOOT_H }}>
-        {hidden > 0 ? (
+      {/* How the lists are written is said once, in the (i) and the drawer (RULES_CAPTION). */}
+      <div className="flex items-center gap-3 pt-1 flex-shrink-0" style={{ height: FOOT_H }}>
+        {hidden > 0 && (
           <button type="button" onClick={onAll} aria-haspopup="dialog"
-            className="inline-flex items-center gap-1 text-[11.5px] font-semibold rounded hover:underline focus-visible:outline focus-visible:outline-2 min-w-0 truncate"
+            className="inline-flex items-center gap-1 text-meta font-semibold rounded-control hover:underline focus-visible:outline focus-visible:outline-2 min-w-0 truncate"
             style={{ color: INK }}>
             {all}<TbArrowRight size={12} aria-hidden="true" />
           </button>
-        ) : <span className="text-[11px] min-w-0 truncate" style={{ color: SUB }}>{RULES_CAPTION}</span>}
+        )}
         <span className="ml-auto" />
         <AskButton c={c} compact />
       </div>
@@ -229,7 +232,7 @@ export function InsightsTile({ c, place }: { c: ExecCtx; place: Place }) {
   const label = `${TITLE}, ${c.context}: ${c.d.insights.length} insights, ${c.d.actions.length} actions, ${RULES_SHORT}`;
   return (
     <>
-      <ChartPanel id="insights" title={TITLE} context={`${c.context} · ${RULES_SHORT}`} accent={ACCENT} place={place}
+      <ChartPanel id="insights" title={TITLE} place={place}
         label={label} interactive onOpen={() => dr.show("all")} onInfo={() => dr.show("method")}>
         <FaceLists c={c} onAll={() => dr.show("all")} />
       </ChartPanel>

@@ -6,17 +6,20 @@
 //
 // Each column is scaled on its own (rupees and percentages are never on one scale), and the wash
 // follows the column's good direction:
-//   good "up"   — the best value in the column the deepest SAGE, the worst the deepest coral,
-//                 the middle of the column's range nearly white;
+//   good "up"   — the best value in the column the deepest step of the sage ramp, the worst the
+//                 deepest of the coral ramp, the middle of the column's range white;
 //   good "down" — the same, the other way round (a loss: the largest is the worst);
-//   no direction, with a colour — a size: the largest the deepest wash of that colour;
+//   no direction, with a colour — a size: the largest the deepest step of that colour's ramp
+//                 (sky for FILL.sky, sage for FILL.sage, else coral);
 //   neither     — no wash (a budget, a label).
 // A cell can carry its own tone instead (a compliance status from status.ts), and a short mark
 // printed before its figure (✓ met, ~ within, ✕ below), because two status tints can be too
 // close to tell apart: the mark is what reads, the tone only backs it. A column of statuses can
 // be washed by its tones alone (`toneOnly`), so a cell with no status is left white instead of
-// taking a rank wash that would read as one. Text on a wash is ink or white, whichever reads
-// (inkOn). A missing figure is "—", never washed.
+// taking a rank wash that would read as one. The washes are solid colours (tokens RAMPS, five steps
+// from a whisper up to the family fill, and the status tints), never alpha overlays, so a cell's
+// INK figure reads at 4.5:1 on every one (tests/dashboard/chartPalette). A missing figure is "—",
+// never washed.
 //
 // The header sticks to the top and the row names to the left while the table scrolls inside a
 // one-screen panel; in a drawer the table takes its natural height up to `maxHeight`. A row with
@@ -29,9 +32,10 @@
 // figure columns themselves scrolls sideways.
 //
 // For a table on the face of a one-screen overview, two options:
-//   dense — a header in sentence case, 11px figures and rows down to 16px, so a whole list (every
-//           unit in HCG's list) fits a panel two rows tall. Only when the rows do not fit even
-//           then does the body scroll, under its header. A column can print its unit on a second
+//   dense — a one-line header and rows down to 18px, so a whole list (every unit in HCG's list)
+//           fits a panel two rows tall. Its type is the same 12px as every table's (DESIGN.md: a
+//           fit comes from fewer or shorter rows, never smaller type): when the rows do not fit,
+//           the body scrolls under its header. A column can print its unit on a second
 //           header line (`sub`: "%", "₹ L"), so its figures need not repeat it: the header, not
 //           the figure, is then what sets a column's width, and the names keep the rest.
 //   split — a 100% bar under each row's name, of figures of the row that are columns of the
@@ -40,7 +44,8 @@
 //           strip under their header (`swatch`), so no separate legend is needed. The bar takes
 //           the name's width, which a column of its own would have to take from the names.
 import React from "react";
-import { INK, SUB, LINE, RULE, CARD, SAGE, CORAL_MARK, SEL_BG, TRACK, RowStyles, hatchFill, inkOn, tint } from "./kit";
+import { COLORS } from "@/styles/tokens";
+import { INK, SUB, LINE, RULE, CARD, FILL, RAMPS, SEL_BG, TRACK, RowStyles, edgeOf, hatchFill } from "./kit";
 import { usePanel } from "./panel";
 import { useSize } from "./minis";
 import { isNum } from "./format";
@@ -93,19 +98,27 @@ export type HeatRow = {
   why?: string;
 };
 
-/** The deepest wash a cell gets: ink still reads on it (inkOn picks white past it). */
-const MAX_ALPHA = 0.62;
-/** A status tone is a flat wash: it says a state, not a position. */
-const TONE_ALPHA = 0.2;
+/** A status tone (a status fill from status.ts) as its cell's flat wash: the status tints. Any
+ *  other tone is used as it is (a pastel fill, which ink reads on). */
+const TONE_TINT: Record<string, string> = {
+  [FILL.sage.toLowerCase()]: COLORS["good-tint"], [FILL.butter.toLowerCase()]: COLORS["watch-tint"], [FILL.coral.toLowerCase()]: COLORS["bad-tint"],
+};
 /** A status tone's wash, for a legend key that matches the cells. */
-export const heatTone = (color: string) => tint(color, TONE_ALPHA);
-/** The header's least height (two lines of 10px capitals); a longer header is measured. */
-const HEAD_H = 34;
-const ROW_MIN = 19, ROW_MAX = 30;
-/** The same in a dense table: one line of 11px header (a second for units is measured), rows
- *  from 16px to 28px. */
-const DENSE_HEAD_H = 22;
-const DENSE_ROW_MIN = 16, DENSE_ROW_MAX = 28;
+export const heatTone = (color: string) => TONE_TINT[color.toLowerCase()] ?? color;
+/** The ramp a size column deepens in: its colour's family where there is a ramp, else coral. */
+const rampOf = (color: string) => (color.toLowerCase() === FILL.sky.toLowerCase() ? RAMPS.sky : color.toLowerCase() === FILL.sage.toLowerCase() ? RAMPS.sage : RAMPS.coral);
+/** Step ⌈x·5⌉ of a ramp (x in (0, 1]). */
+const step = (ramp: readonly string[], x: number) => ramp[Math.min(4, Math.max(0, Math.ceil(x * 5) - 1))];
+/** Below this distance from the middle of a column's range a cell is not washed. */
+const DIVERGE_MIN = 0.1;
+/** The header's least height (two lines of 12px); a longer header is measured. Headers, figures
+ *  and names are all the meta role, 12px, in sentence case (DESIGN.md "Table"). */
+const HEAD_H = 36;
+const ROW_MIN = 20, ROW_MAX = 30;
+/** The same in a dense table: one line of header (a second for units is measured), rows from
+ *  18px to 28px. */
+const DENSE_HEAD_H = 24;
+const DENSE_ROW_MIN = 18, DENSE_ROW_MAX = 28;
 /** A header's colour key: a strip this tall along its foot. */
 const SWATCH_H = 3;
 /** A column's width when it sets none. */
@@ -135,16 +148,16 @@ function rangesOf(columns: HeatColumn[], rows: HeatRow[]): Record<string, Range 
 /** A cell's wash, or null for none. */
 function washOf(c: HeatColumn, v: number | null | undefined, range: Range | null, tone?: string | null): string | null {
   if (!isNum(v)) return null;
-  if (tone) return tint(tone, TONE_ALPHA);
+  if (tone) return heatTone(tone);
   if (c.toneOnly || !range || range.hi - range.lo < 1e-9) return null;
   const t = (v - range.lo) / (range.hi - range.lo);
   if (c.good === "up" || c.good === "down") {
     // How good the cell is, 0 (worst in the column) to 1 (best); the middle of the range is white.
     const g = c.good === "up" ? t : 1 - t;
     const k = Math.abs(g - 0.5) * 2;
-    return k < 0.04 ? null : tint(g >= 0.5 ? SAGE : CORAL_MARK, k * MAX_ALPHA);
+    return k < DIVERGE_MIN ? null : step(g >= 0.5 ? RAMPS.sage : RAMPS.coral, k);
   }
-  return c.color ? tint(c.color, Math.max(0.04, t * MAX_ALPHA)) : null;
+  return c.color && t > 0 ? step(rampOf(c.color), t) : null;
 }
 
 /** A row's split bar: each part's share of their sum, laid end to end on a track, a 1px surface
@@ -157,19 +170,21 @@ function SplitBar({ parts, values, height }: { parts: readonly HeatPart[]; value
   const laid = amounts.map((a) => { const share = total > 0 ? (a.v / total) * 100 : 0; const left = at; at += share; return { ...a, share, left }; });
   const lastKey = [...laid].reverse().find((a) => a.share > 0)?.p.key;
   return (
-    <span aria-hidden="true" className="relative block w-full rounded-[3px] overflow-hidden" style={{ height, background: TRACK }}>
+    <span aria-hidden="true" className="relative block w-full overflow-hidden" style={{ height, background: TRACK }}>
       {laid.map((a) => a.share > 0 && (
         <span key={a.p.key} className="absolute top-0 bottom-0" style={{
           left: `${a.left}%`, width: `${a.share}%`, background: a.p.hatched ? hatchFill(a.p.color) : a.p.color,
-          boxShadow: [a.p.key !== lastKey ? "inset -1px 0 0 #fff" : null, a.p.hatched ? `inset 0 0 0 1px ${tint(a.p.color, 0.7)}` : null].filter(Boolean).join(", ") || undefined,
+          // Its edge as the outline, 1px of card before the next part.
+          borderRight: a.p.key !== lastKey ? `1px solid ${CARD}` : undefined, boxShadow: `inset 0 0 0 1px ${edgeOf(a.p.color)}`,
         }} />
       ))}
     </span>
   );
 }
 
-/** A header's colour key, as a strip along its foot: solid, or hatched for a part outside a ratio. */
-const swatchFill = (s: { color: string; hatched?: boolean }) => (s.hatched ? hatchFill(s.color) : s.color);
+/** A header's colour key, as a 3px strip along its foot: the part's edge (a pastel fill is too
+ *  light for so thin a mark), or its hatch for a part outside a ratio. */
+const swatchFill = (s: { color: string; hatched?: boolean }) => (s.hatched ? hatchFill(s.color) : edgeOf(s.color));
 
 export function Heatmap({ columns, rows, ariaLabel, labelHeader = "Unit", labelWidth = 168, maxHeight = 560, dense = false, split, empty = "Nothing in this selection." }: {
   columns: HeatColumn[];
@@ -181,7 +196,7 @@ export function Heatmap({ columns, rows, ariaLabel, labelHeader = "Unit", labelW
   labelWidth?: number;
   /** Outside a panel: the table scrolls inside this height (px). */
   maxHeight?: number;
-  /** One-line header, 11px figures and shorter rows: a whole list on one screen. */
+  /** One-line header and shorter rows: a whole list on one screen. */
   dense?: boolean;
   /** A 100% bar under each row's name, of these figures of the row. */
   split?: readonly HeatPart[];
@@ -201,32 +216,31 @@ export function Heatmap({ columns, rows, ariaLabel, labelHeader = "Unit", labelW
   const nameW = panel ? clamp(Math.floor(panel.size.w - figuresW - NAME_SLACK - (scrolls ? SCROLLBAR_W : 0)), dense ? DENSE_NAME_MIN : NAME_MIN, labelWidth) : labelWidth;
   // The split bar under a name: thinner in a short row, so the name keeps its line.
   const splitH = split ? (rowH >= 20 ? 4 : rowH >= 18 ? 3 : 2) : 0;
-  const headCls = dense ? "text-[11px] font-semibold leading-[12px] whitespace-nowrap" : "text-[10px] font-semibold leading-[1.15] uppercase";
-  const headSpacing = dense ? undefined : ".04em";
+  const headCls = `text-[12px] font-semibold ${dense ? "leading-[14px] whitespace-nowrap" : "leading-[15px]"}`;
   // A dense row is as tall as rowH says, not as the page's line height would make it.
-  const cellFs = dense ? "text-[11px] leading-[13px]" : "text-[10.5px]";
+  const cellFs = dense ? "text-[12px] leading-[14px]" : "text-[12px] leading-[16px]";
   const cellPx = dense ? "px-[3px]" : "px-1";
 
   if (!rows.length) return <p className="text-[12px]" style={{ color: SUB }}>{empty}</p>;
 
   return (
-    <div className={`hcg-heat ${panel ? "absolute inset-0" : "relative"} overflow-auto rounded-[8px]`} style={panel ? undefined : { maxHeight }}
+    <div className={`hcg-heat ${panel ? "absolute inset-0" : "relative"} overflow-auto rounded-control`} style={panel ? undefined : { maxHeight }}
       tabIndex={0} role="region" aria-label={`${ariaLabel} (scrolls)`}>
       <table className="border-separate tabular-nums" style={{ borderSpacing: 0, minWidth: "100%" }}>
         <caption className="sr-only">{ariaLabel}. Each figure is washed by where it stands in its column: green to red, best to worst, where the column has a better direction; deeper for more where it is an amount.</caption>
         <thead>
           <tr>
-            <th ref={headRef} scope="col" className={`sticky top-0 left-0 z-[3] text-left align-bottom px-2 ${dense ? `pb-1 ${headCls}` : "pb-1.5 text-[10px] font-semibold uppercase"}`}
-              style={{ background: CARD, color: SUB, height: headMin, minWidth: nameW, maxWidth: nameW, letterSpacing: dense ? undefined : ".06em", borderBottom: `1px solid ${RULE}` }}>
+            <th ref={headRef} scope="col" className={`sticky top-0 left-0 z-[3] text-left align-bottom px-2 ${dense ? "pb-1" : "pb-1.5"} ${headCls}`}
+              style={{ background: CARD, color: SUB, height: headMin, minWidth: nameW, maxWidth: nameW, borderBottom: `1px solid ${RULE}` }}>
               {labelHeader}
             </th>
             {columns.map((c) => (
               <th key={c.key} scope="col" title={c.title ?? c.label}
                 className={`sticky top-0 z-[2] text-right align-bottom ${cellPx} ${dense ? "pb-1" : "pb-1.5"} ${headCls}`}
-                style={{ background: CARD, color: SUB, height: headMin, minWidth: c.width ?? COL_W, letterSpacing: headSpacing, borderBottom: `1px solid ${RULE}` }}>
+                style={{ background: CARD, color: SUB, height: headMin, minWidth: c.width ?? COL_W, borderBottom: `1px solid ${RULE}` }}>
                 {c.label}
                 {c.sub && <span className="block font-normal">{c.sub}</span>}
-                {c.swatch && <span aria-hidden="true" className="absolute left-1 right-1 bottom-0 rounded-full" style={{ height: SWATCH_H, background: swatchFill(c.swatch) }} />}
+                {c.swatch && <span aria-hidden="true" className="absolute left-1 right-1 bottom-0" style={{ height: SWATCH_H, background: swatchFill(c.swatch) }} />}
               </th>
             ))}
           </tr>
@@ -237,11 +251,11 @@ export function Heatmap({ columns, rows, ariaLabel, labelHeader = "Unit", labelW
             return (
               <tr key={r.key} onClick={r.onClick} className={r.onClick ? "hcg-heat-row cursor-pointer" : undefined}
                 title={r.onClick ? undefined : r.why}>
-                <th scope="row" className={`sticky left-0 z-[1] text-left font-normal px-0 ${dense ? "leading-[13px]" : ""}`} style={{ background: bg, height: rowH, minWidth: nameW, maxWidth: nameW, borderBottom: `1px solid ${LINE}` }}>
+                <th scope="row" className={`sticky left-0 z-[1] text-left font-normal px-0 ${dense ? "leading-[14px]" : ""}`} style={{ background: bg, height: rowH, minWidth: nameW, maxWidth: nameW, borderBottom: `1px solid ${LINE}` }}>
                   {r.onClick ? (
                     <button type="button" onClick={(e) => { e.stopPropagation(); r.onClick?.(); }} aria-pressed={!!r.selected}
                       aria-label={`${r.label}${r.selected ? " (selected): show all hospitals" : ": select this hospital"}`}
-                      className={`hcg-row flex flex-col justify-center w-full text-left rounded-[6px] ${dense ? "px-1.5" : "px-2"}`} style={{ height: rowH - 2 }}>
+                      className={`hcg-row flex flex-col justify-center w-full text-left rounded-control ${dense ? "px-1.5" : "px-2"}`} style={{ height: rowH - 2 }}>
                       <RowName r={r} twoLine={twoLine} split={split} splitH={splitH} />
                     </button>
                   ) : (
@@ -256,10 +270,10 @@ export function Heatmap({ columns, rows, ariaLabel, labelHeader = "Unit", labelW
                   return (
                     <td key={c.key} title={note ?? undefined} className={`text-right ${cellPx} ${cellFs} whitespace-nowrap`}
                       style={{
-                        height: rowH, background: wash ?? bg, color: wash ? inkOn(wash) : isNum(v) ? INK : SUB,
-                        fontWeight: r.selected ? 700 : 500, borderBottom: `1px solid ${LINE}`, boxShadow: wash ? "inset 0 0 0 1px #fff" : undefined,
+                        height: rowH, background: wash ?? bg, color: isNum(v) ? INK : SUB,
+                        fontWeight: r.selected ? 600 : 500, borderBottom: `1px solid ${LINE}`, boxShadow: wash ? `inset 0 0 0 1px ${CARD}` : undefined,
                       }}>
-                      {mark && <span aria-hidden="true" className="mr-1 font-bold">{mark}</span>}
+                      {mark && <span aria-hidden="true" className="mr-1 font-semibold">{mark}</span>}
                       {isNum(v) ? c.format(v) : "—"}
                       {note && <span className="sr-only">. {note}</span>}
                     </td>
@@ -281,18 +295,18 @@ export function Heatmap({ columns, rows, ariaLabel, labelHeader = "Unit", labelW
 
 function RowName({ r, twoLine, split, splitH }: { r: HeatRow; twoLine: boolean; split?: readonly HeatPart[]; splitH: number }) {
   return (
-    // With a split bar the name keeps a 12px line: room for its descenders, and with the bar
-    // still inside a 16px row.
-    <span className={`block min-w-0 ${split ? "leading-[12px]" : "leading-tight"}`}>
-      <span className="block truncate text-[11.5px]" title={r.label} style={{ color: INK, fontWeight: r.selected ? 700 : 500 }}>{r.label}</span>
+    // With a split bar the name keeps a 14px line: room for its descenders, and with the bar
+    // still inside an 18px row.
+    <span className={`block min-w-0 ${split ? "leading-[14px]" : "leading-tight"}`}>
+      <span className="block truncate text-[12px]" title={r.label} style={{ color: INK, fontWeight: r.selected ? 600 : 500 }}>{r.label}</span>
       {split && <span className="block mt-px"><SplitBar parts={split} values={r.values} height={splitH} /></span>}
-      {twoLine && r.sub && <span className="block truncate text-[10px]" style={{ color: SUB }}>{r.sub}</span>}
+      {twoLine && r.sub && <span className="block truncate text-[12px]" style={{ color: SUB }}>{r.sub}</span>}
     </span>
   );
 }
 
 /** The legend a heat-map's panel prints: what the washes mean. */
 export const HEAT_LEGEND = [
-  { key: "good", label: "Better in its column", color: tint(SAGE, MAX_ALPHA) },
-  { key: "bad", label: "Worse", color: tint(CORAL_MARK, MAX_ALPHA) },
+  { key: "good", label: "Better in its column", color: FILL.sage },
+  { key: "bad", label: "Worse", color: FILL.coral },
 ];

@@ -11,28 +11,29 @@
 // utility whatever the specificity. A class here sets colour, shape and motion only; size
 // and display stay in the markup's utilities (`w-8 h-8 inline-flex …`), or an `md:hidden`
 // on the same button silently loses and the button shows at every width.
+import { COLORS } from "@/styles/tokens";
 import { T, EASE } from "./theme";
 
 export const BASE_CSS = `
-  @keyframes aiSk { 0% { background-position: 200% 0 } 100% { background-position: -200% 0 } }
+  /* A loading placeholder: the skeleton colour with a gentle pulse (DESIGN.md "Loading"). */
+  @keyframes aiSk { 0%, 100% { opacity: 1 } 50% { opacity: .55 } }
   .ai-sk {
-    border-radius: 6px;
-    background: linear-gradient(90deg, ${T.sunk} 0%, ${T.hair} 45%, ${T.sunk} 90%);
-    background-size: 200% 100%;
-    animation: aiSk 1.4s linear infinite;
+    border-radius: ${T.rs}px;
+    background: ${COLORS.skeleton};
+    animation: aiSk 1.2s ${EASE} infinite;
   }
 
   /* A header's icon button: New chat, History, Export, Expand, Close. */
   .ai-h-icon {
     border-radius: ${T.r}px; color: ${T.mut}; background: transparent;
-    transition: background-color .14s ${EASE}, color .14s ${EASE};
+    transition: background-color .12s ${EASE}, color .12s ${EASE};
   }
-  .ai-h-icon:hover { background: ${T.hover}; color: ${T.ink}; }
-  .ai-h-icon[aria-pressed="true"] { background: ${T.darkSoft}; color: ${T.ink}; }
-  .ai-h-icon:focus-visible { outline: 2px solid ${T.dark}; outline-offset: 2px; }
+  .ai-h-icon:hover { background: ${T.tile}; color: ${T.ink}; }
+  .ai-h-icon[aria-pressed="true"] { background: ${T.tile}; color: ${T.ink}; }
+  .ai-h-icon:focus-visible { outline: 2px solid ${T.accent}; outline-offset: 2px; }
 
   @media (prefers-reduced-motion: reduce) {
-    .ai-sk { animation: none !important; background: ${T.sunk}; }
+    .ai-sk { animation: none !important; }
     .ai-h-icon { transition: none !important; }
   }
 `;

@@ -21,7 +21,7 @@
 //
 // Panel-aware: in a ChartPanel it fills the body; in a drawer it takes its own height.
 import React, { useState } from "react";
-import { INK, SUB, CARD, seriesCol, tint, useArmed } from "./kit";
+import { INK, SUB, CARD, edgeOf, seriesCol, tint } from "./kit";
 import { useWidth } from "./minis";
 import { usePanel, usePanelReadout } from "./panel";
 import { isNum } from "./format";
@@ -33,15 +33,16 @@ export type FlowLink = { source: string; target: string; value: number; color?: 
 export type FlowAction = { label: string; run: () => void };
 
 const NODE_W = 12;
-const NAME_FS = 11, VALUE_FS = 10.5, CAPTION_FS = 10;
-const CAPTION_H = 16;
+/** Names, figures and the column captions are the meta role: 12px, sentence case. */
+const NAME_FS = 12, VALUE_FS = 12, CAPTION_FS = 12;
+const CAPTION_H = 17;
 /** Below this width the column names would run into each other: they are left to the aria. */
 const CAPTIONS_MIN_W = 560;
 const PAD = 6;
 /** Names wider than this share of the chart are cut short (the tooltip and aria have them whole). */
 const LABEL_SHARE = 0.22;
 /** A node this tall prints its figure on a second line under its name. */
-const TWO_LINE_H = 26;
+const TWO_LINE_H = 28;
 
 /** How wide a semibold label prints: textW's estimate with room for the heavier weight. */
 const labelW = (s: string, fs: number) => textW(s, fs) * 1.08;
@@ -71,7 +72,6 @@ export function Flow({ nodes, links, format, ariaLabel, columns, height = 360, n
   nodeAction?: (node: FlowNode) => FlowAction | null;
 }) {
   const panel = usePanel();
-  const on = useArmed();
   const [ref, measured] = useWidth<HTMLDivElement>(720);
   const [hover, setHover] = useState<Hover>(null);
   const W = panel ? panel.size.w : measured;
@@ -175,16 +175,16 @@ export function Flow({ nodes, links, format, ariaLabel, columns, height = 360, n
         onMouseLeave={() => setHover(null)}>
         {/* The column names, where they have room to stand apart (not on a phone). */}
         {columns?.length && W >= CAPTIONS_MIN_W ? (
-          <g aria-hidden="true" style={{ fontSize: CAPTION_FS, fontWeight: 600, fill: SUB, letterSpacing: ".06em" }}>
+          <g aria-hidden="true" style={{ fontSize: CAPTION_FS, fontWeight: 600, fill: SUB }}>
             {columns.slice(0, nCols).map((cap, c) => (
-              <text key={cap} x={c === 0 ? xOf(0) + NODE_W : c === nCols - 1 && nCols > 1 ? W - 2 : xOf(c)} y={PAD + 9}
-                textAnchor={c === 0 || (c === nCols - 1 && nCols > 1) ? "end" : "start"}>{cap.toUpperCase()}</text>
+              <text key={cap} x={c === 0 ? xOf(0) + NODE_W : c === nCols - 1 && nCols > 1 ? W - 2 : xOf(c)} y={PAD + 10}
+                textAnchor={c === 0 || (c === nCols - 1 && nCols > 1) ? "end" : "start"}>{cap}</text>
             ))}
           </g>
         ) : null}
-        <g aria-hidden={acting || undefined} style={{ opacity: on ? 1 : 0, transition: "opacity 500ms ease 120ms" }}>
+        <g aria-hidden={acting || undefined}>
           {bands.map((b) => (
-            <path key={b.key} d={path(b)} fill={b.color} fillOpacity={lit(b) ? (hover ? 0.62 : 0.34) : 0.1}
+            <path key={b.key} d={path(b)} fill={b.color} fillOpacity={lit(b) ? (hover ? 1 : 0.75) : 0.25}
               onMouseEnter={() => setHover({ kind: "link", id: b.key })} style={{ transition: "fill-opacity 160ms ease", cursor: "default" }}>
               <title>{`${nameOf(b.source)} → ${nameOf(b.target)}: ${format(b.value)}`}</title>
             </path>
@@ -211,16 +211,17 @@ export function Flow({ nodes, links, format, ariaLabel, columns, height = 360, n
             <g key={n.id} {...button} onMouseEnter={() => setHover({ kind: "node", id: n.id })}
               style={{ opacity: nodeLit(n.id) ? 1 : 0.4, transition: "opacity 160ms ease", cursor: act ? "pointer" : undefined }}>
               <title>{`${n.label}: ${val}${act ? ` · ${act.label}` : ""}`}</title>
-              <rect x={n.x} y={n.y} width={NODE_W} height={n.h} rx={2} fill={n.color} />
-              <rect x={first ? n.x - room - 6 : n.x} y={n.y} width={room + NODE_W + 6} height={Math.max(n.h, 14)} fill="transparent" />
+              {/* A node is a thin bar: drawn in its edge (The Edge Rule), the bands in the fill. */}
+              <rect shapeRendering="crispEdges" x={n.x} y={n.y} width={NODE_W} height={n.h} fill={edgeOf(n.color)} />
+              <rect shapeRendering="crispEdges" x={first ? n.x - room - 6 : n.x} y={n.y} width={room + NODE_W + 6} height={Math.max(n.h, 14)} fill="transparent" />
               <g aria-hidden="true" style={{ pointerEvents: "none" }}>
                 {two ? (
                   <>
-                    <text x={tx} y={cy - 2} textAnchor={first ? "end" : "start"} style={{ fontSize: NAME_FS, fontWeight: 600, fill: INK, ...halo }}>{fit(n.label, room, NAME_FS)}</text>
-                    <text x={tx} y={cy + 11} textAnchor={first ? "end" : "start"} style={{ fontSize: VALUE_FS, fontWeight: 700, fill: tint(INK, 0.75), ...halo }}>{val}</text>
+                    <text x={tx} y={cy - 3} textAnchor={first ? "end" : "start"} style={{ fontSize: NAME_FS, fontWeight: 600, fill: INK, ...halo }}>{fit(n.label, room, NAME_FS)}</text>
+                    <text x={tx} y={cy + 12} textAnchor={first ? "end" : "start"} style={{ fontSize: VALUE_FS, fontWeight: 600, fill: tint(INK, 0.75), ...halo }}>{val}</text>
                   </>
                 ) : (
-                  <text x={tx} y={cy + 3.5} textAnchor={first ? "end" : "start"} style={{ fontSize: n.h >= 12 ? NAME_FS : VALUE_FS, fontWeight: 600, fill: INK, ...halo }}>{one}</text>
+                  <text x={tx} y={cy + 4} textAnchor={first ? "end" : "start"} style={{ fontSize: n.h >= 12 ? NAME_FS : VALUE_FS, fontWeight: 600, fill: INK, ...halo }}>{one}</text>
                 )}
               </g>
             </g>

@@ -7,11 +7,30 @@
 
 export const APP_NAME = "Compliance Dashboard";
 
-/** The three dashboards, as HCG names them. */
+/** The pages' names, said once: the menu lists them and each page's PageBar prints the same words
+ *  as its <h1>, so the reader finds what they clicked (tests/dashboard/sidebarNav). First the
+ *  three dashboards, as HCG names them, then the other pages the shells frame. */
 export const PAGE_NAMES = {
   formulary: "Formulary Compliance",
   spend: "Spend Analysis",
   revenue: "IP & OP Revenue",
+  home: "Home",
+  executive: "Executive overview",
+  exports: "Data exports",
+  admin: "Admin",
+  inventory: "Inventory",
+  procurement: "Procurement",
+  consumption: "Consumption & Revenue",
+  forecasting: "Forecasting",
+} as const;
+
+/** The pages under a landing that the KPI registry does not name: the older revenue page (the
+ *  menu adds its months: "Revenue history (Dec–May)") and the three forecasts. */
+export const SUB_PAGE_NAMES = {
+  revenueHistory: "Revenue history",
+  demandForecast: "Demand Forecast",
+  cashflowForecast: "Cash-Flow Forecast",
+  replenishment: "Replenishment & Aging Risk",
 } as const;
 
 /** The dashboards' routes: each keeps its own Unit filter, so the header's hospital picker is

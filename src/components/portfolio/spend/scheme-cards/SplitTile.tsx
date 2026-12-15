@@ -5,7 +5,7 @@
 // behind each. Each list ignores its own filter (the API cuts it that way), so its parts can be
 // compared.
 import React from "react";
-import { useArmed, INK, SUB, TRACK, EASE, num } from "@/components/portfolio/ledger/kit";
+import { tween, INK, SUB, num } from "@/components/portfolio/ledger/kit";
 import { ChartPanel } from "@/components/portfolio/ledger/panel";
 import { RankBars, type RankRow } from "@/components/portfolio/ledger/bars";
 import type { Place } from "@/components/portfolio/ledger/onescreen";
@@ -16,6 +16,7 @@ import { Swatch } from "../../formulary/parts";
 import type { Block, Filters, Meta, Overview } from "../api";
 import { typeLabel } from "../shared";
 import { PROPOSED_COL, SCHEME_COL, USED_COL, WORDS, MethodTab, filterChips, type Scope } from "./context";
+import { barFill } from "@/components/portfolio/ledger/bars";
 
 type Part = { key: string; label: string; b: Block };
 type Group = { key: string; title: string; parts: Part[] };
@@ -47,7 +48,7 @@ export function SplitTile({ d, meta, filters, scope, place }: {
 
   return (
     <>
-      <ChartPanel id="split" title={TITLE} context={filtered ? "each list ignores its own filter" : scope.context} accent={SCHEME_COL} place={place}
+      <ChartPanel id="split" title={TITLE} context={filtered ? "each ignores its own filter" : undefined} accent={SCHEME_COL} place={place}
         label={label} onOpen={() => drawer.show("breakdown")} onInfo={() => drawer.show("method")}>
         <RankBars rows={rows} format={lakhs} color={SCHEME_COL} ariaLabel={`${w.loss} by material type and by patient type, on one scale`} />
       </ChartPanel>
@@ -83,23 +84,24 @@ export function SplitTile({ d, meta, filters, scope, place }: {
 /** One row per part, in exact rupees: the margin missed as a bar from zero (shared scale),
  *  then the two values it is the difference of. */
 function PartRows({ parts }: { parts: Part[] }) {
-  const on = useArmed();
   const w = WORDS;
   const vmax = niceMax(Math.max(1, ...parts.map((p) => Math.max(0, p.b.saving_missed))));
   if (!parts.length) return <p className="text-[12px]" style={{ color: SUB }}>Nothing in this selection.</p>;
   return (
     <div className="flex flex-col gap-5">
-      {parts.map((p, i) => (
+      {parts.map((p) => (
         <div key={p.key}>
           <div className="flex items-baseline justify-between gap-3">
             <span className="text-[13px] font-semibold" style={{ color: INK }}>{p.label}</span>
-            <span className="text-[17px] font-bold tabular-nums leading-none" style={{ color: INK }}>{rupeesExact(p.b.saving_missed)}</span>
+            <span className="text-[17px] font-semibold tabular-nums leading-none" style={{ color: INK }}>{rupeesExact(p.b.saving_missed)}</span>
           </div>
-          <div className="relative h-[8px] rounded-full mt-2 overflow-hidden" style={{ background: TRACK }}>
-            <div className="absolute left-0 top-0 bottom-0 rounded-full"
-              style={{ width: on ? `${(Math.max(0, p.b.saving_missed) / vmax) * 100}%` : "0%", background: SCHEME_COL, transition: `width 620ms ${EASE} ${140 + i * 80}ms` }} />
+          <div className="relative h-[8px] mt-2">
+            {p.b.saving_missed > 0 && (
+              <div className="absolute left-0 top-0 bottom-0"
+                style={{ width: `${(p.b.saving_missed / vmax) * 100}%`, ...barFill(SCHEME_COL, false), transition: tween("width") }} />
+            )}
           </div>
-          <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[11.5px] tabular-nums" style={{ color: SUB }}>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-meta tabular-nums" style={{ color: SUB }}>
             <span className="inline-flex items-center gap-1.5"><Swatch color={USED_COL} />{w.actual} <b style={{ color: INK }}>{rupeesExact(p.b.used_value)}</b></span>
             <span className="inline-flex items-center gap-1.5"><Swatch color={PROPOSED_COL} />{w.proposed} <b style={{ color: INK }}>{rupeesExact(p.b.suggested_value)}</b></span>
             <span>{pct(p.b.saving_pct)} {w.pctWord}</span>
@@ -107,7 +109,7 @@ function PartRows({ parts }: { parts: Part[] }) {
           </div>
         </div>
       ))}
-      <div className="text-[10.5px]" style={{ color: SUB }}>bar = {w.loss.toLowerCase()}, on one scale from 0 to {rupeesExact(vmax)}</div>
+      <div className="text-meta" style={{ color: SUB }}>bar = {w.loss.toLowerCase()}, on one scale from 0 to {rupeesExact(vmax)}</div>
     </div>
   );
 }

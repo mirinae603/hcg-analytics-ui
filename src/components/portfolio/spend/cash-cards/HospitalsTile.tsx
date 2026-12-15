@@ -115,7 +115,7 @@ export function HospitalsTile({ c, place }: { c: Ctx; place: Place }) {
 
   return (
     <>
-      <ChartPanel id="hospitals" title={title} context={c.network ? c.when : c.context} accent={HOSPITAL_COL} place={place} source={c.source}
+      <ChartPanel id="hospitals" title={title} accent={HOSPITAL_COL} place={place} source={c.source}
         label={label} interactive onOpen={() => dr.show("ranking")} onInfo={() => dr.show("method")}>
         {c.network ? (
           <RankBars format={lakhs} color={HOSPITAL_COL} ariaLabel={`${c.w.title} by hospital, ${c.when}, most first`} empty={c.w.rankEmpty}

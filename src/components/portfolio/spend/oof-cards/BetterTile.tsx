@@ -59,7 +59,7 @@ export function BetterTile({ c, place }: { c: Ctx; place: Place }) {
   const title = "Brand bought earns more";
   return (
     <>
-      <ChartPanel id="better" title={title} context={c.context} accent={USED_COL} place={place} source={c.source}
+      <ChartPanel id="better" title={title} accent={USED_COL} place={place} source={c.source}
         label={[
           `${title}: ${lakhs(-h.better_loss)} more earned than the suggested brands would, taken off the margin missed`, c.context,
           ...rows.slice(0, 3).map((r) => `${brandOf(r)} rather than ${switchOf(r)}: ${withSign(-r.margin_loss, lakhs)}`),

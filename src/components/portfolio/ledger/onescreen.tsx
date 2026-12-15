@@ -3,10 +3,11 @@
 // spend dashboards it pointed to, show most of their charts on one screen instead of a page of
 // cards to scroll. The Formulary and Spend overviews are framed the same way:
 //
-//   OneScreenShell — the page frame: PageBar, FilterStrip, then the content. On an Overview tab
-//                    (`fit`) it is exactly the viewport below the app header, and the content row
-//                    takes whatever the bar and the strip leave; on a table tab it is a normal
-//                    scrolling page under the same bar and strip.
+//   OneScreenShell — the dashboards' page frame (components/hcg/PageFrame at the full width):
+//                    PageBar, FilterStrip, then the content. On an Overview tab (`fit`) it is
+//                    exactly the viewport below the app header, and the content row takes whatever
+//                    the bar and the strip leave; on a table tab it is a normal scrolling page
+//                    under the same bar and strip.
 //   OneScreenGrid  — the content of an Overview: 12 columns × 3 rows of panels in fit mode; a
 //                    one- or two-column stack that scrolls everywhere else.
 //   Place          — where a panel sits in fit mode, typed. It travels through CSS variables, so
@@ -14,6 +15,10 @@
 //                    class names).
 //   PanelSkeleton  — a panel's loading placeholder, in the panel's own place, so nothing jumps
 //                    when the answer arrives.
+//   PanelNotice    — a panel that holds a Notice in its place (its own answer failed, or there is
+//                    nothing to draw): the others keep drawing.
+//   ChartBand      — a band of the same panels at the top of a tab that scrolls (Brand rules:
+//                    the measures, their trend and hospitals over the tables).
 //
 // Fit mode is the `fit:` variant in globals.css: at least 1280px wide and 760px tall. A grid that
 // scrolls instead (fixed row heights) marks itself data-scroll-grid and places its panels from
@@ -23,8 +28,8 @@
 // the priority order: the key figure, the trend, the composition, the split, where the unit
 // stands, then the lists. Two abreast, a half-width panel moves up into a cell a full-width one
 // would leave empty (a key figure followed by its trend), rather than leave a hole in the page.
-import React, { useEffect } from "react";
-import { LedgerStyles, PAGE, SKELETON } from "./kit";
+import React from "react";
+import PageFrame from "@/components/hcg/PageFrame";
 
 /** A panel's place in the fit grid, 1-based: column `col` spanning `span` of 12, row `row`
  *  spanning `rows` (1 unless set) of 3. `minH` is its height in px when the page stacks (240
@@ -59,13 +64,6 @@ export function placeProps(p: Place): { className: string; style: React.CSSPrope
   };
 }
 
-/** Panels enter top-left first, row by row, a few ms apart. */
-export const entranceDelay = (p: Place) => ((p.row - 1) * GRID_COLS + (p.col - 1)) * 6;
-
-// Sized to the viewport below the header (AppHeader writes --app-header-h). svh, not dvh: dvh
-// resizes as a phone's address bar slides, which would re-lay the grid while scrolling.
-const FIT_FRAME = "fit:h-[calc(100svh-var(--app-header-h))] fit:grid fit:grid-rows-[auto_auto_minmax(0,1fr)] fit:overflow-hidden";
-
 export function OneScreenShell({ fit, bar, filters, children }: {
   /** An Overview tab: one screen on a desktop. Table tabs pass false and scroll as pages do. */
   fit: boolean;
@@ -75,37 +73,36 @@ export function OneScreenShell({ fit, bar, filters, children }: {
   filters: React.ReactNode;
   children: React.ReactNode;
 }) {
-  // While an overview is on one screen the AI Analyst's launcher docks at the end of the
-  // PageBar (AiFloater, `onescreen:`), off the bottom-right panel it would otherwise cover.
-  useEffect(() => {
-    if (!fit) return;
-    const root = document.documentElement;
-    root.dataset.onescreen = "fit";
-    return () => { delete root.dataset.onescreen; };
-  }, [fit]);
+  return <PageFrame fit={fit} width="full" bar={bar} filters={filters}>{children}</PageFrame>;
+}
 
+/** A panel that holds a Notice in its own place, so its neighbours keep drawing and the grid keeps
+ *  its shape: the error (with Try again) when its answer failed, the empty state when there is
+ *  nothing to draw. */
+export function PanelNotice({ place, title, children }: { place: Place; title: string; children: React.ReactNode }) {
+  const p = placeProps(place);
   return (
-    <div className={`-m-4 md:-m-6 px-4 md:px-5 py-3 flex flex-col gap-y-2 min-h-[calc(100svh-var(--app-header-h))] ${fit ? FIT_FRAME : ""}`}
-      style={{ background: PAGE }}>
-      <LedgerStyles />
-      {bar}
-      {filters}
-      <div className={fit ? "fit:min-h-0" : undefined}>{children}</div>
-    </div>
+    <section aria-label={title} className={`${p.className} flex flex-col gap-3 overflow-auto rounded-card border border-rule bg-surface p-4`} style={p.style}>
+      <h2 className="text-body-sm font-semibold text-ink">{title}</h2>
+      {children}
+    </section>
   );
 }
 
 export function PanelSkeleton({ place }: { place: Place }) {
   const p = placeProps(place);
-  return <div aria-hidden="true" className={`${p.className} rounded-[20px] animate-pulse`} style={{ ...p.style, background: SKELETON }} />;
+  return <div aria-hidden="true" className={`${p.className} rounded-card bg-skeleton animate-pulse`} style={p.style} />;
 }
 
 /** How an answer still on screen while a new one loads is drawn: dimmed (with aria-busy on it). */
 export const staleStyle = (stale: boolean): React.CSSProperties => ({ opacity: stale ? 0.6 : 1, transition: "opacity .2s ease" });
 
-export function OneScreenGrid({ ariaLabel, loading = false, stale = false, skeleton = [], children }: {
+export function OneScreenGrid({ ariaLabel, loading = false, stale = false, skeleton = [], rows, children }: {
   /** What the grid shows, for screen readers: "Formulary compliance, KR Bangalore, Aug-26". */
   ariaLabel: string;
+  /** The three rows' heights in fit mode, when they are not equal (a short row of headline
+   *  figures above two of charts): a grid-template-rows value. */
+  rows?: string;
   /** No answer yet: the skeleton's places are drawn instead of the panels. */
   loading?: boolean;
   /** A new answer is loading while the last one stays on screen, dimmed. */
@@ -116,9 +113,31 @@ export function OneScreenGrid({ ariaLabel, loading = false, stale = false, skele
 }) {
   return (
     <div role="region" aria-label={ariaLabel} aria-busy={loading || stale || undefined}
-      className="grid gap-3 grid-cols-1 md:grid-cols-2 md:grid-flow-dense fit:grid-cols-12 fit:grid-rows-3 fit:h-full fit:min-h-0"
-      style={staleStyle(stale)}>
+      className="grid gap-3 md:gap-4 grid-cols-1 md:grid-cols-2 md:grid-flow-dense fit:grid-cols-12 fit:[grid-template-rows:var(--grid-rows,repeat(3,minmax(0,1fr)))] fit:h-full fit:min-h-0"
+      style={{ ...staleStyle(stale), ...(rows ? { "--grid-rows": rows } : {}) } as React.CSSProperties}>
       {loading ? skeleton.map((p) => <PanelSkeleton key={`${p.row}-${p.col}`} place={p} />) : children}
+    </div>
+  );
+}
+
+/** A band of chart panels at the top of a tab that scrolls (its tables below): the overviews'
+ *  twelve columns from 1280px wide whatever the screen's height (a scroll grid), `rows` rows each
+ *  `height` px tall; narrower, the same panels stack one or two abreast in DOM order, as on the
+ *  overviews. */
+export function ChartBand({ ariaLabel, height, rows = 1, stale = false, children }: {
+  ariaLabel: string;
+  /** Each row's height, px. */
+  height: number;
+  rows?: number;
+  /** A new answer is loading while the last one stays on screen, dimmed. */
+  stale?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div role="region" aria-label={ariaLabel} aria-busy={stale || undefined} data-scroll-grid=""
+      className="grid gap-3 md:gap-4 grid-cols-1 md:grid-cols-2 md:grid-flow-dense scrollgrid:grid-cols-12 scrollgrid:[grid-template-rows:var(--band-row)]"
+      style={{ ...staleStyle(stale), "--band-row": `repeat(${rows}, ${height}px)` } as React.CSSProperties}>
+      {children}
     </div>
   );
 }

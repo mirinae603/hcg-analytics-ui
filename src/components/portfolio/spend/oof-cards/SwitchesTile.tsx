@@ -35,7 +35,7 @@ export function SwitchTable({ rows, caption, context, empty }: { rows: OofSwitch
       label: "Brand bought → suggested brand", align: "left", wrap: true, render: ({ r }) => (
         <span className="block min-w-0">
           <span className="block font-semibold" style={{ color: INK }} title={`${brandOf(r)} (${r.material})`}>{brandOf(r)}</span>
-          <span className="block text-[11px] font-normal" style={{ color: SUB }}>
+          <span className="block text-meta font-normal" style={{ color: SUB }}>
             → <span style={{ color: INK }}>{switchOf(r)}</span>{r.minor_group ? ` · ${r.minor_group}` : ""}
           </span>
         </span>
@@ -104,7 +104,7 @@ export function SwitchesTile({ c, place }: { c: Ctx; place: Place }) {
   const source = !c.estimated.length && all.some((r) => r.estimated) ? OOF_SOURCE.estimate : c.source;
   return (
     <>
-      <ChartPanel id="brands" title={title} context={c.context} accent={BRAND_COL} place={place} source={source}
+      <ChartPanel id="brands" title={title} accent={BRAND_COL} place={place} source={source}
         label={[
           title, c.context,
           ...all.slice(0, SAID).map((r, i) => `${i + 1}. ${brandOf(r)}, switch to ${switchOf(r)} (${sourceText(r)}): ${lakhs(r.margin_loss)} missed${shareText(r) ? `, ${shareText(r)}` : ""}`),

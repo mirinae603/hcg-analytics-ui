@@ -15,7 +15,7 @@ import { isNum, lakhs, pct, rupeesExact } from "@/components/portfolio/ledger/fo
 import { LinkButton } from "../../formulary/parts";
 import type { Filters, Meta, Overview, View } from "../api";
 import { topTitle } from "../shared";
-import { BRAND_COL, PROPOSED_COL, WORDS, MethodTab, filterChips, type Scope } from "./context";
+import { BRAND_COL, WORDS, MethodTab, filterChips, type Scope } from "./context";
 import { SPEND_PAGE } from "../DataTable";
 import { DownloadCsv, type CsvColumn } from "@/components/portfolio/table/DownloadCsv";
 
@@ -53,7 +53,7 @@ export function TopBrandsTile({ d, meta, filters, scope, place, onOpen }: {
 
   return (
     <>
-      <ChartPanel id="brands" title={title} context={`brand used → ${w.sug} brand · ${num(d.headline.brands)} brands in all`} accent={BRAND_COL} place={place}
+      <ChartPanel id="brands" title={title} context={`${num(d.headline.brands)} brands in all`} accent={BRAND_COL} place={place}
         label={label} onOpen={() => drawer.show("top")} onInfo={() => drawer.show("method")}>
         <RankBars rows={rows} format={lakhs} color={BRAND_COL} ariaLabel={`${w.loss} by brand, largest first`} />
       </ChartPanel>
@@ -102,22 +102,22 @@ function TopTable({ d, context, onAll }: { d: Overview; context: string; onAll: 
       <DownloadCsv rows={ranked} columns={csv} page={SPEND_PAGE} caption={`${topTitle(rows.length, WHAT)}, ${context}`} />
       {!rows.length ? <p className="text-[12px]" style={{ color: SUB }}>Nothing in this selection.</p> : (
         <div className="overflow-x-auto -mx-1"><div className="flex flex-col" style={{ minWidth: 820 }}>
-          <div className="grid gap-3 px-2 pb-2 text-[10px] font-semibold uppercase" style={{ gridTemplateColumns: cols, color: SUB, letterSpacing: ".06em", borderBottom: `1px solid ${RULE}` }}>
+          <div className="grid gap-3 px-2 pb-2 text-meta font-semibold" style={{ gridTemplateColumns: cols, color: SUB, borderBottom: `1px solid ${RULE}` }}>
             <span>#</span><span>Brand used → {w.sug} brand</span><span className="text-right">Qty</span>
             <span className="text-right">{w.actual}</span><span className="text-right">{w.proposed}</span><span className="text-right">{w.loss}</span>
             <span className="text-right">{w.pct}</span><span className="text-right">Share</span>
           </div>
           {rows.map((r, i) => (
             <div key={r.material} className="grid items-baseline gap-3 px-2 py-[7px] text-[12px] tabular-nums" style={{ gridTemplateColumns: cols, borderBottom: `1px solid ${LINE}` }}>
-              <span className="text-[11px]" style={{ color: SUB }}>{i + 1}</span>
+              <span className="text-meta" style={{ color: SUB }}>{i + 1}</span>
               <span className="min-w-0">
                 <span className="block font-semibold truncate" style={{ color: INK }} title={`${brandOf(r)} (${r.material})`}>{brandOf(r)}</span>
-                <span className="block truncate text-[11px]" style={{ color: SUB }}>→ <span style={{ color: PROPOSED_COL, fontWeight: 600 }}>{suggestedOf(r)}</span></span>
+                <span className="block truncate text-meta" style={{ color: SUB }}>→ <span style={{ color: INK, fontWeight: 600 }}>{suggestedOf(r)}</span></span>
               </span>
               <span className="text-right" style={{ color: SUB }}>{num(r.qty)}</span>
               <span className="text-right" style={{ color: INK }}>{rupeesExact(r.used_value)}</span>
               <span className="text-right" style={{ color: SUB }}>{rupeesExact(r.suggested_value)}</span>
-              <span className="text-right font-bold" style={{ color: INK }}>{rupeesExact(r.saving_missed)}</span>
+              <span className="text-right font-semibold" style={{ color: INK }}>{rupeesExact(r.saving_missed)}</span>
               <span className="text-right" style={{ color: SUB }}>{pct(r.saving_pct)}</span>
               <span className="text-right" style={{ color: INK }}>{pct(r.share_of_total_pct, 1)}</span>
             </div>

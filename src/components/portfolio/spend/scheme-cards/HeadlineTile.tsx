@@ -42,7 +42,7 @@ export function HeadlineTile({ d, scope, place, drawer }: {
     : `${w.bridge}, ${scope.context}. ${empty}`;
 
   return (
-    <ChartPanel id="headline" title={w.bridge} context={scope.context} icon={TbBuildingHospital} place={place} label={label}
+    <ChartPanel id="headline" title={w.bridge} icon={TbBuildingHospital} place={place} label={label}
       onOpen={() => drawer.show("summary")} onInfo={() => drawer.show("method")}>
       {any ? (
         <Waterfall ariaLabel={`${w.actual} − ${w.loss} = ${w.proposed}`} format={lakhs}

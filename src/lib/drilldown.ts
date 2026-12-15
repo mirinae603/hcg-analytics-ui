@@ -57,7 +57,7 @@ export const DRILL: Record<string, DrillCfg> = {
   // Inventory — every one of these is a bucket the user wants to open.
   'current-stock-value':    { dim: 'material_group',      by: 'material',       label: 'items' },
   // NOT 'aging_category'. /kpi/inventory-aging ignores group_by and returns 50 RAW
-  // MATERIAL rows (25 of them labelled "0-30"), so ApexKpiChart's 1:1 slice mapping
+  // MATERIAL rows (25 of them labelled "0-30"), so the generic page's 1:1 slice mapping (ledger/cfgChart)
   // would drill a bar drawn at Rs 40.55 L into the whole Rs 29.58 Cr band — a 73x
   // overstatement, delivered confidently. Unreachable today only because every
   // inventory KPI routes to a BESPOKE component (InventoryAgingDetail binds its own

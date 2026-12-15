@@ -18,7 +18,8 @@ import { DrawerSection } from "@/components/portfolio/ledger/DetailDrawer";
 import { SUB } from "@/components/portfolio/ledger/kit";
 import { isNum, pct } from "@/components/portfolio/ledger/format";
 import { F_COL, NF_COL, OOF_COL } from "@/components/portfolio/formulary/parts";
-import { ExactTable, MethodText, PAGES, Segmented, sizeExact, unitName, type ExecCtx } from "./shared";
+import Segmented from "@/components/hcg/Segmented";
+import { ExactTable, MethodText, PAGES, sizeExact, unitName, type ExecCtx } from "./shared";
 import type { UnitRow } from "./api";
 
 /** The split's three parts, by the UnitRow share each one is, in the bar's order. */
@@ -70,7 +71,7 @@ export function MixView({ c }: { c: ExecCtx }) {
       <DrawerSection title="Each unit as 100%" note={`Drug consumption ${c.units ? "in units sold" : "at cost"}; the three figures after each bar are its shares (${ASIDE_HEAD}). Select a row to show that hospital.`}>
         <div className="flex items-center gap-2 mb-2">
           <Segmented label="Order the units" value={order} options={ORDERS} onChange={setOrder} />
-          {left > 0 && <span className="ml-auto text-[11px]" style={{ color: SUB }}>+{left} with no drug consumption</span>}
+          {left > 0 && <span className="ml-auto text-meta" style={{ color: SUB }}>+{left} with no drug consumption</span>}
         </div>
         <StackBars segments={SEGMENTS} rows={rows} onRow={(key) => { const u = byKey.get(key); if (u) c.select(u); }}
           format={(v) => pct(v, 1)} asideWidth={112} labelWidth={220} maxHeight={480}

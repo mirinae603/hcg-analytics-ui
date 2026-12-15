@@ -7,7 +7,7 @@
 // (table/exportCsv exportAll), which asks the server for every row.
 import React from "react";
 import { TbDownload } from "react-icons/tb";
-import { INK } from "@/components/portfolio/ledger/kit";
+import { buttonClass } from "@/components/hcg/Button";
 import { csvName, exactCsv, type ExactColumn } from "@/components/portfolio/executive/shared";
 import { saveBlob } from "./exportCsv";
 
@@ -26,18 +26,23 @@ export function tableCsvName(page: string, caption: string): string {
   return `${page} - ${csvName(caption).slice(executive.length)}`;
 }
 
+/** The one "Download CSV" control above a table (DESIGN.md table toolbar: Export is a quiet
+ *  button, not a link): the link pill, 30px with 12px words and the rule border, at the table's
+ *  top right. `caption` names the table for a screen reader. */
+export function CsvButton({ caption, onClick }: { caption: string; onClick: () => void }) {
+  return (
+    <div className="flex justify-end mb-2">
+      <button type="button" onClick={onClick} aria-label={`Download CSV: ${caption}`} className={buttonClass("link-pill")}>
+        <TbDownload size={13} aria-hidden="true" />Download CSV
+      </button>
+    </div>
+  );
+}
+
 /** The download button above a table: `page` is the page's name ("Spend analysis"), `caption`
  *  says what the rows are and for which selection. Nothing to download, no button. */
 export function DownloadCsv<T>({ rows, columns, page, caption }: { rows: T[]; columns: CsvColumn<T>[]; page: string; caption: string }) {
   if (!rows.length) return null;
   const download = () => saveBlob(new Blob([exactCsv(rows, columns)], { type: "text/csv;charset=utf-8" }), tableCsvName(page, caption));
-  return (
-    <div className="flex justify-end mb-1">
-      <button type="button" onClick={download} aria-label={`Download CSV: ${caption}`}
-        className="inline-flex items-center gap-1 text-[11.5px] font-semibold rounded hover:underline focus-visible:outline focus-visible:outline-2"
-        style={{ color: INK }}>
-        <TbDownload size={13} aria-hidden="true" />Download CSV
-      </button>
-    </div>
-  );
+  return <CsvButton caption={caption} onClick={download} />;
 }

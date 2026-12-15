@@ -10,36 +10,38 @@
 // its sparkline, the change, and up to two lines of notes. Tile titles are short, to fit a sixth
 // of the screen; the drawer carries the full name (the API's label). The (i) is left off these
 // tiles for the same reason: their drawer opens on Detail and has the Method tab beside it. The
-// notes say what else the figure needs to be read right: the total missed's three parts (D2: it
-// is never shown without them; its drawer lists them too), a budget status, what the figure is
-// counted in on the Quantity basis, that it is counted on purchases (or includes them), and the
-// server's tag (the margin %'s lines with no cost price). They wrap between notes, never inside
-// one, and the tile's tooltip has them all.
+// notes say what else the figure needs to be read right: a budget status, what the figure is
+// counted in on the Quantity basis, and the server's tag (the margin %'s lines with no cost
+// price). They wrap between notes, never inside one, and the tile's tooltip has them all. The
+// total missed's three parts and where a figure is counted (sales lines, purchases) are said once,
+// in the drawer's key figures and its source badge: the margin bridge on the same screen already
+// draws the three parts (The Say It Once Rule, 14-12-2026).
 //
 // Each tile is the "Current stock value" page's KPI card: an icon chip beside the title as a grey
-// label, the figure big, bold and tight in charcoal, the change as a tinted pill, the sparkline in
-// the coral. The first tile, sales, is that page's dark hero card.
+// label, the figure big, bold and tight in charcoal, the change as a tinted pill, the chip and the
+// sparkline in the KPI's family (shared KPI_CHIP). The first tile, sales, is the screen's first figure (hero: the same white tile).
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { IconType } from "react-icons";
 import { TbPercentage, TbPill, TbReceipt2, TbReportMoney, TbShieldCheck, TbTrendingDown } from "react-icons/tb";
-import { ChartPanel, LinkButton, ON_DARK_SUB, PanelPart, usePanel } from "@/components/portfolio/ledger/panel";
+import { ChartPanel, LinkButton, PanelPart, usePanel } from "@/components/portfolio/ledger/panel";
 import type { Place } from "@/components/portfolio/ledger/onescreen";
 import DetailDrawer, { DrawerSection, KeyFigures, useDrawer, type DrawerCtl, type KeyFigure } from "@/components/portfolio/ledger/DetailDrawer";
 import { DeltaChip, deltaText, type DeltaProps } from "@/components/portfolio/ledger/KpiCard";
 import { Sparkline } from "@/components/portfolio/ledger/sparkline";
 import { useWidth } from "@/components/portfolio/ledger/minis";
-import { CORAL, CORAL_SOFT, INK, SUB } from "@/components/portfolio/ledger/kit";
-import { STATUS_INK, STATUS_LABEL, WITHIN_PTS, sourceNote, type SourceOf, type SourceSpec } from "@/components/portfolio/ledger/status";
+import { FILL, INK, SUB } from "@/components/portfolio/ledger/kit";
+import { STATUS_INK, STATUS_LABEL, WITHIN_PTS, type SourceOf, type SourceSpec } from "@/components/portfolio/ledger/status";
 import { isNum, lakhs, pct, pts, rupeesExact, withSign } from "@/components/portfolio/ledger/format";
 import { LOSS_COL, OOF_COL } from "@/components/portfolio/spend/shared";
-import { ExactTable, HowBuilt, KPI_COL, KPI_PAGE, MethodText, QUANTITY, QUANTITY_LC, RUPEES_ONLY, filterChips, inSelection, kpiExact, kpiShort, type ExecCtx } from "./shared";
+import { ExactTable, HowBuilt, KPI_CHIP, KPI_COL, KPI_PAGE, MethodText, QUANTITY, QUANTITY_LC, RUPEES_ONLY, filterChips, inSelection, kpiExact, kpiShort, type ExecCtx } from "./shared";
 import type { BridgeStep, FigureSource, Kpi, KpiKey, SparkRow } from "./api";
 
-/** A tile's title, short enough for a sixth of the screen (the header gives a title 70% of it).
+/** A tile's title, short enough for a sixth of the screen beside its icon chip at 1280px; the
+ *  drawer and the screen-reader label carry the API's full name ("Revenue (MRP)").
  *  The total missed is "Total missed", not "Margin missed": that is the Spend summary's name for
  *  cash & TPA plus out of formulary, without the scheme saving this total also holds. */
 const SHORT: Record<KpiKey, string> = {
-  sales: "Revenue (MRP)", margin_pct: "Margin %", compliance: "Compliance", oof_share: "Out of formulary",
+  sales: "Revenue", margin_pct: "Margin %", compliance: "Compliance", oof_share: "OOF share",
   losses: "Total missed", extra_paid: "Extra paid",
 };
 /** Each tile's icon chip. */
@@ -73,23 +75,12 @@ const SOURCE_WORDS: Record<FigureSource, string> = { sales: "sales lines", purch
 /** "on sales lines", "on purchases", or "on sales lines + purchases" for the total missed. */
 const countedOn = (k: Kpi) => `on ${sourcesOf(k).map((s) => SOURCE_WORDS[s]).join(" + ")}`;
 const onPurchases = (k: Kpi) => sourcesOf(k).includes("purchases");
-/** The tile's source word: "purchases", or "incl. purchases" beside sales lines (never "+ …",
- *  which would read as an amount added to the figure). */
-const purchasesBadge = (k: Kpi) => (sourcesOf(k).length > 1 ? "incl. purchases" : "purchases");
 
 /** The total missed's three parts — cash & TPA, scheme, out of formulary. The bridge's steps
  *  between its two totals are the same three section headlines (D2, D3), so they are read from
  *  there; a part whose section has no figures for the selection is left out (the note says so). */
 const PART_SHORT: Record<string, string> = { cash: "Cash & TPA", scheme: "Scheme", oof: "OOF" };
 const partsOf = (c: ExecCtx): BridgeStep[] => c.d.bridge.steps.filter((s) => s.kind === "delta" && isNum(s.value));
-/** A part on the tile at its total's precision: whole lakhs when the total prints whole lakhs
- *  (₹ 100 L and over), so the parts visibly add up to it and the three fit a narrow tile; else as
- *  lakhs() prints it. Its drawer has every part exactly. */
-function partShort(v: number | null, total: number | null): string {
-  if (!isNum(v) || !isNum(total) || Math.abs(total) < 1e7 || Math.abs(v) < 1e5) return lakhs(v);
-  const whole = Math.round(Math.abs(v) / 1e5).toLocaleString("en-IN");
-  return `${v < 0 ? "−" : ""}₹ ${whole} L`;
-}
 /** The status words a tile has room for (STATUS_LABEL has the long forms, for the name). */
 const STATUS_SHORT = { met: "Met budget", within: `Within ${WITHIN_PTS} pts`, below: "Below budget" } as const;
 
@@ -134,12 +125,14 @@ function noChange(c: ExecCtx, k: Kpi): string {
 // A layout effect measures before the first paint; on the server there is no layout to read.
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
-/** NOTES_LINES lines of notes: the ones the tile must print, then as many of the rest as still
- *  fit, measured as drawn (a note is never cut, and one that does not fit is left to the tooltip,
- *  which has them all). The fit is worked out again when the width, the notes or the page's
- *  fonts change (a web font that arrives after the first measure sets the words narrower). */
+/** NOTES_LINES lines of notes, in the meta role (12px): the ones the tile must print, then as
+ *  many of the rest as still fit, measured as drawn (a note is never cut). Notes that do not fit
+ *  are counted on the face ("+1 more") and listed in the tile's drawer, which every tile opens:
+ *  never only in a hover title. The fit is worked out again when the width, the notes or the
+ *  page's fonts change (a web font that arrives after the first measure sets the words narrower). */
 const NOTES_LINES = 2;
-function Notes({ notes, dark = false }: { notes: Note[]; dark?: boolean }) {
+const NOTE_LINE_H = 16;
+function Notes({ notes }: { notes: Note[] }) {
   const ref = useRef<HTMLParagraphElement>(null);
   const [box, w] = useWidth<HTMLDivElement>(0);
   const [fonts, setFonts] = useState(0);
@@ -159,21 +152,25 @@ function Notes({ notes, dark = false }: { notes: Note[]; dark?: boolean }) {
   useIsoLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const over = el.scrollHeight > el.clientHeight + 1;
+    // Too tall (more lines than NOTES_LINES) or too wide (one note longer than the tile: it never
+    // wraps inside itself, so it would be cut at the edge).
+    const over = el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
     if (over && shown > kept) setFit({ sig, shown: shown - 1 });
     else if (fit.sig !== sig) setFit({ sig, shown });
   });
   const list = [...notes.filter((n) => n.keep), ...notes.filter((n) => !n.keep)].slice(0, Math.max(kept, shown));
+  const more = notes.length - list.length;
   return (
     <div ref={box} className="flex-shrink-0 min-w-0">
       {/* Each note keeps its words together; the line breaks between notes, never before a dot. */}
-      <p ref={ref} className="text-[11px] leading-[13px] overflow-hidden" style={{ color: dark ? ON_DARK_SUB : SUB, maxHeight: NOTES_LINES * 13 }} title={notes.map((n) => n.text).join(" · ")}>
+      <p ref={ref} className="text-meta overflow-hidden" style={{ color: SUB, lineHeight: `${NOTE_LINE_H}px`, maxHeight: NOTES_LINES * NOTE_LINE_H }}>
         {list.map((n, i) => (
           <React.Fragment key={n.key}>
-            <span className="whitespace-nowrap" title={n.title}>{n.node ?? n.text}{i < list.length - 1 ? " ·" : ""}</span>
-            {i < list.length - 1 ? " " : null}
+            <span className="whitespace-nowrap" title={n.title}>{n.node ?? n.text}{i < list.length - 1 || more > 0 ? " ·" : ""}</span>
+            {i < list.length - 1 || more > 0 ? " " : null}
           </React.Fragment>
         ))}
+        {more > 0 && <span className="whitespace-nowrap font-semibold">+{more} more</span>}
       </p>
     </div>
   );
@@ -187,55 +184,47 @@ const sparkOf = (c: ExecCtx, rows: SparkRow[]) =>
  *  parts, a budget status). */
 type Note = { key: string; text: string; node?: React.ReactNode; title?: string; keep?: boolean };
 
-/** The notes a tile prints, most needed first: the total missed's parts, a budget status, what
- *  the figure is counted in on the Quantity basis, where it is counted when that is purchases,
- *  and the server's tag. */
+/** The notes a tile prints, most needed first: a budget status, what the figure is counted in on
+ *  the Quantity basis, and the server's tag. The budget itself is the sparkline's dashed line and
+ *  its label, so the status note names it only in its tooltip. */
 function notesOf(c: ExecCtx, k: Kpi): Note[] {
-  const parts = k.key === "losses" ? partsOf(c) : [];
   const status = k.status ?? null;
   const basisTag = !c.units ? null : inRupees(k) ? RUPEES_ONLY : onQuantity(c, k) ? `on ${QUANTITY_LC}` : null;
   return [
-    ...parts.map((s): Note => {
-      const name = PART_SHORT[s.key] ?? s.label;
-      const figure = partShort(s.value, k.value);
-      return {
-        key: s.key, text: `${name} ${figure}`, keep: true, title: `${s.label}: ${rupeesExact(s.value)}, ${s.source === "purchases" ? "on purchases (goods receipts)" : "on sales lines"}`,
-        node: <>{name} <b className="font-semibold" style={{ color: "var(--hcg-note-ink)" }}>{figure}</b></>,
-      };
-    }),
     ...(status ? [{
-      key: "status", keep: true, text: `${STATUS_SHORT[status]}${isNum(k.target) ? ` · budget ${pct(k.target, 0)}` : ""}`,
-      node: <><span className="font-semibold" style={{ color: STATUS_INK[status] }}><span aria-hidden="true">● </span>{STATUS_SHORT[status]}</span>{isNum(k.target) ? ` · budget ${pct(k.target, 0)}` : ""}</>,
+      key: "status", keep: true, text: STATUS_SHORT[status],
+      title: `${STATUS_LABEL[status]}${isNum(k.target) ? ` · budget ${pct(k.target, 0)}` : ""}`,
+      node: <span className="font-semibold" style={{ color: STATUS_INK[status] }}><span aria-hidden="true">● </span>{STATUS_SHORT[status]}</span>,
     }] : []),
     ...(basisTag ? [{ key: "basis", text: basisTag, node: <span className="font-semibold">{basisTag}</span> }] : []),
-    ...(onPurchases(k) ? [{ key: "source", text: purchasesBadge(k), title: sourceNote(sourceOf(c, k)) }] : []),
     ...(k.tag ? [{ key: "tag", text: k.tag }] : []),
   ];
 }
 
 /** A tile's face: the figure and its sparkline, the change, the notes. Reads the body's size from
  *  the panel to size the figure. */
-function KpiFace({ c, k, hero }: { c: ExecCtx; k: Kpi; hero: boolean }) {
+function KpiFace({ c, k }: { c: ExecCtx; k: Kpi }) {
   const size = usePanel()?.size ?? { w: 0, h: 0 };
   const fs = figureSize(size.w, size.h);
   const delta = deltaOf(c, k);
   const notes = notesOf(c, k);
   const target = isNum(k.target) ? { value: k.target, label: `Budget ${pct(k.target, 0)}` } : null;
   return (
-    <div className="flex flex-col h-full min-h-0 gap-[3px]" style={{ "--hcg-note-ink": hero ? "#fff" : INK } as React.CSSProperties}>
-      {/* The figure keeps its full width; its months fill the room beside it. */}
+    <div className="flex flex-col h-full min-h-0 gap-[3px]">
+      {/* The figure keeps its full width; its months fill the room beside it, and give way (never
+          cut at the tile's edge) where a 1280px screen leaves little. */}
       <div className="flex items-center gap-2 min-w-0 flex-shrink-0" style={{ height: Math.max(26, fs) }}>
-        <span className="font-bold tabular-nums leading-none flex-shrink-0" style={{ fontSize: fs, color: hero ? "#fff" : INK, letterSpacing: "-.025em" }}>{kpiShort(k, k.value)}</span>
-        <PanelPart className="h-full min-w-[36px]">
-          <Sparkline points={sparkOf(c, k.spark)} format={(v) => kpiShort(k, v)} color={hero ? CORAL_SOFT : CORAL} target={target}
+        <span className="font-semibold tabular-nums leading-none flex-shrink-0" style={{ fontSize: fs, color: INK, letterSpacing: "-.02em" }}>{kpiShort(k, k.value)}</span>
+        <PanelPart className="h-full min-w-0">
+          <Sparkline points={sparkOf(c, k.spark)} format={(v) => kpiShort(k, v)} color={FILL[KPI_CHIP[k.key]]} target={target}
             ariaLabel={`${nameOf(c, k)} by month`} />
         </PanelPart>
       </div>
       {/* A fixed line height keeps the chip at 22px, whatever the page's. */}
       <div className="flex items-center min-w-0 h-[22px] leading-[14px] flex-shrink-0">
-        {delta ? <DeltaChip {...delta} dark={hero} /> : <span className="text-[11px] truncate" style={{ color: hero ? ON_DARK_SUB : SUB }}>{noChange(c, k)}</span>}
+        {delta ? <DeltaChip {...delta} /> : <span className="text-meta truncate" style={{ color: SUB }}>{noChange(c, k)}</span>}
       </div>
-      {notes.length > 0 && <Notes notes={notes} dark={hero} />}
+      {notes.length > 0 && <Notes notes={notes} />}
     </div>
   );
 }
@@ -258,8 +247,8 @@ export function KpiTile({ c, k, place, hero = false }: { c: ExecCtx; k: Kpi; pla
   ].filter(Boolean).join(", ");
   return (
     <>
-      <ChartPanel id={`kpi-${k.key}`} title={title} icon={ICON[k.key]} hero={hero} place={place} label={label} onOpen={() => dr.show("detail")}>
-        <KpiFace c={c} k={k} hero={hero} />
+      <ChartPanel id={`kpi-${k.key}`} title={title} icon={ICON[k.key]} chip={KPI_CHIP[k.key]} hero={hero} place={place} label={label} onOpen={() => dr.show("detail")}>
+        <KpiFace c={c} k={k} />
       </ChartPanel>
       <KpiDrawer c={c} k={k} dr={dr} />
     </>
@@ -273,6 +262,7 @@ function KpiDrawer({ c, k, dr }: { c: ExecCtx; k: Kpi; dr: DrawerCtl }) {
   const isPct = k.unit === "pct";
   const all = c.d.scope.month === "ALL";
   const name = nameOf(c, k);
+  const notes = notesOf(c, k);
   // The change from the month before in the list: points for a %, else the amount itself (the
   // tile's chip gives an amount's change as a % of the month before instead).
   const diff = (r: SparkRow) => {
@@ -307,6 +297,14 @@ function KpiDrawer({ c, k, dr }: { c: ExecCtx; k: Kpi; dr: DrawerCtl }) {
           key: "detail", label: "Detail", render: () => (
             <>
               <DrawerSection title="Key figures"><KeyFigures figures={figures} /></DrawerSection>
+              {notes.length > 0 && (
+                // Every note the tile carries, including the ones its face had no room for.
+                <DrawerSection title="On the tile">
+                  <ul className="space-y-1 text-body-sm" style={{ color: INK }}>
+                    {notes.map((n) => <li key={n.key}>{n.title ?? n.text}</li>)}
+                  </ul>
+                </DrawerSection>
+              )}
               <DrawerSection title="Every month" note={`Every month ${sourcesOf(k).every((s) => s === "purchases") ? "the purchase analysis" : "its section"} holds; shaded = your selection. The change is from the month before in the list, ${isPct ? "in points" : `as an amount (the tile gives it as a % of the month before)`}.${spanNote}`}>
                 <ExactTable rows={rows} rowKey={(r) => r.period} caption={`${name} by month, ${c.where}`}
                   selected={(r) => inSelection(c, r.period)}
@@ -329,7 +327,7 @@ function KpiDrawer({ c, k, dr }: { c: ExecCtx; k: Kpi; dr: DrawerCtl }) {
                 <p>The change is against {c.prevLabel ?? "the previous month with sales"}, the previous month with sales, for every KPI alike: {isPct ? "a % changes in points" : "an amount changes as a % of the month before"}. Its colour says whether the move is good news for this figure ({k.good_when === "up" ? "up is better" : "down is better"}); a move smaller than the chip&apos;s threshold reads as no change.</p>
                 {isNum(k.target) && <p>The budget is HCG&apos;s for this unit (its PAN MIS). Met when the figure prints at or above it (HCG&apos;s MIS prints whole %), within when up to {WITHIN_PTS} pts below that, below beyond it.</p>}
                 <p>The sparkline is every month the figure&apos;s own section holds ({rows.length} {rows.length === 1 ? "month" : "months"} here), on a range fitted to them: it shows the shape, not the size. The dot is the month selected.</p>
-                {k.key === "losses" && <p>The total missed is the three parts HCG reads separately — the cash &amp; TPA margin missed, the scheme saving missed and the out-of-formulary margin missed — each its own section&apos;s headline, added up; the tile and the key figures list them. The first two are counted on HIS sales lines and out of formulary on purchases (goods receipts), so the tile says the total includes purchases. The Spend summary&apos;s &quot;margin missed&quot; leaves the scheme saving out, so it is smaller.</p>}
+                {k.key === "losses" && <p>The total missed is the three parts HCG reads separately — the cash &amp; TPA margin missed, the scheme saving missed and the out-of-formulary margin missed — each its own section&apos;s headline, added up; the key figures list them, as the margin bridge beside the tiles draws them. The first two are counted on HIS sales lines and out of formulary on purchases (goods receipts), so the total includes purchases (the source badge says so). The Spend summary&apos;s &quot;margin missed&quot; leaves the scheme saving out, so it is smaller.</p>}
                 {k.tag && <p>&quot;{k.tag}&quot;: {k.key === "margin_pct" ? "sales lines whose cost price is blank in the HIS file count as cost 0, as HCG's sheet does, so their MRP is margin in full; the note above gives their MRP." : "as the note above says."}</p>}
                 {inRupees(k) && c.units && <p>This is {k.unit === "inr" ? "a money figure" : "a rupee ratio"}, so it stays in rupees on the {QUANTITY} basis ({RUPEES_ONLY}).</p>}
                 {onQuantity(c, k) && <p>On the {QUANTITY} basis this is worked out on units sold (tablets, vials and bottles added together) instead of drug cost, so it is not the rupee figure and is never judged against the budget.</p>}

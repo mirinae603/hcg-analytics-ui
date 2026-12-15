@@ -46,7 +46,7 @@ function PointsTable({ c, m }: { c: Ctx; m: Chosen }) {
       label: "Unit price", render: (p) => (
         <span className="inline-flex items-center justify-end gap-1.5">
           {p.unusually_low && (
-            <span className="text-[10px] font-semibold uppercase whitespace-nowrap" style={{ color: CHECK_COL, letterSpacing: ".06em" }}
+            <span className="text-meta font-semibold whitespace-nowrap" style={{ color: CHECK_COL }}
               title={c.checkLabel}>to check</span>
           )}
           <b>{unitPrice(p.unit_price)}</b>
@@ -137,7 +137,7 @@ export function ProductTile({ c, place }: { c: Ctx; place: Place }) {
   const m = c.d.molecule;
   if (!m) {
     return (
-      <ChartPanel id="product" title="Prices by supplier" context={c.context} accent={PRODUCT_COL} place={place}
+      <ChartPanel id="product" title="Prices by supplier" accent={PRODUCT_COL} place={place}
         label={`Prices by supplier, ${c.context}. The product picked was not bought in this selection.`}
         interactive onOpen={() => c.onOpen("products")}>
         <div className="flex flex-col items-start gap-2">
@@ -162,7 +162,7 @@ export function ProductTile({ c, place }: { c: Ctx; place: Place }) {
   const refLabel = `usual cheapest ${unitPrice(m.cheapest_price)}`;
   return (
     <>
-      <ChartPanel id="product" title={title} context={`${unitPrice(m.min_price)} to ${unitPrice(m.max_price)} · ${c.context}`} accent={PRODUCT_COL} place={place}
+      <ChartPanel id="product" title={title} context={`${unitPrice(m.min_price)} to ${unitPrice(m.max_price)}`} accent={PRODUCT_COL} place={place}
         legend={low > 0 ? [{ key: "check", label: c.checkLabel, color: CHECK_COL, shape: "dot" }] : undefined}
         label={[`${title}, ${c.context}`, `usual cheapest ${unitPrice(m.cheapest_price)}, dearest ${unitPrice(m.max_price)}, ${times(m.spread_ratio)} the usual cheapest`,
           `${lakhs(m.extra_paid)} paid above the usual cheapest`, ...vendors.map((v) => `${v.vendor_name}: ${lakhs(v.value)} paid, price index ${times(v.price_index)}`),

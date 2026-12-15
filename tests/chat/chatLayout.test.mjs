@@ -6,9 +6,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  CENTRED_MEDIA, TABBABLE, TEXTAREA_MAX_FLOATER_PX, TEXTAREA_MAX_PAGE_PX,
-  bindFocusTrap, bindMenuDismiss, composerPlacement, ctxLine, placeholderFor, showFollowUps, showThinkingLine,
-  stamp, starterLabel, trapTab, trustBadge,
+  CENTRED_MEDIA, STATUS_GAP_MS, TABBABLE, TEXTAREA_MAX_FLOATER_PX, TEXTAREA_MAX_PAGE_PX,
+  answerAnnouncement, bindFocusTrap, bindMenuDismiss, composerPlacement, COVERS_MAX, coversLine, ctxLine, evidenceViews, firstSentence,
+  launcherUnread, narrowColumns, partialNotice, placeholderFor, rowsShown, showFollowUps, showThinkingLine, sourcesLine,
+  stamp, starterLabel, statusDelay, trapTab, trustBadge, trustLine,
 } from "../../src/components/ai/chatLayout.ts";
 import { escEndsConversation } from "../../src/utils/voice/focus.ts";
 import { escCancelsDictation } from "../../src/utils/voice/dictation.ts";
@@ -338,7 +339,7 @@ test("the trap counts what Tab can reach, and skips what it cannot", () => {
 // element: the full page's phone-only header buttons showed at every width that way.
 // Only rules for elements no markup class can reach (markdown output, a pseudo-element)
 // may set it.
-const DISPLAY_ALLOWED = new Set([".ai-prose table", ".ai-caret > *:last-child::after"]);
+const DISPLAY_ALLOWED = new Set([".ai-caret > *:last-child::after"]);
 
 test("the chat's own stylesheets leave display to the markup's utilities", () => {
   const files = ["baseStyles.ts", "chatStyles.ts", "AiSessions.tsx"];
@@ -352,4 +353,110 @@ test("the chat's own stylesheets leave display to the markup's utilities", () =>
       assert.ok(DISPLAY_ALLOWED.has(selector), `${f}: "${selector}" sets display`);
     }
   }
+});
+
+// ── The sources line ─────────────────────────────────────────────────────────────────
+
+test("the sources line says how far the figures were checked, how many queries and how much is shown", () => {
+  const { trust, parts } = sourcesLine({ verified: "ok", queries: 2, note: "Showing top 50 of 214 rows." });
+  assert.equal([trust.text, ...parts].join(" · "), "Figures checked · 2 queries · Top 50 of 214 rows");
+  assert.equal(trust.tone, "good");
+  assert.deepEqual(sourcesLine({ verified: "canonical", queries: 1 }).parts, ["1 query"]);
+  assert.equal(sourcesLine({ verified: "canonical", queries: 1 }).trust.text, "Same as your dashboard");
+});
+
+test("a flagged answer says so in the watch tone; a failed or unchecked one claims nothing", () => {
+  assert.deepEqual([trustLine({ verified: "flagged" }).tone, trustLine({ verified: "flagged" }).text], ["watch", "Not every figure checked"]);
+  assert.equal(trustLine({ verified: "ok", error: true }), null);
+  assert.equal(trustLine({ verified: null }), null, "an answer saved before checks existed");
+  assert.deepEqual(sourcesLine({ queries: 0 }), { trust: null, parts: [] });
+});
+
+test("only a 'top N of M rows' note moves to the sources line", () => {
+  assert.equal(rowsShown("Showing the first 40 of 1,212 rows."), "Top 40 of 1,212 rows");
+  assert.equal(rowsShown("No catalog match — try a looser name."), null);
+  assert.equal(rowsShown(undefined), null);
+});
+
+test("Covers: the answer's filters, without the ranking's first entry", () => {
+  assert.equal(coversLine("top 50 vendors by spend; FY 2026-27; all hospitals; #1 = Vendor 1"), "top 50 vendors by spend · FY 2026-27 · all hospitals");
+  assert.equal(coversLine(undefined), "");
+});
+
+test("Covers reads the assistant's scope note as words, never as its working", () => {
+  // The model's own scope, as the orchestrator's present() asks for it.
+  assert.equal(coversLine("category = M065-INJECTIONS (injection drugs)"), "category M065-INJECTIONS (injection drugs)");
+  assert.equal(coversLine("vendor = Vendor 1"), "vendor Vendor 1");
+  assert.equal(coversLine("material 101313 Item A"), "material 101313 Item A");
+  assert.equal(coversLine("vendors ranked by price inconsistency; #1 = Vendor 2"), "vendors ranked by price inconsistency");
+  // A KPI answer's hint: "label — plant — category — k=v, k=v", company-wide when nothing narrowed it.
+  assert.equal(coversLine("Formulary compliance — month=Aug-26, view=hospital (company-wide)"), "Formulary compliance · month Aug-26 · view hospital · all hospitals");
+  assert.equal(coversLine("Drug spend — Unit A — M065-INJECTIONS — material_group='M065'"), "Drug spend · Unit A · M065-INJECTIONS · material group M065");
+  // The SQL fallback is the assistant's working: the Sources show the queries.
+  assert.equal(coversLine("previous query used sales filtered on: plant = 'HC01' AND month >= '2026-04-01'"), "");
+  assert.equal(coversLine("previous filters: plant IN ('HC01','HC02')"), "");
+  assert.equal(coversLine("top 10 items; plant IN ('HC01','HC02')"), "top 10 items", "a piece of SQL is left out");
+});
+
+test("Covers stops at a filter's end before COVERS_MAX characters", () => {
+  const long = Array.from({ length: 12 }, (_, i) => `filter number ${i + 1} on the answer`).join("; ");
+  const line = coversLine(long);
+  assert.ok(line.length <= COVERS_MAX + 2, `${line.length} characters`);
+  assert.match(line, /^filter number 1 on the answer · .* …$/);
+  assert.doesNotMatch(line, /filter number 12/);
+  const one = coversLine("x".repeat(300));
+  assert.equal(one.length, COVERS_MAX);
+  assert.ok(one.endsWith("…"));
+});
+
+// ── The evidence card ────────────────────────────────────────────────────────────────
+
+test("the evidence switch reads Chart | Table, chart first; several charts get a word each", () => {
+  assert.deepEqual(evidenceViews([["bar"]], 1).map((v) => v.label), ["Chart", "Table"]);
+  assert.deepEqual(evidenceViews([], 1).map((v) => v.label), ["Table"]);
+  assert.deepEqual(evidenceViews([["bar"], ["pie"], ["bar", "scatter"]], 1).map((v) => v.label), ["Bar", "Share", "Bar 2", "Table"]);
+});
+
+test("a narrow table pins the name with its code under it, and puts the measure next", () => {
+  // vendor code (id) · vendor (text) · spend (inr) · share (pct) · POs (num), measure = spend
+  assert.deepEqual(narrowColumns({ kinds: ["id", "text", "inr", "pct", "num"], hasCode: true, measure: 2 }), { lead: 1, sub: 0, rest: [2, 3, 4] });
+  // no name column: the code leads alone
+  assert.deepEqual(narrowColumns({ kinds: ["id", "inr", "num"], hasCode: true, measure: 1 }), { lead: 0, sub: null, rest: [1, 2] });
+  // no code: the first text column leads, the measure follows it
+  assert.deepEqual(narrowColumns({ kinds: ["num", "text", "inr"], hasCode: false, measure: 2 }), { lead: 1, sub: null, rest: [2, 0] });
+});
+
+test("a part that failed is said in plain words, the reference set apart", () => {
+  assert.deepEqual(partialNotice("A chart for this answer couldn't be drawn. (ref 3fa1c2d9)", { hasTable: true }),
+    { title: "The chart couldn't be drawn.", body: "The table has the same figures.", ref: "3fa1c2d9" });
+  assert.equal(partialNotice("A chart for this answer couldn't be drawn. (ref 3fa1c2d9)", { hasTable: false }).body, "The figures are in the answer above.");
+  const other = partialNotice("Part of this answer couldn't be completed, so a chart or table may be missing. (ref ab12)", { hasTable: false });
+  assert.equal(other.title, "Part of this answer couldn't be completed, so a chart or table may be missing.");
+  assert.equal(other.ref, "ab12");
+});
+
+// ── What a screen reader hears ───────────────────────────────────────────────────────
+
+test("the status region says a new step at most every two seconds", () => {
+  assert.equal(STATUS_GAP_MS, 2000);
+  assert.equal(statusDelay(0, 10_000), 0);
+  assert.equal(statusDelay(10_000, 10_500), 1500);
+  assert.equal(statusDelay(10_000, 12_000), 0);
+});
+
+test("a finished answer is announced with its first sentence, not its markdown or caveat", () => {
+  const md = "⚠️ _Some figures could not be checked._\n\nYour top vendor is **Vendor 1 at ₹12.88 Cr**, 10.9% of spend. The top five take 36.8%.";
+  assert.equal(firstSentence(md), "Your top vendor is Vendor 1 at ₹12.88 Cr, 10.9% of spend.");
+  assert.equal(answerAnnouncement({ text: md }), "Answer ready. Your top vendor is Vendor 1 at ₹12.88 Cr, 10.9% of spend.");
+  assert.match(answerAnnouncement({ text: "⚠️ Sorry — something went wrong. Please try again.", error: true }), /^No answer\. /);
+});
+
+// ── The pop-up's launcher ────────────────────────────────────────────────────────────
+
+test("the launcher's dot shows when an answer finishes while the pop-up is closed, until it opens", () => {
+  assert.equal(launcherUnread({ unread: false, wasBusy: true, busy: false, open: false }), true);
+  assert.equal(launcherUnread({ unread: true, wasBusy: false, busy: false, open: false }), true);
+  assert.equal(launcherUnread({ unread: true, wasBusy: false, busy: false, open: true }), false);
+  assert.equal(launcherUnread({ unread: false, wasBusy: true, busy: false, open: true }), false, "read as it lands");
+  assert.equal(launcherUnread({ unread: false, wasBusy: false, busy: true, open: false }), false);
 });

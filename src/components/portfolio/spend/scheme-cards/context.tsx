@@ -39,7 +39,7 @@ type Words = {
 };
 
 export const WORDS: Words = {
-  section: "Scheme", title: "Scheme patients: saving missed", bridge: "Spent vs with suggested brands",
+  section: "Scheme", title: "Scheme patients: saving missed", bridge: "Spent vs suggested",
   actual: "Spent", proposed: "With suggested brands", loss: "Saving missed", pct: "% missed", pctWord: "missed",
   sug: "suggested", aSug: "a",
 };

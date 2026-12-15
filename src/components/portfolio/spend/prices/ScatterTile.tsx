@@ -34,7 +34,7 @@ export function ScatterTile({ c, place }: { c: Ctx; place: Place }) {
   }));
   return (
     <>
-      <ChartPanel id="scatter" title={title} context={`${c.where} · ${shown}`} accent={PRODUCT_COL} place={place}
+      <ChartPanel id="scatter" title={title} context={shown} accent={PRODUCT_COL} place={place}
         label={[`${title}: products by usual cheapest unit price and how many times that the dearest was, ${c.context}`, shown,
           ...all.slice(0, 3).map((p) => `${productName(p)}: ${unitPrice(p.cheapest_price)} to ${unitPrice(p.max_price)}`)].join(". ")}
         interactive onOpen={() => dr.show("products")} onInfo={() => dr.show("method")}>

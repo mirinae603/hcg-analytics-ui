@@ -4,18 +4,12 @@ import type { AiMsg } from "@/context/AiChatContext";
 // One formatting layer, shared with the on-screen table. Everything below used to format
 // its own way, which is why the export shipped "2,025", "total_qty" and "plant" long after
 // the screen was correct.
-import { codeFirst, fmtValue, humanLabels, hospitalise, kindOf } from "@/lib/aiFormat";
+import { cellText, cellValue, hospitalise, plainText, tableHtml, tableLayout, tableTsv } from "@/lib/aiFormat";
 import { saveBlob } from "@/components/portfolio/table/exportCsv";
 import { csvCell } from "@/components/portfolio/table/csvText";
+import { COLORS } from "@/styles/tokens";
 
 export type Turn = { question: string; answer: string; figures: any[]; tables: NonNullable<AiMsg["table"]>[] };
-
-/** Resolve each column's unit the same way the screen does, rather than trusting the
- *  `kind` the backend guessed — `year` arrives as a number and printed as "2,025". */
-const colKinds = (cols: any[], rows: any[]): string[] =>
-  cols.map((c: any) => kindOf(c.key || c.label, rows.find((r) => r?.[c.key] != null)?.[c.key], c.kind));
-
-const FONTFMT = (v: any, kind?: string): string => (v === null || v === undefined || v === "" ? "" : fmtValue(v, kind));
 
 export function groupTurns(messages: AiMsg[]): Turn[] {
   const turns: Turn[] = [];
@@ -35,16 +29,9 @@ const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
 const clean = (s: string, n = 28) => (s || "sheet").replace(/[^\w ]+/g, "").trim().slice(0, n) || "sheet";
 
 // jsPDF's built-in Helvetica can't render ₹ (U+20B9) or emoji — swap ₹→"Rs " and drop
-// anything outside Latin-1 so the PDF never shows garbage glyphs.
-const pdfSafe = (s: any): string => String(s ?? "").replace(/₹\s?/g, "Rs ").replace(/[^\n\r\t\x20-\xFF]/g, "");
-// Strip markdown so the answer reads as clean prose in the PDF (no raw pipe-tables).
-const pdfProse = (s: string): string => (s || "")
-  .split("\n")
-  .filter((ln) => (ln.match(/\|/g) || []).length < 2)   // drop markdown table rows
-  .join("\n")
-  .replace(/\*\*(.*?)\*\*/g, "$1").replace(/[*_`]/g, "")
-  .replace(/^#{1,6}\s*/gm, "").replace(/^\s*[-•]\s*/gm, "• ")
-  .replace(/\n{3,}/g, "\n\n").trim();
+// anything outside Latin-1 so the PDF never shows garbage glyphs. A minus sign (U+2212, as a
+// money cell prints one) becomes a hyphen first: dropped, it would flip the figure's sign.
+const pdfSafe = (s: unknown): string => String(s ?? "").replace(/₹\s?/g, "Rs ").replace(/−/g, "-").replace(/[^\n\r\t\x20-\xFF]/g, "");
 
 // ── EXCEL ─────────────────────────────────────────────────────────────────
 export async function exportExcel(turns: Turn[], filename: string) {
@@ -55,14 +42,9 @@ export async function exportExcel(turns: Turn[], filename: string) {
   const used = new Set<string>(["Conversation"]);
   turns.forEach((t, ti) => {
     t.tables.forEach((tbl, bi) => {
-      const cols = codeFirst(tbl.columns || []);
-      const rows = (tbl.rows || []).map((r: any) => {
-        const o: any = {};
-        const labels = humanLabels(cols.map((c: any) => c.label || c.key));
-        const kinds = colKinds(cols, tbl.rows || []);
-        cols.forEach((c: any, i: number) => { o[labels[i]] = FONTFMT(r[c.key], kinds[i]); });
-        return o;
-      });
+      // The screen's layout, with figures as numbers a sheet can add up (aiFormat.cellValue).
+      const l = tableLayout(tbl);
+      const rows = l.rows.map((r) => Object.fromEntries(l.labels.map((label, i) => [label, cellValue(l, r, i)])));
       let name = clean(tbl.title || `Q${ti + 1}`, 22) + (t.tables.length > 1 ? `_${bi + 1}` : "");
       let nm = name; let k = 1; while (used.has(nm)) nm = `${name}_${k++}`.slice(0, 31);
       used.add(nm);
@@ -79,12 +61,12 @@ async function figureToPng(figure: any): Promise<string | null> {
     // Plotly into the chat's chunk, which the floater then loaded on every dashboard page.
     const mod: any = await import("plotly.js-dist-min");
     const Plotly = mod.default ?? mod;
-    // The exported PNG rendered the RAW backend figure — still in #3b5bdb, a blue that
+    // The exported PNG rendered the RAW backend figure — still in the backend's default blue, a blue that
     // appears nowhere in this product, with "plants" in its title. Theme it the same way
     // the on-screen chart is themed before rasterising.
     const { themeFigure } = await import("@/components/ai/plotlyTheme");
     const themed = themeFigure(figure);
-    const layout = { ...themed.layout, paper_bgcolor: "#fff", plot_bgcolor: "#fff" };
+    const layout = { ...themed.layout, paper_bgcolor: COLORS.surface, plot_bgcolor: COLORS.surface };
     if (layout.title?.text) layout.title = { ...layout.title, text: hospitalise(String(layout.title.text)) };
     return await Plotly.toImage({ data: themed.data, layout }, { format: "png", width: 820, height: 420, scale: 1.4 });
   } catch { return null; }
@@ -117,7 +99,7 @@ export async function exportPdf(turns: Turn[], title: string) {
     }
     if (t.answer) {
       doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.setTextColor(55, 62, 82);
-      const a = doc.splitTextToSize(pdfSafe(hospitalise(pdfProse(t.answer))), W - 2 * M);
+      const a = doc.splitTextToSize(pdfSafe(hospitalise(plainText(t.answer, { tables: "drop" }))), W - 2 * M);
       ensure(a.length * 14 + 6);
       doc.text(a, M, y); y += a.length * 14 + 10;
     }
@@ -126,12 +108,9 @@ export async function exportPdf(turns: Turn[], title: string) {
       if (png) { const h = (W - 2 * M) * (420 / 820); ensure(h + 12); doc.addImage(png, "PNG", M, y, W - 2 * M, h); y += h + 14; }
     }
     for (const tbl of t.tables) {
-      const cols = codeFirst(tbl.columns || []);
-      const rowsAll = tbl.rows || [];
-      const labels = humanLabels(cols.map((c: any) => c.label || c.key));
-      const kinds = colKinds(cols, rowsAll);
-      const head = [labels.map((l) => pdfSafe(l))];
-      const body = rowsAll.slice(0, 40).map((r: any) => cols.map((c: any, i: number) => pdfSafe(FONTFMT(r[c.key], kinds[i]))));
+      const l = tableLayout(tbl);
+      const head = [l.labels.map((h) => pdfSafe(h))];
+      const body = l.rows.slice(0, 40).map((r) => l.cols.map((_, i) => pdfSafe(cellText(l, r, i, ""))));
       ensure(60);
       autoTable(doc, { head, body, startY: y, margin: { left: M, right: M }, styles: { fontSize: 8.5, cellPadding: 4, font: "helvetica" },
         headStyles: { fillColor: [65, 59, 53], textColor: 255, fontStyle: "bold" }, alternateRowStyles: { fillColor: [247, 248, 251] }, theme: "grid" });
@@ -146,66 +125,38 @@ export async function exportPdf(turns: Turn[], title: string) {
 
 // ── ONE TABLE, TO SHARE ───────────────────────────────────────────────────
 // Each table under an answer can be copied (into an email, chat or sheet), saved as a CSV, or
-// handed to the device's share sheet, in the order and units the screen shows: the code column
-// first (aiFormat.codeFirst), the same labels. A copy carries the printed values ("₹9.68 Cr"),
-// the CSV the exact ones (9.68e7, as every Export in the app writes them).
+// handed to the device's share sheet, in the order and units the screen shows (aiFormat
+// tableLayout). A copy carries the printed figures as HTML and plain numbers as text, so a
+// sheet can add them up; the CSV the exact ones (9.68e7, as every Export in the app writes them).
 type AiTable = NonNullable<AiMsg["table"]>;
-
-/** The table as the screen lays it out: columns code first, their labels and units. */
-export function tableLayout(table: AiTable) {
-  const cols = codeFirst(table.columns || []);
-  const rows = table.rows || [];
-  return { cols, rows, labels: humanLabels(cols.map((c: any) => c.label || c.key)), kinds: colKinds(cols, rows) };
-}
 
 const tableName = (table: AiTable) => clean(hospitalise(table.title || "AI Analyst table"), 48).replace(/\s+/g, "-");
 
-/** Tab-separated printed values: pastes as a table into Excel, Sheets and most chat apps. */
-export function tableTsv(table: AiTable): string {
-  const { cols, rows, labels, kinds } = tableLayout(table);
-  const line = (cells: string[]) => cells.map((v) => v.replace(/[\t\r\n]+/g, " ")).join("\t");
-  return [line(labels), ...rows.map((r: any) => line(cols.map((c: any, i: number) => FONTFMT(r[c.key], kinds[i]))))].join("\n");
-}
-
-const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-/** The same table as HTML: pastes as a formatted table into Outlook, Gmail and Word. */
-export function tableHtml(table: AiTable): string {
-  const { cols, rows, labels, kinds } = tableLayout(table);
-  const td = "border:1px solid #d9d4c6;padding:4px 8px;font:12px Arial,sans-serif";
-  const right = (k: string) => (["text", "id", "bool"].includes(k) ? "" : ";text-align:right");
-  const head = labels.map((l, i) => `<th style="${td};background:#f3efe4;font-weight:bold${right(kinds[i])}">${esc(l)}</th>`).join("");
-  const body = rows.map((r: any) => `<tr>${cols.map((c: any, i: number) => `<td style="${td}${right(kinds[i])}">${esc(FONTFMT(r[c.key], kinds[i]))}</td>`).join("")}</tr>`).join("");
-  const title = table.title ? `<p style="font:bold 13px Arial,sans-serif;margin:0 0 6px">${esc(hospitalise(table.title))}</p>` : "";
-  const note = table.note ? `<p style="font:11px Arial,sans-serif;color:#6b7280;margin:6px 0 0">${esc(table.note)}</p>` : "";
-  return `${title}<table style="border-collapse:collapse"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>${note}`;
-}
-
 /** The table as a CSV file: exact values, the code column first, Excel-safe (BOM, quoting). */
 export function tableCsvFile(table: AiTable): File {
-  const { cols, rows, labels } = tableLayout(table);
-  const lines = [labels.map((l) => csvCell(l)).join(","), ...rows.map((r: any) => cols.map((c: any) => csvCell(r[c.key])).join(","))];
+  const { cols, rows, names } = tableLayout(table);
+  const lines = [names.map((l) => csvCell(l)).join(","), ...rows.map((r) => cols.map((c) => csvCell(r[c.key])).join(","))];
   return new File([`\uFEFF${lines.join("\r\n")}\r\n`], `${tableName(table)}-${stamp()}.csv`, { type: "text/csv;charset=utf-8" });
 }
 
-/** Copies the table, formatted where the target takes HTML and as tab-separated text where
- *  it does not. Resolves false when the browser refuses the clipboard. */
-export async function copyTable(table: AiTable): Promise<boolean> {
-  const tsv = tableTsv(table);
+/** Puts `html` and its plain-text twin on the clipboard: the HTML where the target takes it (mail,
+ *  Word, Teams), the text everywhere else (a sheet, a terminal, WhatsApp). Resolves false when the
+ *  browser refuses the clipboard. */
+export async function copyRich(html: string, text: string): Promise<boolean> {
   try {
     if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
       await navigator.clipboard.write([new ClipboardItem({
-        "text/html": new Blob([tableHtml(table)], { type: "text/html" }),
-        "text/plain": new Blob([tsv], { type: "text/plain" }),
+        "text/html": new Blob([html], { type: "text/html" }),
+        "text/plain": new Blob([text], { type: "text/plain" }),
       })]);
       return true;
     }
-    await navigator.clipboard.writeText(tsv);
+    await navigator.clipboard.writeText(text);
     return true;
   } catch {
     // The Clipboard API needs a secure context; an http:// box falls back to the old path.
     const ta = document.createElement("textarea");
-    ta.value = tsv; ta.style.position = "fixed"; ta.style.opacity = "0";
+    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
     document.body.appendChild(ta); ta.select();
     let ok = false;
     try { ok = document.execCommand("copy"); } catch { ok = false; }
@@ -213,6 +164,25 @@ export async function copyTable(table: AiTable): Promise<boolean> {
     return ok;
   }
 }
+
+/** Copies the table: formatted for an email, plain numbers for a sheet (aiFormat tableTsv). */
+export const copyTable = (table: AiTable): Promise<boolean> => copyRich(tableHtml(table), tableTsv(table));
+
+/** The rendered answer as clean HTML for a paste: the elements and their text, without the
+ *  screen's classes, inline styles or icons. */
+export function answerHtml(el: HTMLElement): string {
+  const copy = el.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll("svg, [aria-hidden='true'], button").forEach((n) => n.remove());
+  copy.querySelectorAll("*").forEach((n) => { n.removeAttribute("class"); n.removeAttribute("style"); });
+  return copy.innerHTML;
+}
+
+/** Copies an answer: the rendered prose as HTML, and the written text without its markdown
+ *  (aiFormat plainText), the unchecked-figures caveat kept in both. */
+export const copyAnswer = (el: HTMLElement | null, markdown: string): Promise<boolean> => {
+  const text = plainText(markdown);
+  return copyRich(el ? answerHtml(el) : text, text);
+};
 
 /** Saves the table as a CSV download. */
 export function downloadTableCsv(table: AiTable): void {

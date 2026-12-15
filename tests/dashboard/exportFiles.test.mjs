@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { csvCell, csvHead, csvLines } from "../../src/components/portfolio/table/csvText.ts";
 import { wholeMonth } from "../../src/components/portfolio/exports/wholeMonth.ts";
+import { readFileSync } from "node:fs";
 
 const BOM = "﻿";
 const NOTE = "HCG IP & OP pharmacy sales by item: a monthly summary per item (one row per month, hospital, IP/OP, payer and item), not bill by bill. No patient, bill or doctor details.";
@@ -62,4 +63,30 @@ test("no whole-month file for All months, a month not picked yet, or a month the
   assert.equal(wholeMonth("sales", rows, "", "2026-12-09"), null);
   assert.equal(wholeMonth("sales", rows, "2026-05", "2026-12-09"), null);
   assert.equal(wholeMonth("sales", undefined, "2026-08", "2026-12-09"), null);
+});
+
+// The drawers' exact tables: every file keeps what the v9 file had, codes first (the code-first
+// rule), even where the screen shows fewer columns in words; one Download CSV control for all.
+const src = (p) => readFileSync(new URL(`../../src/components/portfolio/${p}`, import.meta.url), "utf8");
+const labelsIn = (block) => [...block.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]);
+
+test("the order list's file carries v9's fifteen fields, the material code and hospital among them", () => {
+  const page = src("forecast/ReplenishmentRiskDetail.tsx");
+  const block = page.slice(page.indexOf("const ORDER_CSV"), page.indexOf("];", page.indexOf("const ORDER_CSV")));
+  assert.deepEqual(labelsIn(block), ["Rank", "Band", "Priority", "Material", "Description", "Group", "Category", "Hospital", "Status",
+    "On hand", "Cover (months)", "Monthly use", "To order", "Unit cost", "Order value"]);
+  assert.match(page, /csvColumns=\{ORDER_CSV\}/, "the order list's download uses them");
+});
+
+test("the near-expiry band list's file keeps the batch, the hospital and the band", () => {
+  const page = src("inventory/NearExpiryDetail.tsx");
+  const block = page.slice(page.indexOf("csvColumns={["), page.indexOf("]}", page.indexOf("csvColumns={[")));
+  for (const label of ["Material", "Description", "Batch", "Hospital", "Band"]) assert.ok(labelsIn(block).includes(label), label);
+});
+
+test("every exact table downloads through the one CSV button: the 12px link pill, not an 11.5px link", () => {
+  const button = src("table/DownloadCsv.tsx");
+  assert.match(button, /className=\{buttonClass\("link-pill"\)\}/);
+  assert.doesNotMatch(button, /text-\[11(?:\.5)?px\]/);
+  assert.match(src("executive/shared.tsx"), /<CsvButton caption=\{caption\} onClick=\{download\} \/>/);
 });

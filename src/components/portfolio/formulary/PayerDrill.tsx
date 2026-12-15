@@ -16,7 +16,7 @@
 // Both show every payer whatever the Payer filter says, like the panel they open from; the other
 // filters apply. Amounts follow the Value ↔ Quantity switch; compliance is on drugs.
 import React, { useState } from "react";
-import dynamic from "next/dynamic";
+import KpiTable from "@/components/portfolio/LazyKpiTable";
 import type { Col } from "@/lib/kpiRegistry";
 import { INK, SUB, LINE, RULE, SEL_BG, RowStyles } from "@/components/portfolio/ledger/kit";
 import { pct } from "@/components/portfolio/ledger/format";
@@ -25,7 +25,6 @@ import { FORMULARY_PAGE, Pills } from "./parts";
 import { perBasis, type Measure } from "./measure";
 import { filterParams, payerLabel, useTableHead, type Filters, type PayerRow } from "./api";
 
-const KpiTable = dynamic(() => import("../KpiTable"), { ssr: false, loading: () => <div className="p-6">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-10 rounded-lg bg-gray-50 animate-pulse mb-2" />)}</div> });
 
 const ENDPOINT = "/formulary/payers";
 /** The list's rows: each payer, or each payer group. */
@@ -85,7 +84,7 @@ const payerCsv = (m: Measure): CsvColumn<PayerCsvRow>[] => [
 export function PayerGroupsTable({ rows, m }: { rows: PayerRow[]; m: Measure }) {
   const [open, setOpen] = useState<string[]>([]);
   const toggle = (k: string) => setOpen((o) => (o.includes(k) ? o.filter((x) => x !== k) : [...o, k]));
-  const th = "px-2.5 py-1.5 text-[10.5px] font-semibold uppercase text-right";
+  const th = "px-2.5 py-1.5 text-meta font-semibold text-right";
   const td = "px-2.5 py-1.5 text-[12px] tabular-nums text-right whitespace-nowrap";
   const cells = (r: { drugs: number; consumables: number; total: number; share_pct: number | null; compliance_pct: number | null }, strong: boolean) => (
     <>
@@ -109,7 +108,7 @@ export function PayerGroupsTable({ rows, m }: { rows: PayerRow[]; m: Measure }) 
       <table className="min-w-full border-collapse">
         <caption className="sr-only">Consumption and compliance by payer and payer group. Each cell&apos;s exact figure is in its title.</caption>
         <thead>
-          <tr style={{ color: SUB, borderBottom: `1px solid ${RULE}`, letterSpacing: ".06em" }}>
+          <tr style={{ color: SUB, borderBottom: `1px solid ${RULE}` }}>
             <th scope="col" className={`${th} text-left`}>Payer · group</th>
             <th scope="col" className={th}>Drugs</th>
             <th scope="col" className={th}>Consumables</th>
@@ -130,9 +129,9 @@ export function PayerGroupsTable({ rows, m }: { rows: PayerRow[]; m: Measure }) 
                     {groups.length ? (
                       <button type="button" onClick={() => toggle(r.payer)} aria-expanded={isOpen}
                         aria-label={`${name}: ${isOpen ? "hide" : "show"} its ${groups.length} payer groups`}
-                        className="text-left rounded-[6px] focus-visible:outline focus-visible:outline-2" style={{ color: INK }}>
+                        className="text-left rounded-control focus-visible:outline focus-visible:outline-2" style={{ color: INK }}>
                         <span aria-hidden="true" className="inline-block w-3">{isOpen ? "▾" : "▸"}</span> {name}
-                        <span className="pl-1.5 text-[11px] font-normal" style={{ color: SUB }}>{groups.length} groups</span>
+                        <span className="pl-1.5 text-meta font-normal" style={{ color: SUB }}>{groups.length} groups</span>
                       </button>
                     ) : <span className="pl-3">{name}</span>}
                   </th>
@@ -149,7 +148,7 @@ export function PayerGroupsTable({ rows, m }: { rows: PayerRow[]; m: Measure }) 
           })}
         </tbody>
       </table>
-      <p className="text-[11px] mt-2" style={{ color: SUB }}>
+      <p className="text-meta mt-2" style={{ color: SUB }}>
         Share = of every payer&apos;s consumption. Compliance = Formulary ÷ (Formulary + Out of formulary) on that row&apos;s drugs.
       </p>
     </div>
@@ -183,7 +182,7 @@ export function PayerList({ filters, plant, rows, m, first = ALL }: {
       </div>
       <KpiTable key={`${bucket}|${level}|${m.basis}`} kpiKey={`formulary-payers-${level}`} endpoint={ENDPOINT} plant={plant}
         columns={COLS[level][m.basis]} extraParams={params} />
-      {notes.map((n) => <p key={n} className="text-[11px] mt-2" style={{ color: SUB }}>{n}</p>)}
+      {notes.map((n) => <p key={n} className="text-meta mt-2" style={{ color: SUB }}>{n}</p>)}
     </>
   );
 }

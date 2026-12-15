@@ -15,13 +15,13 @@
 // budget line is drawn.
 import React, { useState } from "react";
 import { MonthCombo } from "@/components/portfolio/ledger/charts";
-import { RankBars, type RankRow } from "@/components/portfolio/ledger/bars";
+import { RankBars, barFill, type RankRow } from "@/components/portfolio/ledger/bars";
 import { ChartPanel } from "@/components/portfolio/ledger/panel";
 import type { LegendItem } from "@/components/portfolio/ledger/legend";
 import type { Place } from "@/components/portfolio/ledger/onescreen";
 import type { GoodWhen } from "@/components/portfolio/ledger/status";
 import DetailDrawer, { DrawerSection, useDrawer, KeyFigures } from "@/components/portfolio/ledger/DetailDrawer";
-import { useArmed, INK, SUB, RULE, TRACK, EASE } from "@/components/portfolio/ledger/kit";
+import { tween, INK, SUB, RULE } from "@/components/portfolio/ledger/kit";
 import { isNum, pct, withSign } from "@/components/portfolio/ledger/format";
 import { num } from "@/lib/kpiFormat";
 import { F_COL, OOF_COL, NF_COL, X_COL, GROUP_COL, GROUP_LABEL, LinkButton, Swatch, RATE_COL } from "../parts";
@@ -112,7 +112,7 @@ export function DrugSpendTile({ s, place }: { s: OverviewScope; place: Place }) 
 
   return (
     <>
-      <ChartPanel id="drug-spend" title={`Where the drug ${m.noun} went`} context={`${s.context} · ${m.short(h.total)}${m.units ? " units" : ""} in all`} accent={F_COL}
+      <ChartPanel id="drug-spend" title={`Where the drug ${m.noun} went`} context={`${m.short(h.total)}${m.units ? " units" : ""} in all`} accent={F_COL}
         place={place} legend={legend} label={label} interactive onOpen={() => spend.show("summary")} onInfo={() => spend.show("method")}>
         <RankBars ariaLabel={`Drug ${m.noun} by group, ${s.context}`} rows={rows} format={m.short} color={F_COL} onMore={() => spend.show("summary")} />
       </ChartPanel>
@@ -149,14 +149,16 @@ export function MonthTrendTile({ s, place }: { s: OverviewScope; place: Place })
   });
   // Past a year the panel shows the year ending at the selected month, and says so.
   const last = months.filter((c) => c.selected).pop() ?? months[months.length - 1];
-  const span = trend.length > TREND_MONTHS && last ? `the ${TREND_MONTHS} months to ${last.label}` : "every month";
+  // The span is what the panel adds to the strip's month: it draws every month (or the year to the
+  // selected one), the selected month marked.
+  const span = trend.length > TREND_MONTHS && last ? `${TREND_MONTHS} months to ${last.label}` : "every month";
   const what = `Formulary and out-of-formulary ${m.noun} by month with compliance %`;
   const label = `${what}, ${s.where}: `
     + months.map((c) => `${c.label} ${pct(c.pct)}`).join(", ") + (target != null ? `. Budget ${target}%` : m.units ? ". No budget on quantity" : "");
 
   return (
     <>
-      <ChartPanel id="trend" title={`Formulary vs out-of-formulary ${m.noun} by month`} context={`${s.where} · ${span}`} accent={F_COL}
+      <ChartPanel id="trend" title={`Drug ${m.noun} by month`} context={span} accent={F_COL}
         place={place} label={label} onOpen={() => dr.show("month")} onInfo={() => dr.show("method")}>
         <MonthCombo ariaLabel={`${what}, ${s.where}`} format={m.short}
           series={[{ key: "f", label: m.units ? "Formulary units" : "Formulary", color: F_COL }, { key: "oof", label: m.units ? "Out of formulary units" : "Out of formulary", color: OOF_COL }]}
@@ -195,7 +197,7 @@ export function ClassesTile({ s, place }: { s: OverviewScope; place: Place }) {
 
   return (
     <>
-      <ChartPanel id="classes" title={`Drug ${m.noun} by drug class`} context={`${s.context} · ${classes.length} classes`} accent={F_COL}
+      <ChartPanel id="classes" title={`Drug ${m.noun} by drug class`} context={`${classes.length} classes`} accent={F_COL}
         place={place} legend={legend} label={label} onOpen={() => dr.show("class")} onInfo={() => dr.show("method")}>
         <RankBars ariaLabel={`Drug ${m.noun} by Item Master class, ${s.context}`} rows={rows} format={m.short} color={F_COL} />
       </ChartPanel>
@@ -335,7 +337,6 @@ export function DrugSpendDrawer({ s, open, first, onClose }: { s: OverviewScope;
 
 /** Drug spend by Item Master class, largest first, each class coloured by its group. */
 function Classes({ s }: { s: OverviewScope }) {
-  const on = useArmed();
   const { m } = s;
   const rows = [...(s.d.by_class || [])].sort((a, b) => b.cost - a.cost);
   const max = Math.max(1, ...rows.map((r) => r.cost));
@@ -347,7 +348,7 @@ function Classes({ s }: { s: OverviewScope }) {
       note={`Classes in group A count as formulary; group B is out of formulary; group C (non formulary) is outside the ratio. Each share is of ${m.exact(total)} drug ${m.noun}.`}>
       {!rows.length ? <p className="text-[12px]" style={{ color: SUB }}>Nothing in this selection.</p> : (
         <div className="flex flex-col gap-2">
-          {rows.map((r, i) => {
+          {rows.map((r) => {
             const col = GROUP_COL[r.formulary_group] ?? GROUP_COL.X;
             const hatched = r.formulary_group === "C";
             return (
@@ -357,22 +358,22 @@ function Classes({ s }: { s: OverviewScope }) {
                   <Swatch color={col} hatched={hatched} />
                   <span className="text-[12px] truncate" style={{ color: INK }}>{r.formulary_class}</span>
                 </span>
-                <span className="relative h-[6px] rounded-full overflow-hidden" style={{ background: TRACK }}>
-                  <span className="absolute left-0 top-0 bottom-0 rounded-full"
-                    style={{ width: on ? `${(r.cost / max) * 100}%` : "0%", background: col, opacity: hatched ? 0.6 : 1, transition: `width 600ms ${EASE} ${100 + i * 30}ms` }} />
+                <span className="relative h-[6px]">
+                  <span className="absolute left-0 top-0 bottom-0"
+                    style={{ width: `${(r.cost / max) * 100}%`, ...barFill(col, hatched), transition: tween("width") }} />
                 </span>
                 <span className="text-[12px] font-semibold tabular-nums text-right whitespace-nowrap" style={{ color: INK }}>{m.exact(r.cost)}</span>
-                <span className="text-[11.5px] tabular-nums text-right" style={{ color: SUB }}>{pct(r.share_pct)}</span>
+                <span className="text-meta tabular-nums text-right" style={{ color: SUB }}>{pct(r.share_pct)}</span>
               </div>
             );
           })}
           <div className="grid items-center gap-3 pt-2 mt-1" style={{ gridTemplateColumns: grid, borderTop: `1px solid ${RULE}` }}>
             <span className="text-[12px] font-semibold" style={{ color: INK }}>{rows.length} classes · {num(lines)} lines</span>
             <span />
-            <span className="text-[12px] font-bold tabular-nums text-right whitespace-nowrap" style={{ color: INK }}>{m.exact(total)}</span>
+            <span className="text-[12px] font-semibold tabular-nums text-right whitespace-nowrap" style={{ color: INK }}>{m.exact(total)}</span>
             <span />
           </div>
-          <p className="text-[10.5px] mt-1" style={{ color: SUB }}>bar = the class&apos;s {m.noun} against the largest class, from zero</p>
+          <p className="text-meta mt-1" style={{ color: SUB }}>bar = the class&apos;s {m.noun} against the largest class, from zero</p>
         </div>
       )}
     </DrawerSection>

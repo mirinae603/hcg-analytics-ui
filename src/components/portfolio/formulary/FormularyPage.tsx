@@ -16,8 +16,8 @@
 // drill links carry ?month=&type=&segment=), and each tab reads them as it applies them
 // (lib/filterApplicability: the compliance tabs are drugs only and lock the status and MNC
 // filters, with the reason). Filters are local to this page: they change what "compliance" means,
-// so they must not leak into other pages as silent filters. The Value ↔ Quantity switch is the
-// header's (BasisContext): a view choice, not a filter, carried into every tab except Brand rules,
+// so they must not leak into other pages as silent filters. The Value ↔ Quantity switch ends the
+// strip (dashboard/BasisSwitch, BasisContext): a view choice, not a filter, carried into every tab except Brand rules,
 // whose measures are rupees only.
 import React, { useEffect, useState } from "react";
 import { useBasis } from "@/context/BasisContext";
@@ -42,14 +42,17 @@ import Doctors from "./Doctors";
 import Items from "./Items";
 import Scheme from "./Scheme";
 import Rules from "./Rules";
-import { Notice } from "./parts";
+import Notice, { ErrorState } from "@/components/hcg/Notice";
+import { unpublishedLine } from "@/components/hcg/notice";
 import {
-  DEFAULT_FILTERS, VIEWS, effectiveMethod, errText, getMeta, optionsOf, readView,
-  type Filters, type Meta, type View,
+  DEFAULT_FILTERS, VIEWS, effectiveMethod, getMeta, loadErrorOf, optionsOf, readView,
+  type Filters, type LoadError, type Meta, type View,
 } from "./api";
+import { PAGE_NAMES } from "@/lib/appName";
+import { EXACT_RUPEES_NOTE } from "@/lib/money";
 
-const TITLE = "Formulary compliance";
-const ABOUT = "Share of drug spend on formulary items: HIS IP + OP pharmacy sales, classified with HCG's monthly Item Master.";
+const TITLE = PAGE_NAMES.formulary;
+const ABOUT = `Share of drug spend on formulary items: HIS IP + OP pharmacy sales, classified with HCG's monthly Item Master. ${EXACT_RUPEES_NOTE}`;
 
 export default function FormularyPage() {
   const { basis } = useBasis();
@@ -60,16 +63,19 @@ export default function FormularyPage() {
   // below would then overwrite the ?view= the user asked for).
   const [picked, setPicked] = useState<View | null | undefined>(undefined);
   const [meta, setMeta] = useState<Meta | null>(null);
-  const [metaErr, setMetaErr] = useState<string | null>(null);
+  const [metaErr, setMetaErr] = useState<LoadError | null>(null);
+  // Try again on a failed meta asks once more.
+  const [metaAttempt, setMetaAttempt] = useState(0);
   const { filters, setFilters, takeLink, units } = useDashboardFilters<Filters>(DEFAULT_FILTERS);
 
   useEffect(() => {
     let dead = false;
+    setMetaErr(null);
     getMeta()
       .then((m) => { if (!dead) setMeta(m); })
-      .catch((e) => { if (!dead) setMetaErr(errText(e)); });
+      .catch((e) => { if (!dead) setMetaErr(loadErrorOf(e)); });
     return () => { dead = true; };
-  }, []);
+  }, [metaAttempt]);
 
   // The tab and the filters a link asked for (the page's own stay for what it does not name).
   const follow = (search: string) => {
@@ -87,7 +93,7 @@ export default function FormularyPage() {
   const applies = formularyApplies(tab);
   const options = meta ? optionsOf(meta) : null;
   // The filters as the open tab applies them (its months resolved, what it does not apply
-  // cleared), with the header's basis: what every tab reads.
+  // cleared), with the strip's basis: what every tab reads.
   const shown: Filters | null = options ? { ...shownFilters(filters, options, applies), basis } : null;
   const plant = shown ? unitsParam(shown.units) : "ALL";
 
@@ -151,14 +157,12 @@ export default function FormularyPage() {
 
   let content: React.ReactNode;
   if (metaErr) {
-    content = <Notice title="Formulary data isn't available">{metaErr}</Notice>;
+    content = <ErrorState what="formulary data" status={metaErr.status} message={metaErr.message} onRetry={() => setMetaAttempt((n) => n + 1)} />;
   } else if (!meta || !view || !shown) {
     content = tab === "overview" ? <OverviewSkeleton network={network} /> : <Skeleton />;
   } else if (!published) {
     content = (
-      <Notice title="No formulary months have been published yet">
-        The build step publishes one month at a time from the HIS sales files and that month&apos;s Item Master.
-      </Notice>
+      <Notice kind="unpublished" title="No formulary months have been published yet">{unpublishedLine(asOf)}</Notice>
     );
   } else {
     content = (

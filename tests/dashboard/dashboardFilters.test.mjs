@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  EMPTY_FILTERS, SEARCH_MAX_PICKS, aiListFilters, apiParams, bucketOf, fitFilters, impliedBuckets, isOneUnit, monthValue, monthsWords,
+  EMPTY_FILTERS, SEARCH_MAX_PICKS, URL_KEYS, aiListFilters, apiParams, bucketOf, fitFilters, impliedBuckets, isOneUnit, monthValue, monthsWords,
   payerGroupChoices, readFilters, scopeWhere, selectionWords, shownFilters, shownMonths, unitsParam, whereWords, writeFilters,
 } from "../../src/lib/dashboardFilters.ts";
 import { WHY, formularyApplies, revenueApplies, spendApplies } from "../../src/lib/filterApplicability.ts";
@@ -303,4 +303,18 @@ test("the selection in words", () => {
   const three = shownFilters(F({ payers: ["GOV"], payerGroups: ["GOV:cghs", "GOV:echs"] }), OPTIONS);
   assert.equal(selectionWords(three, OPTIONS, revenueApplies()), "All hospitals · Aug-26 · GOV · Payer group: CGHS + ECHS");
   assert.equal(selectionWords(g, OPTIONS, formularyApplies("overview")), "All hospitals · Aug-26 · GOV · Payer group: CGHS", "search words only where it applies");
+});
+
+// The v10 filter strip moved chips and added Reset, but links already shared must open the same
+// view: the address-bar names and the defaults stay exactly as they were.
+test("guard: the filters' URL names and defaults are unchanged", () => {
+  assert.deepEqual(URL_KEYS, {
+    units: "unit", regions: "region", fys: "fy", month: "month", type: "type",
+    segments: "segment", payers: "payer", payerGroups: "pgroup", statuses: "status", mnc: "mnc",
+    items: "item", manufacturers: "mfr", generics: "generic",
+  });
+  assert.deepEqual(EMPTY_FILTERS, {
+    units: [], regions: [], fys: [], month: "", type: "ALL", segments: [], payers: [], payerGroups: [], statuses: [], mnc: [],
+    items: [], manufacturers: [], generics: [],
+  });
 });

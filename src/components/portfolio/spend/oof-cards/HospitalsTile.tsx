@@ -73,8 +73,10 @@ export function HospitalsTile({ c, place }: { c: Ctx; place: Place }) {
   const selectHospital = useSelectHospital();
   const rows = rankedHospitals(c.d.by_hospital || []);
   const here = rows.find((h) => h.selected);
-  const title = "Margin missed by hospital";
-  const context = here ? `${nameOf(here)}: No. ${here.rank} of ${rows.length}` : c.when;
+  // Beside the source badge in a third of a 1280px screen: the measure is the page's own.
+  const title = "Missed by hospital";
+  // The strip names the hospital; the panel says only where it ranks (The Say It Once Rule).
+  const context = here ? `No. ${here.rank} of ${rows.length}` : undefined;
   return (
     <>
       <ChartPanel id="hospitals" title={title} context={context} accent={HOSPITAL_COL} place={place} source={c.source}

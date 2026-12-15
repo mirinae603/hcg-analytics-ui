@@ -41,9 +41,9 @@ export function MonthTable<R extends { period: string; label: string }>({ rows, 
           <caption className="sr-only">{caption}</caption>
           <thead>
             <tr>
-              <th className="px-2 py-2 text-left text-[10px] font-semibold uppercase whitespace-nowrap" style={{ color: SUB, letterSpacing: ".08em", borderBottom: `1px solid ${RULE}` }}>Month</th>
+              <th className="px-2 py-2 text-left text-meta font-semibold whitespace-nowrap" style={{ color: SUB, borderBottom: `1px solid ${RULE}` }}>Month</th>
               {cols.map((c, i) => (
-                <th key={i} className="px-2 py-2 text-right text-[10px] font-semibold uppercase whitespace-nowrap" style={{ color: SUB, letterSpacing: ".06em", borderBottom: `1px solid ${RULE}` }}>{c.label}</th>
+                <th key={i} className="px-2 py-2 text-right text-meta font-semibold whitespace-nowrap" style={{ color: SUB, borderBottom: `1px solid ${RULE}` }}>{c.label}</th>
               ))}
             </tr>
           </thead>
@@ -53,7 +53,7 @@ export function MonthTable<R extends { period: string; label: string }>({ rows, 
               return (
                 <tr key={r.period} style={{ background: sel ? SEL_BG : undefined }}>
                   <td className="px-2 py-[7px] whitespace-nowrap" style={{ borderBottom: `1px solid ${LINE}` }}>
-                    <span style={{ color: INK, fontWeight: sel ? 700 : 600 }}>{r.label}</span>
+                    <span style={{ color: INK, fontWeight: 600 }}>{r.label}</span>
                   </td>
                   {cols.map((c, i) => (
                     <td key={i} className="px-2 py-[7px] text-right whitespace-nowrap align-top"

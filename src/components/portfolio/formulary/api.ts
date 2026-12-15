@@ -5,11 +5,11 @@
 // and carries the answer. Percentages arrive as null when their denominator is 0 and must
 // render as "—", never 0% or 100%.
 //
-// Every amount is cost in rupees, or units sold when the header's Value ↔ Quantity switch asks for
+// Every amount is cost in rupees, or units sold when the strip's Value ↔ Quantity switch asks for
 // units (Basis=qty): the field names stay the same, and the answer's scope says which it is
 // (measure.ts prints it accordingly).
-import { useEffect, useState } from "react";
-import { apiFetch } from "@/utils/api";
+import { useCallback, useEffect, useState } from "react";
+import { ApiError, apiFetch } from "@/utils/api";
 import type { Region } from "@/context/RegionContext";
 import { basisParam, type Basis } from "@/context/BasisContext";
 import {
@@ -45,7 +45,7 @@ export function readView(search: string): View | null {
 
 /** Page-level filters: the dashboards' shared ones (lib/dashboardFilters; a tab reads them as it
  *  applies them, shownFilters: its month resolved to the months it covers, a filter it does not
- *  apply cleared), the compliance method, and `basis`, the header's Value ↔ Quantity switch,
+ *  apply cleared), the compliance method, and `basis`, the strip's Value ↔ Quantity switch,
  *  copied in by the page (never set from the filter strip): value when absent, so a caller that
  *  predates the switch asks for what it always did. */
 export type Filters = DashboardFilters & { method: Method; basis?: Basis };
@@ -289,7 +289,7 @@ export function filterParams(f: Filters, opts: { method?: boolean; payer?: boole
   return { ...p, ...basisParam(f.basis ?? "value") };
 }
 
-/** The filters in value, whatever the header switch says. Brand rules are rupee measures (HCG
+/** The filters in value, whatever the strip's switch says. Brand rules are rupee measures (HCG
  *  sets them on spend, and their endpoints have no quantity version), so the Brand rules tab and
  *  its guidelines card always ask in rupees. */
 export const valueOnly = (f: Filters): Filters => (f.basis && f.basis !== "value" ? { ...f, basis: "value" } : f);
@@ -304,6 +304,14 @@ export function toQuery(params: Record<string, string>): string {
 export function errText(e: unknown): string {
   return e instanceof Error && e.message ? e.message : "The request failed.";
 }
+
+/** Why a request failed: the HTTP status when there was one (503 = not built yet, 404 = nothing
+ *  for this selection, 400 = a filter value the server refuses), which the Notice turns into
+ *  words (hcg/notice statusNotice), and the server's reason for the data team. */
+export type LoadError = { status: number | null; message: string };
+
+/** The LoadError of an apiFetch failure. */
+export const loadErrorOf = (e: unknown): LoadError => ({ status: e instanceof ApiError ? e.status : null, message: errText(e) });
 
 export const getMeta = () => apiFetch<Meta>("/formulary/meta");
 
@@ -322,29 +330,33 @@ export function cachedFetch<T>(cache: Map<string, Promise<T>>, path: string): Pr
 }
 
 export type Fetched<T> = {
-  data: T | null; error: string | null; loading: boolean;
+  data: T | null; error: LoadError | null; loading: boolean;
   /** The answer on screen is an earlier query's (a new one is on its way): set from the very
    *  render the query changes, before `loading` turns on, so a tab can dim it at once. */
   stale: boolean;
+  /** Asks again (a failure is not cached): the Notice's Try again. */
+  retry: () => void;
 };
-type FetchState<T> = Omit<Fetched<T>, "stale"> & { answered: string | null };
+type FetchState<T> = Pick<Fetched<T>, "data" | "error" | "loading"> & { answered: string | null };
 
 /** `get(query)` as state; keeps the previous answer on screen while a new one loads.
  *  `enabled: false` holds the request back (a drawer tab that is not open yet). `get` must be
  *  a module-level function: it is an effect dependency. */
 export function useFetched<T>(get: (query: string) => Promise<T>, query: string, enabled = true): Fetched<T> {
   const [state, setState] = useState<FetchState<T>>({ data: null, error: null, loading: enabled, answered: null });
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
   useEffect(() => {
     if (!enabled) return;
     let dead = false;
     setState((s) => ({ ...s, loading: true, error: null }));
     get(query)
       .then((d) => { if (!dead) setState({ data: d, error: null, loading: false, answered: query }); })
-      .catch((e) => { if (!dead) setState({ data: null, error: errText(e), loading: false, answered: query }); });
+      .catch((e) => { if (!dead) setState({ data: null, error: loadErrorOf(e), loading: false, answered: query }); });
     return () => { dead = true; };
-  }, [get, query, enabled]);
+  }, [get, query, enabled, attempt]);
   const { answered, ...fetched } = state;
-  return { ...fetched, stale: fetched.data != null && answered !== query };
+  return { ...fetched, stale: fetched.data != null && answered !== query, retry };
 }
 
 /** What a list endpoint answers beside its rows, for a header that states it: the column totals

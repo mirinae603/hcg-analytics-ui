@@ -16,18 +16,19 @@
 // then its hospitals, for every brand or one (a brand row opens its hospitals). Every table
 // downloads as CSV.
 //
-// Value ↔ Quantity: amounts, sorting and the top list follow the header's switch (the answer's
+// Value ↔ Quantity: amounts, sorting and the top list follow the strip's Value ↔ Quantity switch (the answer's
 // basis); saving, cost per unit and margin have no quantity version and stay in rupees (the
 // answer's notes say so).
+import { ErrorState } from "@/components/hcg/Notice";
 import React, { useCallback, useState } from "react";
-import dynamic from "next/dynamic";
+import KpiTable from "@/components/portfolio/LazyKpiTable";
 import { basisParam, type Basis } from "@/context/BasisContext";
 import type { Col } from "@/lib/kpiRegistry";
-import { Card, Head, SUB, TEAL, INK } from "@/components/portfolio/ledger/kit";
+import { Card, Head, SUB, INK, FILL } from "@/components/portfolio/ledger/kit";
 import { RankBars } from "@/components/portfolio/ledger/bars";
 import { KeyFigures, type KeyFigure } from "@/components/portfolio/ledger/DetailDrawer";
 import { lakhs, pct, rupeesExact } from "@/components/portfolio/ledger/format";
-import { Notice, Pills, SlideOver } from "../../formulary/parts";
+import { Pills, SlideOver } from "../../formulary/parts";
 import { useTableHead } from "../../formulary/api";
 import { count, measureFor, perBasis, type Measure } from "../../formulary/measure";
 import { DataTable, type Col as DrawerCol } from "../DataTable";
@@ -36,10 +37,10 @@ import {
   type DuplicatesOverview, type GroupRow, type TopGroup,
 } from "./api";
 
-const KpiTable = dynamic(() => import("../../KpiTable"), { ssr: false, loading: () => <div className="p-6">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-10 rounded-lg bg-gray-50 animate-pulse mb-2" />)}</div> });
 
-/** The tab's colour: one hue for its bars, as each Spend section keeps its own. */
-const DUP_COL = TEAL;
+/** The tab's colour: one hue for its bars, as each Spend section keeps its own (aqua, the
+ *  duplicate-molecules job in DESIGN.md "Semantic jobs"). */
+const DUP_COL = FILL.aqua;
 const INDICATIVE = "indicative";
 
 /** "NIVOLUMAB 100MG INJ": a group's name, from whichever of its parts it has. */
@@ -47,8 +48,8 @@ const groupName = (g: Pick<GroupRow, "molecule" | "strength" | "form">) =>
   [g.molecule, g.strength, g.form].filter(Boolean).join(" ");
 
 /** The amount a column or bar shows on the basis: cost (₹) or units sold. */
-const amountCol = (m: Measure): Col => (m.units ? { field: "qty", label: "Units sold", kind: "num" } : { field: "cost", label: "Cost", kind: "inr" });
-const otherAmountCol = (m: Measure): Col => (m.units ? { field: "cost", label: "Cost", kind: "inr" } : { field: "qty", label: "Units sold", kind: "num" });
+const amountCol = (m: Measure): Col => (m.units ? { field: "qty", label: "Units sold", kind: "num" } : { field: "cost", label: "Cost", kind: "lakhs" });
+const otherAmountCol = (m: Measure): Col => (m.units ? { field: "cost", label: "Cost", kind: "lakhs" } : { field: "qty", label: "Units sold", kind: "num" });
 
 // Each list's columns per basis, built once (KpiTable rebuilds its columns when the array changes).
 // Unit costs print to the paisa ("num", ₹ in the label), as the Prices tab prints unit prices.
@@ -59,7 +60,7 @@ const GROUP_COLS = perBasis((m): Col[] => [
   { field: "brands", label: "Brands", kind: "num" },
   { field: "manufacturers", label: "Manufacturers", kind: "num" },
   amountCol(m),
-  { field: "saving_indicative", label: "Indicative saving", kind: "inr" },
+  { field: "saving_indicative", label: "Indicative saving", kind: "lakhs" },
   { field: "saving_pct", label: "Saving as % of cost", kind: "pct2" },
   { field: "cheapest_desc", label: "Cheapest brand" },
   { field: "cheapest_manufacturer", label: "Cheapest brand's manufacturer" },
@@ -68,8 +69,8 @@ const GROUP_COLS = perBasis((m): Col[] => [
   { field: "spread", label: "Dearest ÷ cheapest", kind: "num" },
   { field: "cost_per_unit", label: "Average cost per unit (₹)", kind: "num" },
   otherAmountCol(m),
-  { field: "mrp", label: "Revenue (MRP)", kind: "inr" },
-  { field: "margin", label: "Margin", kind: "inr" },
+  { field: "mrp", label: "Revenue (MRP)", kind: "lakhs" },
+  { field: "margin", label: "Margin", kind: "lakhs" },
   { field: "margin_pct", label: "Margin %", kind: "pct2" },
   { field: "units", label: "Hospitals", kind: "num" },
   { field: "segment_label", label: "Segment" },
@@ -87,10 +88,10 @@ const BRAND_COLS = perBasis((m): Col[] => [
   amountCol(m),
   { field: "qty_share_pct", label: "Share of the group's units", kind: "pct2" },
   { field: "cost_per_unit", label: "Cost per unit (₹)", kind: "num" },
-  { field: "saving_indicative", label: "Indicative saving", kind: "inr" },
+  { field: "saving_indicative", label: "Indicative saving", kind: "lakhs" },
   otherAmountCol(m),
-  { field: "mrp", label: "Revenue (MRP)", kind: "inr" },
-  { field: "margin", label: "Margin", kind: "inr" },
+  { field: "mrp", label: "Revenue (MRP)", kind: "lakhs" },
+  { field: "margin", label: "Margin", kind: "lakhs" },
   { field: "margin_pct", label: "Margin %", kind: "pct2" },
   { field: "units", label: "Hospitals", kind: "num" },
 ]);
@@ -101,10 +102,10 @@ const unitCols = (m: Measure, oneBrand: boolean): Col[] => [
   ...(oneBrand ? [] : [{ field: "brands", label: "Brands", kind: "num" } as Col]),
   amountCol(m),
   { field: "cost_per_unit", label: "Cost per unit (₹)", kind: "num" },
-  { field: "saving_indicative", label: "Indicative saving", kind: "inr" },
+  { field: "saving_indicative", label: "Indicative saving", kind: "lakhs" },
   otherAmountCol(m),
-  { field: "mrp", label: "Revenue (MRP)", kind: "inr" },
-  { field: "margin", label: "Margin", kind: "inr" },
+  { field: "mrp", label: "Revenue (MRP)", kind: "lakhs" },
+  { field: "margin", label: "Margin", kind: "lakhs" },
   { field: "margin_pct", label: "Margin %", kind: "pct2" },
 ];
 const UNIT_COLS = { all: perBasis((m) => unitCols(m, false)), one: perBasis((m) => unitCols(m, true)) };
@@ -136,13 +137,13 @@ export default function DuplicatesView({ filterParams, plant, basis, context }: 
   context: string;
 }) {
   const params = duplicatesParams(plant, filterParams, basis);
-  const { data, error, stale } = useDuplicatesOverview(params);
+  const { data, error, stale, retry } = useDuplicatesOverview(params);
   const [drill, setDrill] = useState<Drill | null>(null);
   const close = useCallback(() => setDrill(null), []);
   const open = (g: Pick<GroupRow, "molecule_key" | "molecule" | "strength" | "form">) =>
     setDrill({ key: g.molecule_key, name: groupName(g), tab: "brands", brand: null });
 
-  if (error) return <Notice title="Couldn't load duplicate molecules">{error}</Notice>;
+  if (error) return <ErrorState what="duplicate molecules" status={error.status} message={error.message} onRetry={retry} />;
   if (!data) return <div className="p-6 text-[12px]" style={{ color: SUB }}>Loading duplicate molecules…</div>;
 
   // The overview's figures print in the answer's unit, never the switch's: while a new answer
@@ -162,18 +163,17 @@ export default function DuplicatesView({ filterParams, plant, basis, context }: 
   const topValue = (g: TopGroup) => (m.units ? g.qty : g.saving_indicative);
 
   return (
-    <div className="space-y-4" style={{ opacity: stale ? 0.6 : 1, transition: "opacity .2s ease" }}>
+    <div className="space-y-5 md:space-y-6" style={{ opacity: stale ? 0.6 : 1, transition: "opacity .2s ease" }}>
       <Card>
-        <Head label="Duplicate molecules: one molecule, several brands" badge={context}
-          note={`A group is one molecule, strength and form sold under ${data.min_brands} or more brands. The cheapest brand is the lowest cost per unit among the brands with at least ${data.floor_pct}% of the group's units; the saving is ${INDICATIVE}: each hospital's units of the group bought at that cost per unit.`} />
+        <Head label="Duplicate molecules: one molecule, several brands"
+          about={`A group is one molecule, strength and form sold under ${data.min_brands} or more brands. The cheapest brand is the lowest cost per unit among the brands with at least ${data.floor_pct}% of the group's units; the saving is ${INDICATIVE}: each hospital's units of the group bought at that cost per unit.`} />
         <KeyFigures figures={figures(data, m)} />
       </Card>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 md:gap-6">
         <div className="lg:col-span-2">
           <Card>
-            <Head label={topTitle} badge={m.units ? "units sold" : `₹ in lakhs · ${INDICATIVE}`}
-              note="Click a group to see its brands and hospitals." />
+            <Head label={topTitle} badge={m.units ? "units sold" : INDICATIVE} />
             <RankBars color={DUP_COL} ariaLabel={`${topTitle}, ${context}`} empty="No molecule is sold under two or more brands in this selection."
               format={(v) => (m.units ? count(v) : lakhs(v))}
               rows={data.top.map((g) => ({
@@ -185,7 +185,7 @@ export default function DuplicatesView({ filterParams, plant, basis, context }: 
           </Card>
         </div>
         <Card>
-          <Head label="Onco and non-onco" badge="exact rupees" note="The groups of each segment (the segment holding most of a group's cost)." />
+          <Head label="Onco and non-onco" about="The groups of each segment (the segment holding most of a group's cost), in exact rupees." />
           <DataTable context={context} rows={data.by_segment} rowKey={(r) => r.segment} cols={segCols}
             caption="Duplicate molecules by segment" minWidth={320} />
         </Card>
@@ -193,13 +193,14 @@ export default function DuplicatesView({ filterParams, plant, basis, context }: 
 
       <Card>
         <Head label="Every group" badge={asked.units ? "largest units sold first" : `largest ${INDICATIVE} saving first`}
-          note="One row per molecule, strength and form with two or more brands. Click a row to see its brands and hospitals. Export CSV writes every row the filters and the search match." />
+          note="One row per molecule, strength and form with two or more brands. Open a group to see its brands and hospitals."
+          about="Export CSV writes every row the filters and the search match." />
         <KpiTable key={asked.basis} kpiKey="spend-duplicates-groups" endpoint={GROUPS_PATH} plant={plant}
           columns={GROUP_COLS[asked.basis]} extraParams={tableParams} onRowClick={(r) => open(r as unknown as GroupRow)} />
       </Card>
 
       {data.notes.length > 0 && (
-        <ul className="text-[11.5px] leading-snug space-y-1 px-1" style={{ color: SUB }}>
+        <ul className="text-meta leading-snug space-y-1 px-1" style={{ color: SUB }}>
           {data.notes.map((n) => <li key={n}>{n}</li>)}
         </ul>
       )}
@@ -248,7 +249,7 @@ function DrillBody({ drill, plant, params, m, floorPct, onDrill }: {
       </div>
       {drill.tab === "brands" ? (
         <>
-          <p className="text-[11.5px] mb-2" style={{ color: SUB }}>
+          <p className="text-meta mb-2" style={{ color: SUB }}>
             The cheapest brand is the lowest cost per unit among the brands with at least {floorPct}% of the group&apos;s units; a brand under that floor
             cannot set it. A brand&apos;s indicative saving = at each hospital, its units at the cheapest brand&apos;s cost per unit, less what they cost.
             {isSearching(params) ? " The search picks groups: every brand of the group is listed, the ones it picks marked." : ""} Click a brand to see its hospitals.
@@ -259,7 +260,7 @@ function DrillBody({ drill, plant, params, m, floorPct, onDrill }: {
         </>
       ) : (
         <>
-          <p className="text-[11.5px] mb-2" style={{ color: SUB }}>
+          <p className="text-meta mb-2" style={{ color: SUB }}>
             {brand ? `${brand.name} by hospital.` : "The group by hospital, every brand together."} A hospital&apos;s indicative saving is at the
             selection&apos;s cheapest brand (network standardisation).
           </p>

@@ -83,7 +83,8 @@ export function PartsTile({ place, cash, scheme, w, groups, oofReady, onShow }: 
       part("scheme", "healthium", "Healthium", spendLoss(groups.healthium), `${groups.healthium.label}: ${pct(groups.healthium.share_pct, 1)} of the scheme saving missed`, () => onShow("scheme", "slices")),
     ] : []),
   ];
-  const title = "Margin and saving missed, by part";
+  // Short enough to stand whole beside its chip in a third of a 1280px screen.
+  const title = "What was missed, by part";
   const label = `${title}, each against its own HCG list and never added: ${rows.map((r) => `${r.label} ${r.valueLabel}, ${r.note}`).join("; ")}`;
   return (
     <ChartPanel id="parts" title={title} icon={TbTrendingDown} place={place} label={label} interactive onOpen={() => onShow("cash")}>
@@ -102,21 +103,23 @@ export function PartsTile({ place, cash, scheme, w, groups, oofReady, onShow }: 
 export function BridgeTile({ place, cash, w, onShow }: { place: Place; cash: SectionLoss; w: WithOof | null; onShow: Show }) {
   const t = w ? marginLoss(w.total) : cash.head;
   const estimated = !!w && oofSource(w.coverage) === "estimate";
-  const loss = (key: string, label: string, l: Loss, color: string, note: string, hatched = false): WaterStep =>
-    ({ key, label, kind: "delta", value: -l.loss, color, hatched, valueLabel: lakhs(-l.loss), note });
-  const steps: WaterStep[] = [
-    { key: "proposed", label: KIND.cash.proposed, kind: "total", value: t.proposed, color: PROPOSED_COL, valueLabel: lakhs(t.proposed), note: "had the suggested brands been used" },
+  // Each step's note (what the figure means, its %) is said in the accessible name and the drawer,
+  // not as a second line on the face: the bars and their figures are the panel.
+  const loss = (key: string, label: string, l: Loss, color: string, note: string, hatched = false): WaterStep & { why: string } =>
+    ({ key, label, kind: "delta", value: -l.loss, color, hatched, valueLabel: lakhs(-l.loss), why: note });
+  const steps: (WaterStep & { why: string })[] = [
+    { key: "proposed", label: KIND.cash.proposed, kind: "total", value: t.proposed, color: PROPOSED_COL, valueLabel: lakhs(t.proposed), why: "had the suggested brands been used" },
     ...(w ? [
       loss("cash", `− ${KIND.cash.short}`, marginLoss(w.cash), LOSS_COL, `missed, ${pct(w.cash.loss_pct, 2)} of its possible`),
       loss("oof", `− ${KIND.oof.short}`, marginLoss(w.oof), OOF_COL, `missed${estimated ? " (partly estimated)" : ""}, ${pct(w.oof.loss_pct, 2)} of its possible`, estimated),
     ] : [loss("cash", `− ${KIND.cash.loss}`, t, LOSS_COL, `${pct(t.pct, 2)} ${KIND.cash.pctOf}`)]),
-    { key: "actual", label: KIND.cash.actual, kind: "total", value: t.actual, color: USED_COL, valueLabel: lakhs(t.actual), note: `${pct(t.pct, 2)} of the possible was missed` },
+    { key: "actual", label: KIND.cash.actual, kind: "total", value: t.actual, color: USED_COL, valueLabel: lakhs(t.actual), why: `${pct(t.pct, 2)} of the possible was missed` },
   ];
   const what = w ? "cash & TPA patients + out-of-formulary purchases" : "cash & TPA patients";
   const key: DrawerKey = w ? "combined" : "cash";
-  const label = `Margin possible to margin earned, ${what}: ${steps.map((s) => `${s.label} ${s.valueLabel}`).join(", ")}; the margin missed is ${pct(t.pct, 2)} of the margin possible`;
+  const label = `Margin possible to margin earned, ${what}: ${steps.map((s) => `${s.label} ${s.valueLabel}, ${s.why}`).join("; ")}`;
   return (
-    <ChartPanel id="bridge" title="Margin possible vs earned" context={what} accent={CASH_COL} place={place} source={estimated ? salesAndPurchasesSource(KIND.cash.short, true) : undefined}
+    <ChartPanel id="bridge" title="Margin bridge" accent={CASH_COL} place={place} source={estimated ? salesAndPurchasesSource(KIND.cash.short, true) : undefined}
       label={label} onOpen={() => onShow(key)} onInfo={() => onShow(key, "method")}>
       <Waterfall ariaLabel={`Margin possible, less each part's margin missed, to the margin earned, ${what}`} steps={steps} format={lakhs} />
     </ChartPanel>
@@ -143,7 +146,7 @@ export function MarginMonthsTile({ place, d, w, meta, cash, when, onShow }: {
   const title = w ? `${KIND.cash.short} + ${KIND.oof.short.toLowerCase()}: margin missed by month` : `${KIND.cash.short}: margin missed by month`;
   const label = sentences(`${title}, ${what}`, `${when}: ${lakhs(t.loss)}, ${pct(t.pct, 2)} of the margin possible`, before(prev));
   return (
-    <ChartPanel id="margin-months" title={title} context={what} accent={CASH_COL} place={place} source={w && oofSource(w.coverage) === "estimate" ? salesAndPurchasesSource(KIND.cash.short, true) : undefined}
+    <ChartPanel id="margin-months" title={title} accent={CASH_COL} place={place} source={w && oofSource(w.coverage) === "estimate" ? salesAndPurchasesSource(KIND.cash.short, true) : undefined}
       label={label} onOpen={() => onShow(key, "trend")} onInfo={() => onShow(key, "method")}>
       <LossByMonth d={d} w={w} meta={meta} />
     </ChartPanel>
@@ -181,8 +184,8 @@ export function WhereTile({ place, cash, scheme, onShow }: { place: Place; cash:
   const columns = sections.map(column);
   const label = `Where margin was missed, each section on its own scale: ${columns.map((c) => `${c.title}: ${rows.map((r) => `${r.title} ${lakhs(c.values[r.key])}`).join(", ")}`).join("; ")}`;
   return (
-    <ChartPanel id="where" title="Where margin was missed" context="by material and patient type" accent={SCHEME_COL} place={place}
-      label={label} interactive onOpen={() => onShow("cash", "breakdown")}>
+    <ChartPanel id="where" title="Where margin was missed" accent={SCHEME_COL} place={place}
+      label={label} interactive onOpen={() => onShow("cash", "breakdown")} onInfo={() => onShow("cash", "method")}>
       <LossSplit ariaLabel="Loss by material type and patient type, cash & TPA beside scheme" rows={rows} columns={columns} />
     </ChartPanel>
   );
@@ -213,7 +216,7 @@ export function HospitalsTile({ place, cash, network, onShow }: {
   if (!one) {
     const label = `${KIND.cash.short} margin missed by hospital, most first: ${all.slice(0, SAID).map((h) => `${h.rank}. ${h.label} ${lakhs(h.loss)}, ${pct(h.pct, 2)}`).join("; ")}`;
     return (
-      <ChartPanel id="hospitals" title="Margin missed by hospital" context="cash & TPA patients, most first" accent={HOSPITAL_COL} place={place}
+      <ChartPanel id="hospitals" title="Margin missed by hospital" context="cash & TPA, most first" accent={HOSPITAL_COL} place={place}
         label={label} interactive onOpen={open} onInfo={info}>
         <RankBars ariaLabel={`${KIND.cash.short} margin missed by hospital`} format={lakhs} color={HOSPITAL_COL} onMore={open}
           empty="No hospital has a cash & TPA loss in this selection."
@@ -233,7 +236,7 @@ export function HospitalsTile({ place, cash, network, onShow }: {
     ? `${here.label}: cash & TPA loss ${pct(here.pct, 2)} ${KIND.cash.pctOf}, ${caption}${ref ? `; all hospitals ${pct(ref.value, 2)}` : ""}`
     : `Cash & TPA % missed of ${all.length} hospitals; the one selected has none in this selection`;
   return (
-    <ChartPanel id="hospitals" title="How this hospital compares" context="cash & TPA patients, % of margin missed" accent={HOSPITAL_COL} place={place}
+    <ChartPanel id="hospitals" title="How this hospital compares" context="cash & TPA, % missed" accent={HOSPITAL_COL} place={place}
       label={label} interactive onOpen={open} onInfo={info}>
       <DotStrip ariaLabel={`${KIND.cash.short} % missed ${KIND.cash.pctOf}, every hospital`} caption={caption} format={pctMark} reference={ref}
         domain={fitDomain([...all.map((h) => h.pct), ref?.value].filter(isNum))}
@@ -248,13 +251,14 @@ export function HospitalsTile({ place, cash, network, onShow }: {
 export function SchemeMonthsTile({ place, scheme, when, onShow }: { place: Place; scheme: SectionLoss; when: string; onShow: Show }) {
   const sel = new Set(scheme.scope.months);
   const h = scheme.head;
-  const title = `${KIND.scheme.title} by month`;
-  const label = sentences(`${title}, scheme (GOV) patients`, `${when}: ${lakhs(h.loss)}, ${pct(h.pct, 2)} ${KIND.scheme.pctOf}`,
+  // The month axis says "by month": the title names the measure only, so it stands whole.
+  const title = KIND.scheme.title;
+  const label = sentences(`${title} by month, scheme (GOV) patients`, `${when}: ${lakhs(h.loss)}, ${pct(h.pct, 2)} ${KIND.scheme.pctOf}`,
     before(monthBefore(scheme.trend, scheme.scope.months)));
   return (
-    <ChartPanel id="scheme-months" title={title} context="scheme (govt) patients" accent={SCHEME_COL} place={place}
+    <ChartPanel id="scheme-months" title={title} accent={SCHEME_COL} place={place}
       label={label} onOpen={() => onShow("scheme", "trend")} onInfo={() => onShow("scheme", "method")}>
-      <MonthCombo ariaLabel={`${title}, with the % missed ${KIND.scheme.pctOf} as a line`}
+      <MonthCombo ariaLabel={`${title} by month, with the % missed ${KIND.scheme.pctOf} as a line`}
         series={[{ key: "loss", label: KIND.scheme.loss, color: SCHEME_COL }]}
         line={{ label: "% missed", color: RATE_COL, decimals: 1 }}
         months={scheme.trend.map((m) => ({ key: m.period, label: m.label, pct: m.pct, selected: sel.has(m.period), values: { loss: m.loss } }))} />

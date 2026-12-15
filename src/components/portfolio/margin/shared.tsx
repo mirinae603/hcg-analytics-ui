@@ -4,22 +4,25 @@
 // revenue, margin and margin %, and the pieces several drawers print (a month table, the
 // method notes).
 //
-// COLOUR LAW on this page — one job per hue, the kit's WARM hues (ledger/kit.tsx; the pairs drawn
-// side by side were checked with the data-viz palette validator: lightness band, chroma,
-// colour-blind and normal-vision separation):
-//   IP_COL / OP_COL = inpatient / outpatient (TEAL / OCHRE: CVD ΔE 17.8, normal 22.6, both ≥ 3:1
-//                     on white, and clear of INK, the line drawn over them).
+// COLOUR LAW on this page — one job per pastel family (DESIGN.md "Semantic jobs"; every pair
+// drawn side by side is pinned by tests/dashboard/chartPalette). Each is a FILL: the chart
+// components draw its edge (caps, outlines, rings), and words stay in ink:
+//   IP_COL / OP_COL = inpatient / outpatient (FILL.sky / FILL.apricot: CIEDE2000 ≥ 32 for every
+//                     reader, fills and edges, and clear of INK, the line drawn over them).
 //   RATE_COL        = margin %, and only ever a rate (INK, as on the Formulary & Spend pages).
-//   MARGIN_COL      = margin rupees (SAGE, "the margin earned" on the Spend page); COST_COL the
-//                     cost it is taken from (a neutral sand: the rest of the MRP).
-//   BUCKET_COL      = HCG's formulary buckets in the Formulary page's own hues (formulary SAGE,
-//                     out of formulary CORAL_MARK, non-formulary stone, not in Item Master
-//                     TEAL_LIGHT), plus consumables in UMBER; on this page they are a breakdown of
-//                     sales, not terms of a ratio, so none is hatched.
+//   MARGIN_COL      = margin rupees (FILL.sage, "the margin earned" on the Spend page); COST_COL the
+//                     cost it is taken from (FILL.stone: the rest of the MRP; sage/stone is a weak
+//                     colour-blind pair, so a margin · cost bar prints its % inside, in ink).
+//   BUCKET_COL      = HCG's formulary buckets in the Formulary page's own hues (formulary sage,
+//                     out of formulary coral, non-formulary stone, not in Item Master mist), plus
+//                     consumables in lavender; on this page they are a breakdown of sales, not
+//                     terms of a ratio, but non-formulary keeps its hatch (DESIGN.md: stone is
+//                     always hatched outside a ratio, the cue that tells it from sage).
 //   HOSPITAL_COL    = a ranking of hospitals (the coral, as on the Spend page).
 // Words stay in ink: colour only says which series a mark is.
 import React from "react";
-import { TEAL, OCHRE, SAGE, CORAL, CORAL_MARK, CORAL_INK, UMBER, NEUTRAL, INK, SUB, LINE, RULE, SEL_BG, CARD, PILL_TRACK, PILL_SHADOW } from "@/components/portfolio/ledger/kit";
+import { INK, SUB, LINE, RULE, SEL_BG, FILL } from "@/components/portfolio/ledger/kit";
+import Segmented from "@/components/hcg/Segmented";
 import { DrawerSection, type DrawerFilter } from "@/components/portfolio/ledger/DetailDrawer";
 import { dayLabel, isNum, lakhs, pct, pts, rupeesExact, withSign } from "@/components/portfolio/ledger/format";
 import type { DeltaProps } from "@/components/portfolio/ledger/KpiCard";
@@ -30,24 +33,30 @@ import { payerLabel } from "@/components/portfolio/formulary/api";
 import { EMPTY_FILTERS, isOneUnit, scopeWhere } from "@/lib/dashboardFilters";
 import type { Block, BucketKey, Filters, RevenueOverview, TrendRow, TypeKey, View } from "./api";
 
-export const IP_COL = TEAL;
-export const OP_COL = OCHRE;
+export const IP_COL = FILL.sky;
+export const OP_COL = FILL.apricot;
 export const RATE_COL = INK;
-export const MARGIN_COL = SAGE;
-export const COST_COL = NEUTRAL;
-export const HOSPITAL_COL = CORAL_MARK;
-/** The page's topic colour: the dot before each panel's title, the screen's coral accent. */
-export const ACCENT = CORAL;
+export const MARGIN_COL = FILL.sage;
+export const COST_COL = FILL.stone;
+export const HOSPITAL_COL = FILL.coral;
+/** A one-measure ranking's bars (revenue by bucket or item): the coral family, the one named
+ *  exception to "coral means bad" (DESIGN.md), kept because the 15-12 brief left chart colours as
+ *  they are. Data, so never the UI accent; a panel's title dot shows it only where these bars are
+ *  drawn. */
+export const RANK_COL = FILL.coral;
 
 export const BUCKET_COL: Record<BucketKey, string> = {
   formulary: F_COL,
   out_of_formulary: OOF_COL,
   non_formulary: NF_COL,
-  consumables: UMBER,
+  consumables: FILL.lavender,
   not_in_master: X_COL,
 };
 /** A bucket the page does not know (a newer API) still gets a colour. */
 export const bucketCol = (k: string): string => BUCKET_COL[k as BucketKey] ?? X_COL;
+/** Non formulary is hatched wherever it is drawn (DESIGN.md: stone is always hatched outside a
+ *  ratio): the cue that tells it from formulary's sage, a weak colour-blind pair. */
+export const bucketHatched = (k: string): boolean => k === "non_formulary";
 
 export const TYPE_COL: Record<TypeKey, string> = { IP: IP_COL, OP: OP_COL };
 export const TYPE_SHORT: Record<TypeKey, string> = { IP: "IP", OP: "OP" };
@@ -205,34 +214,10 @@ export const measureShort = (v: number | null | undefined, m: Measure, basis: Ba
 export const measureExact = (v: number | null | undefined, m: Measure, basis: Basis) =>
   m === "size" ? sizeExact(v, basis) : m === "margin" ? rupeesExact(v) : pct(v);
 
-/** A compact segmented switch for a panel's own control (the panel is `interactive`). Arrow
- *  keys move between its options, as in the page's tabs. */
+/** A panel's own measure switch (the panel is `interactive`): the app's segmented control. */
 export function MeasureSwitch({ value, onChange, basis, label }: { value: Measure; onChange: (m: Measure) => void; basis: Basis; label: string }) {
-  const refs = React.useRef<Record<string, HTMLButtonElement | null>>({});
-  const onKey = (e: React.KeyboardEvent) => {
-    const i = MEASURES.indexOf(value);
-    const to = e.key === "ArrowRight" ? (i + 1) % MEASURES.length : e.key === "ArrowLeft" ? (i - 1 + MEASURES.length) % MEASURES.length : -1;
-    if (to < 0) return;
-    e.preventDefault();
-    onChange(MEASURES[to]);
-    refs.current[MEASURES[to]]?.focus();
-  };
-  return (
-    <div role="radiogroup" aria-label={label} onKeyDown={onKey} className="inline-flex items-center rounded-full p-[2px] gap-0.5 flex-shrink-0"
-      style={{ background: PILL_TRACK, border: `1px solid ${RULE}` }}>
-      {MEASURES.map((m) => {
-        const on = m === value;
-        return (
-          <button key={m} ref={(el) => { refs.current[m] = el; }} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1}
-            onClick={() => { if (!on) onChange(m); }}
-            className="px-2 h-5 rounded-full text-[11px] font-semibold whitespace-nowrap transition-colors focus-visible:outline focus-visible:outline-2"
-            style={{ background: on ? CARD : "transparent", color: on ? CORAL_INK : SUB, boxShadow: on ? PILL_SHADOW : undefined }}>
-            {measureLabel(m, basis)}
-          </button>
-        );
-      })}
-    </div>
-  );
+  return <Segmented label={label} value={value} onChange={onChange} className="flex-shrink-0"
+    options={MEASURES.map((m) => ({ key: m, label: measureLabel(m, basis) }))} />;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -252,9 +237,9 @@ export function MonthTable({ s, columns, caption }: { s: RevScope; columns: Mont
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr style={{ color: SUB, borderBottom: `1px solid ${RULE}` }}>
-            <th scope="col" className="px-3 py-2 text-[10.5px] font-semibold uppercase text-left" style={{ letterSpacing: ".08em" }}>Month</th>
+            <th scope="col" className="px-3 py-2 text-meta font-semibold text-left">Month</th>
             {columns.map((c) => (
-              <th key={c.key} scope="col" className="px-3 py-2 text-[10.5px] font-semibold uppercase text-right whitespace-nowrap" style={{ letterSpacing: ".08em" }}>{c.label}</th>
+              <th key={c.key} scope="col" className="px-3 py-2 text-meta font-semibold text-right whitespace-nowrap">{c.label}</th>
             ))}
           </tr>
         </thead>
@@ -263,19 +248,19 @@ export function MonthTable({ s, columns, caption }: { s: RevScope; columns: Mont
             const on = sel.has(r.period);
             return (
               <tr key={r.period} style={{ borderBottom: `1px solid ${LINE}`, background: on ? SEL_BG : undefined }}>
-                <th scope="row" className="px-3 py-2 text-[12px] text-left whitespace-nowrap" style={{ color: INK, fontWeight: on ? 700 : 500 }}>
+                <th scope="row" className="px-3 py-2 text-[12px] text-left whitespace-nowrap" style={{ color: INK, fontWeight: on ? 600 : 500 }}>
                   {r.label || monthLabelOf(s.d, r.period)}
                 </th>
                 {columns.map((c) => (
                   <td key={c.key} className="px-3 py-2 text-[12.5px] tabular-nums text-right whitespace-nowrap"
-                    style={{ color: INK, fontWeight: c.strong ? 700 : 400 }}>{c.value(r, i ? rows[i - 1] : null)}</td>
+                    style={{ color: INK, fontWeight: c.strong ? 600 : 400 }}>{c.value(r, i ? rows[i - 1] : null)}</td>
                 ))}
               </tr>
             );
           })}
         </tbody>
       </table>
-      <p className="text-[11px] mt-2" style={{ color: SUB }}>Shaded = the months in your selection.</p>
+      <p className="text-meta mt-2" style={{ color: SUB }}>Shaded = the months in your selection.</p>
     </div>
   );
 }
@@ -298,7 +283,7 @@ export function BlockTable({ rows, caption, shareLabel = "Share of revenue", tot
   total?: { label: string; b: Block };
 }) {
   if (!rows.length) return <p className="text-[12px]" style={{ color: SUB }}>Nothing in this selection.</p>;
-  const th = "px-3 py-2 text-[10.5px] font-semibold uppercase whitespace-nowrap text-right";
+  const th = "px-3 py-2 text-meta font-semibold whitespace-nowrap text-right";
   const td = "px-3 py-2 text-[12px] tabular-nums text-right whitespace-nowrap";
   const all = total ? [...rows, { key: "__total", label: total.label, b: total.b, share: null, strong: true }] : rows;
   return (
@@ -309,18 +294,18 @@ export function BlockTable({ rows, caption, shareLabel = "Share of revenue", tot
           <tr style={{ color: SUB, borderBottom: `1px solid ${RULE}` }}>
             <th scope="col"><span className="sr-only">Slice</span></th>
             {["Revenue (MRP)", "Cost", "Margin", "Margin %", "Units sold", "Lines", "Blank-cost lines", ...(shareLabel ? [shareLabel] : [])].map((h) => (
-              <th key={h} scope="col" className={th} style={{ letterSpacing: ".08em" }}>{h}</th>
+              <th key={h} scope="col" className={th}>{h}</th>
             ))}
           </tr>
         </thead>
         <tbody>
           {all.map((r) => (
             <tr key={r.key} style={{ borderBottom: `1px solid ${LINE}`, background: r.strong ? SEL_BG : undefined }}>
-              <th scope="row" className="px-3 py-2 text-[12px] text-left whitespace-nowrap" style={{ color: INK, fontWeight: r.strong ? 700 : 600 }}>{r.label}</th>
-              <td className={td} style={{ color: INK, fontWeight: 700 }}>{rupeesExact(r.b.mrp)}</td>
+              <th scope="row" className="px-3 py-2 text-[12px] text-left whitespace-nowrap" style={{ color: INK, fontWeight: 600 }}>{r.label}</th>
+              <td className={td} style={{ color: INK, fontWeight: 600 }}>{rupeesExact(r.b.mrp)}</td>
               <td className={td} style={{ color: INK }}>{rupeesExact(r.b.cost)}</td>
               <td className={td} style={{ color: INK }}>{rupeesExact(r.b.margin)}</td>
-              <td className={td} style={{ color: INK, fontWeight: 700 }}>{pct(r.b.margin_pct)}</td>
+              <td className={td} style={{ color: INK, fontWeight: 600 }}>{pct(r.b.margin_pct)}</td>
               <td className={td} style={{ color: INK }}>{num(r.b.qty)}</td>
               <td className={td} style={{ color: SUB }}>{num(r.b.lines)}</td>
               <td className={td} style={{ color: SUB }}>{r.b.cost_missing_lines ? num(r.b.cost_missing_lines) : "—"}</td>

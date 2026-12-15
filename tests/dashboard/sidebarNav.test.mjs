@@ -2,12 +2,13 @@
 // the state it remembers. Run: npm run test:dashboard
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   DEFAULT_SIDEBAR_STATE, SIDEBAR_STORAGE_KEY, activeTrail, buildMenu, isActive, parseSidebarState,
 } from "../../src/layout/sidebarNav.ts";
 import { byPortfolio, PORTFOLIOS } from "../../src/lib/kpiRegistry.ts";
+import { PAGE_NAMES, SUB_PAGE_NAMES } from "../../src/lib/appName.ts";
 
 const menu = buildMenu({ isAdmin: false, revenueHistoryName: "Revenue history (Dec–May)" });
 const flat = (m) => m.flatMap((g) => g.items.flatMap((i) => [i, ...(i.children ?? [])]));
@@ -33,14 +34,14 @@ test("group one is the Compliance Dashboard: three dashboards and their tabs, ex
   assert.equal(menu[1].label, "Other analytics");
 });
 
-/** Every page route of the app: its (admin) folders holding a page.tsx, less the template's UI
- *  demos and the KPI route (listed by key below). */
+/** Every page route of the app: its (admin) folders holding a page.tsx, less the KPI route (listed
+ *  by key below). */
 function appRoutes(dir = "src/app/(admin)", base = "") {
   const out = [];
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
     if (!statSync(p).isDirectory()) continue;
-    if (name === "(ui-elements)" || name === "kpi") continue;
+    if (name === "kpi") continue;
     const seg = name.startsWith("(") ? base : `${base}/${name}`;
     if (readdirSync(p).includes("page.tsx")) out.push(seg || "/");
     out.push(...appRoutes(p, seg));
@@ -100,4 +101,79 @@ test("the remembered state is read safely, whatever storage holds", () => {
   assert.deepEqual(parseSidebarState('{"isExpanded":true}'), DEFAULT_SIDEBAR_STATE, "an older shape");
   assert.deepEqual(parseSidebarState('{"collapsed":"yes","open":[]}'), DEFAULT_SIDEBAR_STATE);
   assert.deepEqual(parseSidebarState('{"collapsed":true,"open":["other","/spend","/spend"]}'), { collapsed: true, open: ["other", "/spend"] });
+});
+
+test("each page's <h1> is the menu's name for it, from one list (lib/appName PAGE_NAMES)", () => {
+  const PAGES = {
+    formulary: ["/formulary", "components/portfolio/formulary/FormularyPage.tsx"],
+    spend: ["/spend", "components/portfolio/spend/SpendPage.tsx"],
+    revenue: ["/revenue", "components/portfolio/margin/RevenuePage.tsx"],
+    home: ["/", "components/portfolio/HomeScreen.tsx"],
+    executive: ["/executive", "components/portfolio/executive/ExecutivePage.tsx"],
+    exports: ["/exports", "components/portfolio/exports/ExportsPage.tsx"],
+    admin: ["/admin", "components/admin/AdminPage.tsx"],
+    inventory: ["/inventory", "components/portfolio/inventory/InventoryOverview.tsx"],
+    procurement: ["/procurement", "components/portfolio/procurement/ProcurementOverview.tsx"],
+    consumption: ["/consumption", "components/portfolio/procurement/ConsumptionOverview.tsx"],
+    forecasting: ["/forecasting", "components/portfolio/procurement/ForecastingOverview.tsx"],
+  };
+  assert.deepEqual(Object.keys(PAGES).sort(), Object.keys(PAGE_NAMES).sort());
+  const items = buildMenu({ isAdmin: true, revenueHistoryName: "x" }).flatMap((g) => g.items);
+  for (const [key, [href, file]] of Object.entries(PAGES)) {
+    assert.equal(items.find((i) => i.href === href)?.name, PAGE_NAMES[key], `the menu names ${href}`);
+    const src = readFileSync(new URL(`../../src/${file}`, import.meta.url), "utf8");
+    assert.match(src, new RegExp(`const TITLE = PAGE_NAMES\\.${key};`), `${file} takes its title from PAGE_NAMES.${key}`);
+    assert.match(src, /title=\{TITLE\}/, `${file} passes it as the page's title`);
+  }
+});
+
+test("the pages under a landing are titled with the menu's names too (lib/appName SUB_PAGE_NAMES)", () => {
+  const SUB = {
+    revenueHistory: ["/revenueMargin", "components/portfolio/revenue/RevenueMarginDetail.tsx"],
+    demandForecast: ["/salesQuantityForecast", "components/portfolio/forecast/DemandForecastDetail.tsx"],
+    cashflowForecast: ["/cashFlowForecast", "components/portfolio/forecast/CashflowForecastDetail.tsx"],
+    replenishment: ["/stockReplenishmentForecast", "components/portfolio/forecast/ReplenishmentRiskDetail.tsx"],
+  };
+  assert.deepEqual(Object.keys(SUB).sort(), Object.keys(SUB_PAGE_NAMES).sort());
+  const leaves = flat(buildMenu({ isAdmin: false, revenueHistoryName: "Revenue history (Dec–May)" }));
+  for (const [key, [href, file]] of Object.entries(SUB)) {
+    const leaf = leaves.find((i) => i.href === href);
+    assert.ok(leaf?.name.startsWith(SUB_PAGE_NAMES[key]), `the menu names ${href} ${SUB_PAGE_NAMES[key]}`);
+    const src = readFileSync(new URL(`../../src/${file}`, import.meta.url), "utf8");
+    assert.match(src, new RegExp(`const TITLE = SUB_PAGE_NAMES\\.${key};`), `${file} takes its title from SUB_PAGE_NAMES.${key}`);
+  }
+  const menuHook = readFileSync(new URL("../../src/layout/useMenu.ts", import.meta.url), "utf8");
+  assert.match(menuHook, /const name = SUB_PAGE_NAMES\.revenueHistory;/, "the menu adds the months to the same name");
+});
+
+// ── The header's trail (round 2) ──
+import { CRUMB_SEP_W, fitCrumbs, trailCrumbs } from "../../src/layout/sidebarNav.ts";
+
+test("the trail is the menu's way to the page: group words, the parent as a link, the page", () => {
+  assert.deepEqual(trailCrumbs(menu, "/formulary", "?view=doctors"), [
+    { label: "Compliance Dashboard" },
+    { label: "Formulary Compliance", href: "/formulary" },
+    { label: "Doctors", current: true },
+  ]);
+  assert.deepEqual(trailCrumbs(menu, "/kpi/near-expiry", ""), [
+    { label: "Other analytics" }, { label: "Inventory", href: "/inventory" }, { label: "Near Expiry", current: true },
+  ]);
+  assert.deepEqual(trailCrumbs(menu, "/executive", ""), [{ label: "Other analytics" }, { label: "Executive overview", current: true }]);
+  assert.deepEqual(trailCrumbs(menu, "/", ""), [{ label: "Home", current: true }]);
+});
+
+test("a page the menu does not list falls back to its logical parent", () => {
+  const t = trailCrumbs(menu, "/somewhere-else", "");
+  assert.deepEqual(t, [{ label: "Home", href: "/" }]);
+});
+
+test("a long trail folds its middle, then drops the group's words, then keeps the page alone", () => {
+  const crumbs = trailCrumbs(menu, "/formulary", "?view=doctors");
+  const one = () => 100;
+  assert.equal(fitCrumbs(crumbs, 1000, one).length, 3);
+  const dots = (l) => (l === "…" ? 20 : 100);
+  assert.deepEqual(fitCrumbs(crumbs, 300 + 2 * CRUMB_SEP_W - 1, dots).map((c) => c.label), ["Compliance Dashboard", "…", "Doctors"]);
+  const noGroup = fitCrumbs(crumbs, 200 + CRUMB_SEP_W, (l) => (l === "…" ? 400 : 100));
+  assert.deepEqual(noGroup.map((c) => c.label), ["Formulary Compliance", "Doctors"]);
+  assert.deepEqual(fitCrumbs(crumbs, 50, one).map((c) => c.label), ["Doctors"]);
 });

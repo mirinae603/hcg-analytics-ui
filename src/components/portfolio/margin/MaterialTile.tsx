@@ -14,7 +14,7 @@ import { StackBars, type StackRow } from "@/components/portfolio/ledger/charts";
 import DetailDrawer, { DrawerSection, useDrawer, type DrawerCtl } from "@/components/portfolio/ledger/DetailDrawer";
 import { lakhs, pct } from "@/components/portfolio/ledger/format";
 import {
-  ACCENT, COST_COL, MARGIN_COL, RUPEES_ONLY, BlockTable, HowBuilt, MethodText, NoSales, filterChips, sizeOf, sizeShort,
+  COST_COL, MARGIN_COL, RUPEES_ONLY, BlockTable, HowBuilt, MethodText, NoSales, filterChips, sizeOf, sizeShort,
   type RevScope,
 } from "./shared";
 import type { CategoryRow } from "./api";
@@ -40,7 +40,7 @@ export function MaterialTile({ s, place }: { s: RevScope; place: Place }) {
   ].join(". ");
   return (
     <>
-      <ChartPanel id="material" title={title} context={`${s.context}${s.basis === "qty" ? ` · bars ${RUPEES_ONLY}, units after` : ""}`} accent={ACCENT}
+      <ChartPanel id="material" title={title} context={s.basis === "qty" ? `bars ${RUPEES_ONLY}, units after` : undefined} accent={MARGIN_COL}
         place={place} label={label} onOpen={() => dr.show("types")} onInfo={() => dr.show("method")}>
         {rows.length ? (
           <StackBars ariaLabel={`${title}, ${s.context}`} rows={rows} format={lakhs} asideWidth={96} labelWidth={110}
