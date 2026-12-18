@@ -1,39 +1,14 @@
-// HCG's number styles, in one place. Cards print rupees in lakhs the way HCG's own Power BI
+// HCG's number styles on the dashboards. Cards print rupees in lakhs the way HCG's own Power BI
 // dashboards do ("₹ 4,535 L"); drawers print exact rupees with paise the way its MIS sheets
 // carry them ("₹10,20,61,364.55"). Every formatter prints "—" for a missing figure, never 0,
 // and a minus sign (−), not a hyphen.
 
-export const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+// The rupee formatters live in lib/money (one module for every money style); re-exported under the
+// names the dashboards import.
+import { exactRupees, isNum, lakhs, withMinus } from "@/lib/money";
 
-const LAKH = 1e5;
-const CRORE = 1e7;
-const INDIAN = "en-IN";
-
-/** A magnitude with its minus, only when the printed figure is not zero: a value that rounds
- *  away never reads "−0.00". */
-const withMinus = (v: number, body: string) => (v < 0 && /[1-9]/.test(body) ? `−${body}` : body);
-
-/** Rupees in lakhs, as HCG's dashboards print them:
- *    a crore and above      → whole lakhs, Indian grouping   "₹ 1,021 L"
- *    a lakh up to a crore   → lakhs to two decimals          "₹ 16.39 L"
- *    below a lakh           → whole rupees                   "₹ 31,030"
- *  The band is chosen on the printed value, so ₹99,999.60 reads "₹ 1.00 L", not "₹ 1,00,000". */
-export function lakhs(v: number | null | undefined): string {
-  if (!isNum(v)) return "—";
-  const a = Math.abs(v);
-  const l = a / LAKH;
-  let body: string;
-  if (a >= CRORE || Math.round(l * 100) >= 10000) body = `₹ ${Math.round(l).toLocaleString(INDIAN)} L`;
-  else if (Math.round(a) >= LAKH) body = `₹ ${l.toFixed(2)} L`;
-  else body = `₹ ${Math.round(a).toLocaleString(INDIAN)}`;
-  return withMinus(v, body);
-}
-
-/** Exact rupees with Indian grouping and paise, as HCG's sheets carry them: "₹10,20,61,364.55". */
-export function rupeesExact(v: number | null | undefined): string {
-  if (!isNum(v)) return "—";
-  return withMinus(v, `₹${Math.abs(v).toLocaleString(INDIAN, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
-}
+export { isNum, lakhs };
+export const rupeesExact = exactRupees;
 
 /** A percentage: "98.42%". */
 export function pct(v: number | null | undefined, d = 2): string {

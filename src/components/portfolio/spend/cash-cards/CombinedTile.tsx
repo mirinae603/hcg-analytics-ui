@@ -83,9 +83,14 @@ function CombinedDrawer({ c, w, dr, title, onSection }: { c: Ctx; w: WithOof; dr
   );
 }
 
+/** The panel's name, also on its place when the months have no out-of-formulary purchases. */
+// HCG's "CASH(TPA) & OUT OF FORMULARY" table, short enough to stand whole in its panel (OOF is
+// HCG's own word for out of formulary).
+export const COMBINED_TITLE = "Cash & TPA + OOF";
+
 export function CombinedTile({ c, w, place, onSection }: { c: Ctx; w: WithOof; place: Place; onSection?: (s: Section) => void }) {
   const dr = useDrawer();
-  const title = "Cash & TPA + out of formulary";
+  const title = COMBINED_TITLE;
   const estimated = oofSource(w.coverage) === "estimate";
   const source = salesAndPurchasesSource("Cash & TPA", estimated);
   // A selection whose months only partly have purchase data says which ones the out-of-formulary
@@ -96,7 +101,7 @@ export function CombinedTile({ c, w, place, onSection }: { c: Ctx; w: WithOof; p
     ? `purchases: ${[...bought].sort().map((m) => monthLabel(c.meta, m)).join(", ")} only` : null;
   return (
     <>
-      <ChartPanel id="combined" title={title} context={c.context} accent={CASH_COL} place={place} source={source}
+      <ChartPanel id="combined" title={title} accent={CASH_COL} place={place} source={source}
         label={[
           `${title}, ${c.context}`,
           `total margin possible ${lakhs(w.total.potential_margin)}`,

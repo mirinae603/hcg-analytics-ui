@@ -61,7 +61,7 @@ export function MrpTile({ c, place }: { c: Ctx; place: Place }) {
   const increase = `${withSign(h.topline_increase, lakhs)} MRP`;
   return (
     <>
-      <ChartPanel id="mrp" title={title} context={c.context} accent={USED_COL} place={place} source={c.source}
+      <ChartPanel id="mrp" title={title} accent={USED_COL} place={place} source={c.source}
         label={[
           `${title}, excl GST`, c.context,
           `${c.w.usedShort} ${lakhs(h.used_mrp_value)}${marginOf(h.used_margin_pct) ? `, ${marginOf(h.used_margin_pct)}` : ""}`,

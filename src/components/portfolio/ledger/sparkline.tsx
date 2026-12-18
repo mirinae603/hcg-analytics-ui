@@ -10,12 +10,15 @@
 // the shape of the change, never a size, so it never stands in for a bar. Exact figures live in
 // the tile's drawer. A missing month breaks the line rather than dropping to zero.
 //
+// The line is drawn in its colour's edge (The Edge Rule), 1.8px with square joins and butt ends,
+// with no area wash under it: one line, one dot.
+//
 // Panel-aware like the rest of the kit: inside a ChartPanel (or a PanelPart) it fills the room
 // it is given; in a drawer it takes its own height.
-import React, { useId, useState } from "react";
-import { INK, SUB, CARD, tint, useArmed } from "./kit";
+import React, { useState } from "react";
+import { INK, SUB, CARD, edgeOf, tint } from "./kit";
 import { useWidth } from "./minis";
-import { ON_DARK_SUB, usePanel, usePanelDark, usePanelReadout } from "./panel";
+import { usePanel, usePanelReadout } from "./panel";
 import { isNum } from "./format";
 import { textW } from "./scale";
 
@@ -48,11 +51,8 @@ export function Sparkline({ points, format, color = INK, target, ariaLabel, heig
   height?: number;
 }) {
   const panel = usePanel();
-  // On the dark hero card the target, the pointer's rule and the month names draw light.
-  const dark = usePanelDark();
-  const ink = dark ? "#fff" : INK;
-  const on = useArmed();
-  const uid = useId().replace(/:/g, "");
+  const ink = INK;
+  const stroke = edgeOf(color);
   const [ref, measured] = useWidth<HTMLDivElement>(160);
   const [hi, setHi] = useState<number | null>(null);
   const W = Math.max(40, panel ? panel.size.w : measured);
@@ -82,8 +82,6 @@ export function Sparkline({ points, format, color = INK, target, ariaLabel, heig
   });
   const lines = runs.filter((r) => r.length > 0);
   const d = (r: { i: number; v: number }[]) => r.map((p, k) => `${k ? "L" : "M"}${X(p.i).toFixed(1)},${Y(p.v).toFixed(1)}`).join("");
-  const area = (r: { i: number; v: number }[]) => (r.length > 1
-    ? `${d(r)}L${X(r[r.length - 1].i).toFixed(1)},${(PT + plotH).toFixed(1)}L${X(r[0].i).toFixed(1)},${(PT + plotH).toFixed(1)}Z` : "");
 
   const onMove = (e: React.MouseEvent<SVGSVGElement>) => {
     if (n < 1) return;
@@ -106,34 +104,27 @@ export function Sparkline({ points, format, color = INK, target, ariaLabel, heig
     <div ref={ref}>
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} role="img" aria-label={name} style={{ display: "block", overflow: "visible" }}
         onMouseMove={onMove} onMouseLeave={() => setHi(null)}>
-        <defs>
-          <linearGradient id={`sp-${uid}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={color} stopOpacity={0.18} />
-            <stop offset="100%" stopColor={color} stopOpacity={0.02} />
-          </linearGradient>
-        </defs>
         {target && isNum(target.value) && (
-          <line x1={PL} x2={W - PR} y1={Y(target.value)} y2={Y(target.value)} stroke={ink} strokeWidth={1} strokeDasharray="3 3" opacity={0.55}>
+          <line shapeRendering="crispEdges" x1={PL} x2={W - PR} y1={Y(target.value)} y2={Y(target.value)} stroke={ink} strokeWidth={1} strokeDasharray="3 3" opacity={0.55}>
             <title>{target.label}</title>
           </line>
         )}
-        <g style={{ opacity: on ? 1 : 0, transition: "opacity 420ms ease 120ms" }}>
-          {lines.map((r) => r.length > 1 && <path key={`a-${r[0].i}`} d={area(r)} fill={`url(#sp-${uid})`} />)}
+        <g>
           {lines.map((r) => (r.length > 1
-            ? <path key={`l-${r[0].i}`} d={d(r)} fill="none" stroke={color} strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round" />
-            : <circle key={`l-${r[0].i}`} cx={X(r[0].i)} cy={Y(r[0].v)} r={1.6} fill={color} />))}
+            ? <path key={`l-${r[0].i}`} d={d(r)} fill="none" stroke={stroke} strokeWidth={1.8} strokeLinejoin="miter" strokeLinecap="butt" />
+            : <circle key={`l-${r[0].i}`} cx={X(r[0].i)} cy={Y(r[0].v)} r={1.6} fill={stroke} />))}
         </g>
         {a && isNum(a.value) && (
-          <line x1={X(hi as number)} x2={X(hi as number)} y1={PT - 2} y2={PT + plotH} stroke={tint(ink, 0.35)} strokeWidth={1} />
+          <line x1={X(hi as number)} x2={X(hi as number)} y1={PT - 2} y2={PT + plotH} stroke={tint(ink, 0.35)} strokeWidth={1} shapeRendering="crispEdges" />
         )}
         {dotIdx >= 0 && isNum(points[dotIdx].value) && (
-          <circle cx={X(dotIdx)} cy={Y(points[dotIdx].value as number)} r={DOT_R} fill={color} stroke={CARD} strokeWidth={1.5} />
+          <circle cx={X(dotIdx)} cy={Y(points[dotIdx].value as number)} r={DOT_R} fill={color} stroke={stroke} strokeWidth={1.5} />
         )}
         {a && isNum(a.value) && hi !== dotIdx && (
-          <circle cx={X(hi as number)} cy={Y(a.value)} r={DOT_R} fill={CARD} stroke={color} strokeWidth={1.5} />
+          <circle cx={X(hi as number)} cy={Y(a.value)} r={DOT_R} fill={CARD} stroke={stroke} strokeWidth={1.5} />
         )}
         {named && first && last && (
-          <g aria-hidden="true" style={{ fontSize: AXIS_FS, fill: dark ? ON_DARK_SUB : SUB }}>
+          <g aria-hidden="true" style={{ fontSize: AXIS_FS, fill: SUB }}>
             <text x={0} y={H - 1} textAnchor="start">{first.label}</text>
             {W > textW(first.label, AXIS_FS) + textW(last.label, AXIS_FS) + 8 && <text x={W} y={H - 1} textAnchor="end">{last.label}</text>}
           </g>

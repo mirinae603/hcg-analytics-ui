@@ -1,254 +1,86 @@
 "use client";
-import { useEffect, useState } from "react";
-import dynamic from "next/dynamic";
-import { Kpi } from "@/lib/kpiRegistry";
-import { fmt } from "@/lib/kpiFormat";
-import { useRegion, displayRegion } from "@/context/RegionContext";
+// The generic KPI page (v10 slice 4d): any registry KPI without a page of its own, reached by its
+// link only (today Fulfillment Rate, Stock Radar and Aging Risk Forecast). KpiPage, then
+//   band    the headline figure (hero) · every summary figure
+//   band    the registry chart, in the ledger set; a slice opens its items where the backend can
+//   table   every row
+// Answers, for the hospital (and the material type, where the KPI can be split by it): GET
+// /kpi/<key> grouped as the registry says, and /kpi/<key>/summary.
+import React from "react";
+import { TbChartBar } from "react-icons/tb";
+import { CATEGORY_CAPABLE_KPIS, PROCUREMENT_KPIS } from "@/components/common/CardCategoryFilter";
+import { KeyFigures } from "@/components/portfolio/ledger/DetailDrawer";
+import { CfgChart } from "@/components/portfolio/ledger/cfgChart";
+import { summaryValue, type Summary } from "@/components/portfolio/ledger/summary";
+import { FigureBody, KpiBand, KpiPage, KpiPanel, TableCard, useDrillDrawer, useKpiAnswer, type KpiSource } from "@/components/portfolio/ledger/kpipage";
+import { useMaterialType } from "@/hooks/useMaterialType";
 import { DRILL } from "@/lib/drilldown";
-import { useCardCategory, CATEGORY_CAPABLE_KPIS, PROCUREMENT_KPIS } from "@/components/common/CardCategoryFilter";
-import { DASHBOARD_API_BASE_URL } from "@/utils/config";
-import PageBreadcrumb from "@/components/common/PageBreadCrumb";
-import ApexKpiChart from "./ApexKpiChart";
+import type { Kpi } from "@/lib/kpiRegistry";
+import { fmt } from "@/lib/kpiFormat";
+import { ISSUES } from "@/components/portfolio/procurement/consumption";
+import { PO } from "@/components/portfolio/procurement/shared";
+import { USAGE } from "@/components/portfolio/forecast/shared";
 
-// Heavy material-react-table + MUI bundle — lazy-load it so the page shell,
-// cards and chart paint instantly instead of blocking on MRT compilation.
-const KpiTable = dynamic(() => import("./KpiTable"), {
-  ssr: false,
-  loading: () => (
-    <div className="p-6">
-      <div className="h-9 w-48 rounded-lg bg-gray-100 animate-pulse mb-4" />
-      {Array.from({ length: 6 }).map((_, i) => (
-        <div key={i} className="h-10 rounded-lg bg-gray-50 animate-pulse mb-2" />
-      ))}
-    </div>
-  ),
-});
+type Figure = { label: string; value: string };
 
-const CARD_THEMES = [
-  { from: "#eff6ff", to: "#dbeafe", border: "rgba(59,130,246,0.2)", accent: "#3b82f6", text: "#1e40af" },
-  { from: "#f0fdf4", to: "#dcfce7", border: "rgba(34,197,94,0.2)", accent: "#22c55e", text: "#15803d" },
-  { from: "#fff7ed", to: "#ffedd5", border: "rgba(249,115,22,0.2)", accent: "#f97316", text: "#c2410c" },
-  { from: "#faf5ff", to: "#f3e8ff", border: "rgba(147,51,234,0.2)", accent: "#9333ea", text: "#7e22ce" },
-];
-
-function easeOutCubic(t: number) {
-  return 1 - Math.pow(1 - t, 3);
-}
-
-// Animated count-up number (matches original cards' premium feel).
-function CountUpValue({ value, kind, className, style }: { value: number; kind: any; className?: string; style?: any }) {
-  const [v, setV] = useState(0);
-  useEffect(() => {
-    let raf = 0;
-    const dur = 1400;
-    const start = performance.now();
-    const tick = (now: number) => {
-      const p = Math.min((now - start) / dur, 1);
-      setV(value * easeOutCubic(p));
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [value]);
-  return <span className={className} style={style}>{fmt(v, kind)}</span>;
-}
+/** Where a portfolio's figures come from. */
+const SOURCE: Record<Kpi["portfolio"], KpiSource> = { inventory: { kind: "stock" }, procurement: PO, consumption: ISSUES, forecasting: USAGE };
 
 export default function KpiDrilldown({ kpi }: { kpi: Kpi }) {
-  const { selectedRegion } = useRegion();
-  const region = selectedRegion?.name ?? "All Plants";
-  const [chart, setChart] = useState<any[]>([]);
-  const [summary, setSummary] = useState<Record<string, any>>({});
-  const [loading, setLoading] = useState(true);
-
-  // This page renders whichever KPI it was routed to, so it cannot decide at author time
-  // whether a category control belongs — it asks the capability list, which mirrors
-  // /drill/matrix's own `respects_category`. On a KPI that cannot be split, `chip` is
-  // simply never rendered and there is nothing to explain.
   const capable = CATEGORY_CAPABLE_KPIS.has(kpi.key);
-  const cat = useCardCategory({
-    accent: "#465fff",
-    // A procurement KPI is measured in purchase orders, where Unclassified is the
-    // largest bucket — on the stock domain it would be hidden for holding no stock.
-    domain: PROCUREMENT_KPIS.has(kpi.key) ? "procurement" : "stock",
-    label: kpi.title,
-  });
-
-  useEffect(() => {
-    setLoading(true);
-    const base = `${DASHBOARD_API_BASE_URL}/kpi/${kpi.key}`;
-    const cp = new URLSearchParams({ Plant: region, ...(capable ? cat.q : {}) });
-    if (kpi.chart?.groupBy) cp.set("group_by", kpi.chart.groupBy);
-    if (kpi.chart?.measures) cp.set("measures", kpi.chart.measures);
-    if (kpi.chart?.top) cp.set("top", String(kpi.chart.top));
-    const sp = new URLSearchParams({ Plant: region, ...(capable ? cat.q : {}) });
-    Promise.all([
-      kpi.chart ? fetch(`${base}?${cp.toString()}`).then((r) => r.json()) : Promise.resolve([]),
-      fetch(`${base}/summary?${sp.toString()}`).then((r) => r.json()),
-    ])
-      .then(([c, s]) => { setChart(Array.isArray(c) ? c : []); setSummary(s || {}); })
-      .catch(() => { setChart([]); setSummary({}); })
-      .finally(() => setLoading(false));
-  }, [kpi.key, region, capable ? cat.category : ""]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // The chart's slices can be opened up only where the backend supports it.
+  const type = useMaterialType(PROCUREMENT_KPIS.has(kpi.key) ? "procurement" : "stock");
+  const typeParams = capable ? type.params : {};
+  const chart = kpi.chart;
+  const rows = useKpiAnswer<Record<string, unknown>[]>(chart ? `/kpi/${kpi.key}` : null, chart ? { group_by: chart.groupBy, measures: chart.measures, top: chart.top ? String(chart.top) : undefined, ...typeParams } : typeParams);
+  const summary = useKpiAnswer<Summary>(`/kpi/${kpi.key}/summary`, typeParams);
   const drillCfg = DRILL[kpi.key];
-  const drillSpec = drillCfg
-    ? {
-        kpi: kpi.key, dim: drillCfg.dim, by: drillCfg.by, label: drillCfg.label,
-        dimLabel: kpi.chart?.type === "donut" ? "Segment" : "Group",
-        plant: region,
-        // Inherits this card's own category, so the panel and the chart agree.
-        category: capable && cat.category ? cat.category : undefined,
-      }
-    : null;
-  // Touch devices have no hover, so the prompt has to name the gesture that works there.
-  const coarse = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
-  const dd_hint = `${coarse ? "Tap" : "Hover"} a ${kpi.chart?.type === "donut" ? "segment" : "bar"} for the top 10 ${drillCfg?.label ?? "items"}`;
+  const drill = useDrillDrawer({ kpi: kpi.key, dim: drillCfg?.dim ?? "", by: drillCfg?.by, noun: drillCfg?.label ?? "items", dimLabel: chart?.type === "donut" ? "Segment" : "Group",
+    format: (v) => fmt(v, chart?.valueKind), type: capable ? type.type : undefined });
 
-  // Build summary stat cards from the registry summary config.
-  const statCards = (kpi.summary || []).map((s) => {
-    const node = summary[s.field] || {};
-    const raw = s.agg === "count" ? node.distinct : (node[s.agg] ?? node.sum);
-    return { label: s.label, value: Number(raw ?? 0), kind: s.kind };
-  });
-  if (summary.row_count != null)
-    statCards.unshift({ label: "Total Records", value: Number(summary.row_count), kind: "num" as any });
-
-  // Headline metric for the side gauge card.
-  const headNode = summary[kpi.card.field] || {};
-  const headVal = Number(
-    kpi.card.agg === "count" ? headNode.distinct : (headNode[kpi.card.agg] ?? headNode.sum ?? 0)
-  );
-  const gaugePct = (() => {
-    if (kpi.card.kind === "pct") return Math.min(headVal / 100, 1);
-    if (kpi.card.kind === "inr") return Math.min(headVal / 2e8, 1);
-    if (kpi.card.field.includes("aging") || kpi.card.field.includes("doh") || kpi.card.field.includes("day"))
-      return Math.min(headVal / 365, 1);
-    return Math.min(headVal / 100000, 1);
-  })();
-  const circ = 2 * Math.PI * 52;
+  const about = <p>{kpi.title}: {kpi.card.label.toLowerCase()} from the KPI&apos;s own table, for the hospital chosen.{kpi.note ? ` ${kpi.note}` : ""}</p>;
 
   return (
-    <div className="space-y-5">
-      <PageBreadcrumb pageTitle={kpi.title} />
-
-      {/* ── Summary stat cards ── */}
-      {loading ? (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="rounded-2xl p-4 animate-pulse" style={{ background: "#f8fafc", border: "1px solid #eef1f0" }}>
-              <div className="h-3 w-2/3 bg-gray-100 rounded mb-3" />
-              <div className="h-7 w-1/2 bg-gray-100 rounded" />
-            </div>
-          ))}
-        </div>
-      ) : statCards.length > 0 && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {statCards.map((c, i) => {
-            const t = CARD_THEMES[i % CARD_THEMES.length];
-            return (
-              <div key={i} className="rounded-2xl p-4 transition-all duration-300 hover:-translate-y-0.5"
-                style={{ background: `linear-gradient(135deg, ${t.from} 0%, ${t.to} 100%)`, border: `1px solid ${t.border}`, boxShadow: "0 2px 12px rgba(0,0,0,0.04)" }}>
-                <div className="text-xs font-medium mb-2" style={{ color: t.text, opacity: 0.75 }}>{c.label}</div>
-                <CountUpValue value={c.value} kind={c.kind} className="text-2xl font-bold tabular-nums" style={{ color: t.text }} />
-                <div className="mt-2 h-0.5 rounded-full" style={{ background: `linear-gradient(90deg, ${t.accent} 0%, transparent 100%)`, opacity: 0.4 }} />
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* ── Chart (8) + headline gauge (4) ── */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-        {kpi.chart && (
-          <div className="xl:col-span-8 rounded-2xl overflow-hidden"
-            style={{ border: "1px solid rgba(186,230,253,0.5)", background: "rgba(255,255,255,0.95)", boxShadow: "0 4px 24px rgba(59,130,246,0.06)" }}>
-            <div className="px-6 pt-5 pb-3 flex items-center justify-between border-b border-gray-50">
-              <div>
-                <h3 className="text-sm font-semibold text-gray-800">{kpi.title}</h3>
-                <p className="text-xs text-gray-400 mt-0.5">Overview · {displayRegion(region)}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                {capable && cat.chip}
-                {/* A hidden affordance is no affordance — say the breakdown is there.
-                    Deliberately NOT hidden below sm: on a phone, tapping is the only way
-                    in and there is no hover to stumble on it by accident, so that is
-                    precisely where the prompt matters most. */}
-                {drillSpec && (
-                  <span className="text-[11px] font-medium px-2.5 py-1 rounded-lg"
-                    style={{ background: "rgba(70,95,255,0.06)", color: "#7183ff", border: "1px solid rgba(70,95,255,0.14)" }}>
-                    {dd_hint}
-                  </span>
-                )}
-                <span className="text-xs font-medium px-2.5 py-1 rounded-lg" style={{ background: "rgba(70,95,255,0.08)", color: "#465fff" }}>
-                  {kpi.chart.type === "donut" ? "Distribution" : kpi.chart.type === "bar" ? "Breakdown" : "Trend"}
-                </span>
-              </div>
-            </div>
-            {capable && cat.note(!loading && chart.length === 0) && (
-              <div className="px-6 pt-3">{cat.note(true)}</div>
-            )}
-            <div className="p-4">
-              {loading ? (
-                <div className="py-20 flex flex-col items-center gap-3">
-                  <div className="w-8 h-8 rounded-full border-2 border-blue-200 border-t-blue-500 animate-spin" />
-                  <span className="text-sm text-gray-400">Loading chart…</span>
-                </div>
-              ) : (
-                <ApexKpiChart cfg={kpi.chart} data={chart} drill={drillSpec} />
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Headline gauge card */}
-        <div className={`${kpi.chart ? "xl:col-span-4" : "xl:col-span-12"} rounded-2xl p-6 flex flex-col items-center justify-center text-center`}
-          style={{ background: "linear-gradient(145deg,#f8fafc 0%,#eff6ff 100%)", border: "1px solid rgba(59,130,246,0.15)", boxShadow: "0 4px 24px rgba(59,130,246,0.06)" }}>
-          {loading ? (
-            <div className="w-full flex flex-col items-center animate-pulse">
-              <div className="h-3 w-24 bg-gray-100 rounded mb-6" />
-              <div className="w-36 h-36 rounded-full bg-gray-100" />
-              <div className="h-3 w-32 bg-gray-100 rounded mt-6" />
-            </div>
-          ) : (
+    <KpiPage kpiKey={kpi.key} source={SOURCE[kpi.portfolio]} type={capable ? type : undefined} about={about}>
+      <KpiBand answer={summary} what={`the ${kpi.short} summary`} ariaLabel={`${kpi.short}: the headline and the summary`} height={180}
+        places={[{ col: 1, span: 4, row: 1 }, { col: 5, span: 8, row: 1 }]}>
+        {(s) => {
+          const head = summaryValue(s, kpi.card.field, kpi.card.agg);
+          const figures: Figure[] = [
+            ...(s.row_count != null ? [{ label: "Total records", value: fmt(Number(s.row_count), "num") }] : []),
+            ...(kpi.summary ?? []).map((c) => ({ label: c.label, value: fmt(summaryValue(s, c.field, c.agg), c.kind) })),
+          ];
+          return (
             <>
-              <span className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-4">{kpi.card.label}</span>
-              <div className="relative w-36 h-36">
-                <svg className="w-36 h-36 transform -rotate-90" viewBox="0 0 120 120">
-                  <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(0,0,0,0.06)" strokeWidth="9" />
-                  <circle cx="60" cy="60" r="52" fill="none" stroke="#465fff" strokeWidth="9" strokeLinecap="round"
-                    strokeDasharray={circ} strokeDashoffset={circ * (1 - gaugePct)}
-                    style={{ transition: "stroke-dashoffset 1.4s cubic-bezier(0.4,0,0.2,1)", filter: "drop-shadow(0 2px 8px rgba(70,95,255,0.25))" }} />
-                </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <CountUpValue value={headVal} kind={kpi.card.kind} className="text-2xl font-black text-gray-800 tabular-nums" />
-                  <span className="text-[10px] text-gray-400 mt-1">{Math.round(gaugePct * 100)}% of scale</span>
-                </div>
-              </div>
-              <div className="mt-5 flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full" style={{ background: "#22c55e" }} />
-                <span className="text-xs font-semibold text-gray-500">Live data · {displayRegion(region)}</span>
-              </div>
-              {kpi.note && (
-                <span className="mt-3 text-[11px] font-medium px-3 py-1.5 rounded-full"
-                  style={{ background: "rgba(251,100,20,0.08)", color: "#fb6514", border: "1px solid rgba(251,100,20,0.2)" }}>
-                  ⚠ {kpi.note}
-                </span>
-              )}
+              <KpiPanel id="headline" hero icon={TbChartBar} title={kpi.card.label} place={{ col: 1, span: 4, row: 1 }}
+                label={`${kpi.card.label} ${fmt(head, kpi.card.kind)}`}
+                drawer={{ figures: [{ label: kpi.card.label, value: fmt(head, kpi.card.kind), note: kpi.note }], about }}>
+                <FigureBody value={fmt(head, kpi.card.kind)} lines={kpi.note ? [kpi.note] : []} />
+              </KpiPanel>
+              <KpiPanel id="summary" title="Summary" place={{ col: 5, span: 8, row: 1 }} label={`Summary: ${figures.map((f) => `${f.label} ${f.value}`).join(", ")}`}
+                drawer={{ figures }}>
+                <KeyFigures figures={figures} />
+              </KpiPanel>
             </>
-          )}
-        </div>
-      </div>
+          );
+        }}
+      </KpiBand>
 
-      {/* ── Detail table (lazy-loaded) ── */}
-      <div className="rounded-2xl overflow-hidden"
-        style={{ border: "1px solid rgba(186,230,253,0.5)", background: "rgba(255,255,255,0.95)", boxShadow: "0 4px 24px rgba(59,130,246,0.06)" }}>
-        <div className="px-6 py-4 border-b border-gray-50">
-          <h3 className="text-sm font-semibold text-gray-800">Detail Records</h3>
-          <p className="text-xs text-gray-400 mt-0.5">Paginated · sortable · filterable · export CSV</p>
-        </div>
-        <KpiTable kpiKey={kpi.key} plant={region} columns={kpi.columns} category={capable ? cat.category : undefined} />
-      </div>
-    </div>
+      {chart && (
+        <KpiBand answer={rows} what={`the ${kpi.short} chart`} ariaLabel={`${kpi.short} chart`} height={320} places={[{ col: 1, span: 12, row: 1 }]}>
+          {(data) => (
+            <KpiPanel id="chart" interactive={!!drillCfg} title={chart.series.map((s) => s.label).join(" and ")}
+              context={drillCfg ? `open a ${chart.type === "donut" ? "segment" : "bar"} for its top ${drillCfg.label}` : undefined}
+              place={{ col: 1, span: 12, row: 1 }} label={`${kpi.title} by ${chart.x.replace(/_/g, " ")}`}
+              drawer={{ figures: (Array.isArray(data) ? data : []).map((r) => ({ label: String(r[chart.x] ?? "—"), value: fmt(r[chart.series[0]?.field ?? ""], chart.valueKind) })) }}>
+              <CfgChart cfg={chart} rows={Array.isArray(data) ? data : []} ariaLabel={`${kpi.title} by ${chart.x.replace(/_/g, " ")}`}
+                onSlice={drillCfg ? (slice, label) => drill.open(slice, label) : undefined} />
+            </KpiPanel>
+          )}
+        </KpiBand>
+      )}
+      {drill.drawer}
+
+      <TableCard title="Every record" note="Sort, search and export below." kpiKey={kpi.key} columns={kpi.columns} type={capable ? type.type : undefined} />
+    </KpiPage>
   );
 }

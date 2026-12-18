@@ -76,7 +76,7 @@ export function MonthTile({ c, place }: { c: Ctx; place: Place }) {
   const last = (c.d.by_month || []).filter((r) => r.lines > 0).slice(-1)[0];
   return (
     <>
-      <ChartPanel id="months" title={title} context={c.where} accent={PRODUCT_COL} place={place}
+      <ChartPanel id="months" title={title} accent={PRODUCT_COL} place={place}
         label={[aria(c), last ? `${last.label}: ${lakhs(last.extra_paid)} above the usual cheapest, ${pct(last.extra_pct)}` : null].filter(Boolean).join(". ")}
         onOpen={() => dr.show("months")} onInfo={() => dr.show("method")}>
         <MonthCombo months={comboMonths(c)} series={SERIES} line={PCT_LINE} format={lakhs} ariaLabel={aria(c)} />

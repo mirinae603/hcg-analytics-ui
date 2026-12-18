@@ -204,7 +204,7 @@ export function initialState(): ConvState {
 }
 
 /** What the conversation is doing, in words: the bar's status line, and what a screen reader
- *  hears when it moves to a new kind of moment (nextAnnouncement). */
+ *  hears when it moves to a new kind of moment (announceKey). */
 const PHASE_LABELS: Record<Exclude<Phase, "idle">, string> = {
   starting: "Starting the microphone…",
   listening: "Listening…",
@@ -266,17 +266,13 @@ export function canStop(s: ConvState): boolean {
   }
 }
 
-/** The status a screen reader was last told, and which kind of moment it named. */
-export type Announcement = { key: string; text: string };
-export const NO_ANNOUNCEMENT: Announcement = { key: "", text: "" };
-
-/** Which kind of moment a phase is, for a screen reader; null: say nothing new. Hearing and
- *  turning it into text are left out, because the user is the one speaking, and a reader
- *  talking then would be picked up by the open mic. Speaking is left out because the user
- *  hears it; the wait for its voice is still thinking, already said. Listening and finishing
- *  are one moment, "ask the next one", so the turn ending, or a noise that was not a
- *  question, does not repeat it. */
-function announcedAs(s: ConvState): string | null {
+/** Which kind of moment a phase is, for a screen reader (conversationView.ts
+ *  nextAnnouncement); null: say nothing new. Hearing and turning it into text are left out,
+ *  because the user is the one speaking, and a reader talking then would be picked up by the
+ *  open mic. Speaking is left out because the user hears it; the wait for its voice is still
+ *  thinking, already said. Listening and finishing are one moment, "ask the next one", so the
+ *  turn ending, or a noise that was not a question, does not repeat it. */
+export function announceKey(s: ConvState): string | null {
   if (s.phase === "idle") return null;
   if (pausedForTyping(s)) return "paused";
   switch (shownPhase(s)) {
@@ -286,15 +282,6 @@ function announcedAs(s: ConvState): string | null {
     case "thinking": return "thinking";
     default: return null;
   }
-}
-
-/** What the chat's live region says next, given what it said last: the phase's status words
- *  when the conversation moves to a new kind of moment, otherwise the same announcement
- *  (the same object), so the region does not change and nothing is read again. */
-export function nextAnnouncement(prev: Announcement, s: ConvState): Announcement {
-  const key = announcedAs(s);
-  if (key === null || key === prev.key) return prev;
-  return { key, text: phaseLabel(s) };
 }
 
 /** The microphone's frames reach the detector only in these phases, and not while a phrase

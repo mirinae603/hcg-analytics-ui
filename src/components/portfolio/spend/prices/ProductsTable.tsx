@@ -13,29 +13,28 @@
 //   useListHead    — what a Prices list's header reads from one row of it (its totals and the
 //                    rule); the To check tab (CheckList) reads its own the same way.
 import React, { useEffect, useState } from "react";
-import dynamic from "next/dynamic";
+import KpiTable from "@/components/portfolio/LazyKpiTable";
 import type { Col } from "@/lib/kpiRegistry";
 import { Card, Head } from "@/components/portfolio/ledger/kit";
-import { inr } from "@/lib/kpiFormat";
+import { lakhs } from "@/components/portfolio/ledger/format";
 import { apiFetch } from "@/utils/api";
 import { SHARES_NOTE } from "../../table/query";
 import { toQuery } from "../../formulary/api";
 import { insightParams, type Filters, type PriceRule } from "../api";
-import { lowRatioWords, spreadWords, usualCheapestRule } from "../insights";
+import { lowRatioWords, productName, spreadWords, usualCheapestRule, type ProductName, type ProductPick } from "../insights";
 import { WORDS } from "./context";
 
-const KpiTable = dynamic(() => import("../../KpiTable"), { ssr: false, loading: () => <div className="p-6">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-10 rounded-lg bg-gray-50 animate-pulse mb-2" />)}</div> });
 
 export const PRODUCTS = "/spend/prices/molecules";
 
 // What was paid above the usual cheapest and the prices behind it come first after the product's
-// name, in plain words; unit prices print to the paisa ("num"), totals in rupees ("inr"). The
+// name, in plain words; unit prices print to the paisa ("num"), totals in lakhs ("lakhs"). The
 // lowest price paid ("min_price") is its own column: the usual cheapest is not it.
 const COLS: Col[] = [
   { field: "minor_group", label: "Molecule" },
   { field: "strength", label: "Strength" },
   { field: "form", label: "Form" },
-  { field: "extra_paid", label: "Paid above the usual cheapest", kind: "inr" },
+  { field: "extra_paid", label: "Paid above the usual cheapest", kind: "lakhs" },
   // extra_paid ÷ value: the extra's share of what the product cost, not how far its price was
   // above the usual cheapest (a product bought at twice it everywhere shows 50%, not 100%).
   { field: "extra_pct", label: "Extra as % of spend", kind: "pct2" },
@@ -43,7 +42,7 @@ const COLS: Col[] = [
   { field: "max_price", label: "Dearest unit price (₹)", kind: "num" },
   { field: "spread_ratio", label: "Dearest ÷ usual cheapest", kind: "num" },
   { field: "price_index", label: "Price index", kind: "num" },
-  { field: "value", label: "Spent", kind: "inr" },
+  { field: "value", label: "Spent", kind: "lakhs" },
   { field: "share_pct", label: "Share of the extra", kind: "pct2" },
   { field: "vendors", label: "Suppliers", kind: "num" },
   { field: "plants", label: "Hospitals", kind: "num" },
@@ -58,7 +57,7 @@ const COLS: Col[] = [
   { field: "wavg_price", label: "Average unit price (₹)", kind: "num" },
   { field: "qty", label: "Units", kind: "num" },
   { field: "low_rows", label: "Purchases to check", kind: "num" },
-  { field: "low_value", label: "Paid for purchases to check", kind: "inr" },
+  { field: "low_value", label: "Paid for purchases to check", kind: "lakhs" },
   { field: "lines", label: "Receipts", kind: "num" },
   { field: "molecule_key", label: "Product key" },
 ];
@@ -71,9 +70,9 @@ function productsMethod(rule: PriceRule | null): string {
   return `A product is one molecule, strength, form and kind: its brands are the same medicine. Unit price = the price after discount (GRN Total Amount without tax ÷ GR Qty). ${usualCheapestRule(rule)} ${WORDS.extraNote} ${WORDS.indexNote} Dearest above the usual cheapest = the product's dearest unit price is above its usual cheapest ${spreadWords(rule)}. Purchases to check = hospital, brand and supplier purchases priced ${low ? `under ${low}` : "far under the usual cheapest"} (the To check tab lists them). Units are not totalled: different products' units differ. Purchases have no payer or patient type.`;
 }
 
-const badge = (total: number | undefined) => `purchases${total != null ? ` · ${inr(total)} paid above the usual cheapest in total` : ""}`;
+const badge = (total: number | undefined) => `purchases${total != null ? ` · ${lakhs(total)} paid above the usual cheapest in total` : ""}`;
 
-type ProductRow = { molecule_key: string };
+type ProductRow = ProductName & { molecule_key: string };
 
 /** What a Prices list's header reads from ONE row of it (page_size=1, the request useTableSums
  *  makes): the column totals (Contract A `sums`) and the row count, null until they arrive, and
@@ -104,16 +103,17 @@ export function PricesProducts({ filters, plant, onPick }: {
   filters: Filters;
   plant: string;
   /** Shows a product in detail on the Overview. */
-  onPick: (moleculeKey: string) => void;
+  onPick: (p: ProductPick) => void;
 }) {
   const params = insightParams(filters);
   const { sums, rule } = useListHead(PRODUCTS, { Plant: plant, ...params });
   return (
-    <Card delay={80}>
+    <Card>
       <Head label="Products bought at different prices" badge={badge(sums?.extra_paid)}
-        note={`${productsMethod(rule)} Click a product to see its prices by supplier on the Overview. ${SHARES_NOTE}`} />
+        note="Open a product to see its prices by supplier on the Overview."
+        about={`${productsMethod(rule)} ${SHARES_NOTE}`} />
       <KpiTable kpiKey="spend-prices-products" endpoint={PRODUCTS} plant={plant} columns={COLS} extraParams={params}
-        onRowClick={(r: ProductRow) => onPick(r.molecule_key)} />
+        onRowClick={(r: ProductRow) => onPick({ key: r.molecule_key, name: productName(r) })} />
     </Card>
   );
 }

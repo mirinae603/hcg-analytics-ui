@@ -141,7 +141,7 @@ export function MarginTile({ c, place }: { c: Ctx; place: Place }) {
   const h = c.d.headline;
   const prev = prevMonth(c.d);
   const has = isNum(h.loss_pct);
-  const title = "Margin: possible → earned";
+  const title = "Margin bridge";
   const steps: WaterStep[] = [
     { key: "proposed", label: "Margin possible", value: h.potential_margin, kind: "total", color: PROPOSED_COL, valueLabel: lakhs(h.potential_margin), note: c.w.sugShort.toLowerCase() },
     // Actual − proposed is minus the loss: the API's loss, never a recomputed one.
@@ -150,7 +150,7 @@ export function MarginTile({ c, place }: { c: Ctx; place: Place }) {
   ];
   return (
     <>
-      <ChartPanel id="margin" title={title} context={c.context} icon={TbCash} place={place} source={c.source}
+      <ChartPanel id="margin" title={title} icon={TbCash} place={place} source={c.source}
         label={has ? [
           `${c.w.section} margin, ${c.context}`,
           `proposed ${lakhs(h.potential_margin)}, margin missed ${lakhs(h.margin_loss)} (${pct(h.loss_pct)} of proposed), actual ${lakhs(h.actual_margin)}`,

@@ -6,14 +6,13 @@
 // columns, as HCG asked. The table pages, sorts, searches and filters on the server, and its
 // Export CSV writes every row the filters and the search match.
 import React from "react";
-import dynamic from "next/dynamic";
+import KpiTable from "@/components/portfolio/LazyKpiTable";
 import type { Col } from "@/lib/kpiRegistry";
 import { Card, Head } from "@/components/portfolio/ledger/kit";
 import { lakhs, pct } from "@/components/portfolio/ledger/format";
 import { MATERIALS_PATH, filterParams, type Filters, type RevenueOverview } from "./api";
 import { blankCostWords } from "./shared";
 
-const KpiTable = dynamic(() => import("../KpiTable"), { ssr: false, loading: () => <div className="p-6">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-10 rounded-lg bg-gray-50 animate-pulse mb-2" />)}</div> });
 
 // Code first, then the name: HCG reads and exports the two as separate columns.
 const ITEM_COLS: Col[] = [
@@ -23,9 +22,9 @@ const ITEM_COLS: Col[] = [
   { field: "manufacturer", label: "Manufacturer" },
   { field: "category", label: "Category" },
   { field: "bucket_label", label: "Formulary bucket" },
-  { field: "mrp", label: "Revenue (MRP)", kind: "inr" },
-  { field: "cost", label: "Cost", kind: "inr" },
-  { field: "margin", label: "Margin", kind: "inr" },
+  { field: "mrp", label: "Revenue (MRP)", kind: "lakhs" },
+  { field: "cost", label: "Cost", kind: "lakhs" },
+  { field: "margin", label: "Margin", kind: "lakhs" },
   { field: "margin_pct", label: "Margin %", kind: "pct2" },
   { field: "qty", label: "Units sold", kind: "num" },
   { field: "lines", label: "Lines", kind: "num" },
@@ -43,9 +42,10 @@ export default function Items({ d, filters, plant }: {
   const h = d?.headline;
   const blank = h ? blankCostWords(h) : null;
   return (
-    <Card delay={80}>
+    <Card>
       <Head label="Items: revenue and margin"
-        note={`Every item sold in the selection, drugs and consumables, largest revenue first. Revenue is MRP; margin is MRP − cost; margin % is margin ÷ MRP, per row. ${blank ? `${blank}, as HCG's sheet does. ` : ""}The filters above the table narrow its rows and its Total row.`}
+        note="Every item sold in the selection, drugs and consumables, largest revenue first."
+        about={`Revenue is MRP; margin is MRP − cost; margin % is margin ÷ MRP, per row. ${blank ? `${blank}, as HCG's sheet does. ` : ""}The filters above the table narrow its rows and its Total row.`}
         badge={h ? `Revenue ${lakhs(h.mrp)} · margin ${lakhs(h.margin)} (${pct(h.margin_pct, 1)})` : undefined} />
       <KpiTable kpiKey="revenue-margin-items" endpoint={MATERIALS_PATH} plant={plant} columns={ITEM_COLS} extraParams={filterParams(filters)} />
     </Card>

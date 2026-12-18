@@ -19,14 +19,16 @@ import { TREEMAP_TITLE, TreemapMethod, TreemapView } from "./TreemapView";
 
 const TITLE = "IP vs OP";
 const TYPE_COL: Record<string, string> = { IP: IP_COL, OP: OP_COL };
-/** Each part's name beside the ring: the title already says IP and OP, and a quarter of a
- *  1280px screen has no room for "Outpatient (OP)". The drawer keeps the API's names. */
-const FACE_LABEL: Record<string, string> = { IP: "Inpatient", OP: "Outpatient" };
+/** Each part's name beside the ring: "IP" and "OP", as the title says them; a sixth of a 1280px
+ *  screen has no room for "Outpatient". The drawer and the screen-reader label keep the words. */
+const FACE_LABEL: Record<string, string> = { IP: "IP", OP: "OP" };
+const SPOKEN: Record<string, string> = { IP: "Inpatient", OP: "Outpatient" };
 
 function slicesOf(c: ExecCtx): DonutSlice[] {
   return c.d.ip_op.map((r) => ({
     key: r.type, label: FACE_LABEL[r.type] ?? r.label, share: r.share_pct, color: TYPE_COL[r.type] ?? IP_COL,
-    valueLabel: sizeShort(c.units ? r.qty : r.mrp, c.units), note: `margin ${pct(r.margin_pct, 1)}`,
+    // Each part's margin % is in the drawer: beside the figure it was cut on a quarter of the screen.
+    valueLabel: sizeShort(c.units ? r.qty : r.mrp, c.units),
   }));
 }
 
@@ -39,7 +41,7 @@ export function IpOpTile({ c, place }: { c: ExecCtx; place: Place }) {
   const centre = { value: sales ? (c.units ? sizeShort(sales.value, true) : kpiShort(sales, sales.value)) : "—", label: c.units ? "Units sold" : "Revenue" };
   const split = slices.some((s) => isNum(s.share) && s.share > 0);
   const label = split
-    ? `${TITLE}, ${c.context}: ${slices.map((s) => `${s.label} ${pct(s.share, 1)}, ${s.valueLabel}, ${s.note}`).join("; ")}`
+    ? `${TITLE}, ${c.context}: ${c.d.ip_op.map((r) => `${SPOKEN[r.type] ?? r.label} ${pct(r.share_pct, 1)}, ${sizeShort(c.units ? r.qty : r.mrp, c.units)}, margin ${pct(r.margin_pct, 1)}`).join("; ")}`
     : `${TITLE}, ${c.context}: no sales in this selection`;
   return (
     <>

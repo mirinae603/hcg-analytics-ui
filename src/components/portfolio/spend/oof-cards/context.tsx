@@ -15,7 +15,7 @@
 // bars are: months and material types the section's (OOF_COL), hospitals HOSPITAL_COL, brands
 // BRAND_COL, vendors the kit's SERIES.
 import React from "react";
-import { HONEY_INK, MAUVE, SUB, TEAL } from "@/components/portfolio/ledger/kit";
+import { SUB, FILL, HUE_INK } from "@/components/portfolio/ledger/kit";
 import { Swatch } from "@/components/portfolio/ledger/legend";
 import { DrawerSection, type DrawerFilter } from "@/components/portfolio/ledger/DetailDrawer";
 import type { SourceOf, SourceSpec } from "@/components/portfolio/ledger/status";
@@ -23,7 +23,8 @@ import { dayLabel, isNum, pct } from "@/components/portfolio/ledger/format";
 import { X_COL, NF_COL } from "../../formulary/parts";
 import { monthBefore, monthsLabel } from "../../formulary/api";
 import type { Filters, Meta, OofOverview, OofSwitch, OofWaiting, SuggestedBy, View } from "../api";
-import { OOF_COL, PROPOSED_COL, oofSourceOf } from "../shared";
+import { OOF_COL, PROPOSED_COL, materialOf, oofSourceOf } from "../shared";
+import { isOneUnit, scopeWhere } from "@/lib/dashboardFilters";
 
 export { USED_COL, PROPOSED_COL, LOSS_COL, RATE_COL, HOSPITAL_COL, BRAND_COL, OOF_COL } from "../shared";
 
@@ -50,14 +51,14 @@ export const estimatedWhy = (labels: string[]) =>
 export const estimatedSource = (labels: string[]): SourceSpec => ({ kind: "estimate", note: `${WORDS.estimatedMonth}: ${estimatedWhy(labels)}.` });
 
 /** How each "suggested by" bucket is named on a chart face and drawn. HCG's own suggestions take
- *  the proposed colour and two warm hues beside it (worksheet of the month CORAL_SOFT, another
- *  month's TEAL, its list MAUVE); the app's own match is the section's colour, hatched
+ *  the proposed colour and two hues beside it (worksheet of the month CORAL_WASH, another
+ *  month's FILL.sky, its list FILL.rose); the app's own match is the section's colour, hatched
  *  (Estimated); lines left out of the margins are stone, as "outside the ratio" is on the
  *  Formulary page (parked by HCG hatched). Adjacent pairs checked with the data-viz validator. */
 export const SUGGESTED: Record<SuggestedBy, { short: string; color: string; hatched?: boolean }> = {
   hcg_sheet: { short: "HCG sheet", color: PROPOSED_COL },
-  hcg_sheet_pair: { short: "HCG sheet, other month", color: TEAL },
-  hcg_list: { short: "HCG list", color: MAUVE },
+  hcg_sheet_pair: { short: "HCG sheet, other month", color: FILL.sky },
+  hcg_list: { short: "HCG list", color: FILL.rose },
   formulary_rule: { short: "Estimated", color: OOF_COL, hatched: true },
   parked: { short: "Parked by HCG", color: NF_COL, hatched: true },
   none: { short: "No alternative", color: X_COL },
@@ -73,8 +74,8 @@ export function SourceTag({ by, rule }: { by: SuggestedBy; rule?: string | null 
   const s = SUGGESTED[by];
   const estimated = by === "formulary_rule";
   return (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px]" title={estimated && rule ? `Estimated: ${rule}` : s?.short}
-      style={{ color: estimated ? HONEY_INK : SUB, fontWeight: estimated ? 600 : undefined }}>
+    <span className="inline-flex items-center gap-1 whitespace-nowrap text-meta" title={estimated && rule ? `Estimated: ${rule}` : s?.short}
+      style={{ color: estimated ? HUE_INK.butter : SUB, fontWeight: estimated ? 600 : undefined }}>
       <Swatch color={s?.color ?? SUB} hatched={s?.hatched} />{s?.short ?? by}
     </span>
   );
@@ -110,11 +111,10 @@ export type Ctx = {
 };
 
 export function makeCtx(d: Data, meta: Meta, filters: Filters, params: Record<string, string>, onOpen: (v: View) => void): Ctx {
-  const network = !d.scope?.plant || d.scope.plant === "ALL";
-  const where = network ? "All hospitals" : (d.scope.his_name || d.scope.plant_name || d.scope.plant || "");
+  const network = !isOneUnit(d.scope?.plant);
+  const where = scopeWhere(d.scope);
   const when = monthsLabel(meta, d.scope?.months || []);
-  const segment = filters.segment === "ALL" ? "All material types"
-    : meta.categories?.find((c) => c.key === filters.segment)?.label ?? filters.segment;
+  const segment = materialOf(meta, filters, "All material types");
   const estimated = (d.headline.estimated_months ?? []).map((p) => monthsLabel(meta, [p]));
   // One month: "Estimated month"; a run of months: which of them are estimated.
   const tag = !estimated.length ? null : (d.scope?.months?.length ?? 0) > 1 ? `${estimated.join(", ")} estimated` : WORDS.estimatedMonth;

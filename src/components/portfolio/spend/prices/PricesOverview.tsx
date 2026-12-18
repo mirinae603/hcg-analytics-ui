@@ -9,17 +9,17 @@
 // against the usual cheapest of all hospitals' purchases together. Purchases far under it are
 // listed to check (the headline's drawer) and marked on the chosen product's chart.
 //
-// One screen of charts (OneScreenGrid, 12 columns × 3 rows on a desktop):
-//   r1  the extra paid | the products as a scatter (usual cheapest price × dearest ÷ usual
-//       cheapest, area = spend; rows 1–2) | the extra paid by month
-//   r2  the products with the most extra paid | (scatter) | every hospital ranked (rows 2–3)
-//   r3  the chosen product's prices by supplier | the suppliers' price index
+// One screen of charts (OneScreenGrid, 12 columns × 3 rows on a desktop, three abreast):
+//   r1  the extra paid | the extra paid by month | every hospital ranked (rows 1–2)
+//   r2  the products with the most extra paid | the products as a scatter (usual cheapest price ×
+//       dearest ÷ usual cheapest, area = spend; rows 2–3) | (hospitals)
+//   r3  the chosen product's prices by supplier | (scatter) | the suppliers' price index
 // A dot or a product's bar shows that product in detail; every panel opens its drawer, where the
 // exact rupees and the method live. The tiles are in this folder. Below the fit size the same
 // panels stack in DOM order.
+import { ErrorState } from "@/components/hcg/Notice";
 import React from "react";
 import { OneScreenGrid, type Place } from "@/components/portfolio/ledger/onescreen";
-import { Notice } from "../../formulary/parts";
 import { insightParams, useOverview, type Filters, type Meta, type PricesOverview as Data, type View } from "../api";
 import { WORDS, makeCtx } from "./context";
 import { HeadlineTile } from "./HeadlineTile";
@@ -34,14 +34,16 @@ import { SuppliersTile } from "./SuppliersTile";
 const RANKING_MIN_H = 520;
 const SCATTER_MIN_H = 380;
 
+/** Each panel's place on the 12 × 3 grid, three abreast (the 4/8 rhythm; the scatter and the
+ *  hospitals two rows tall). */
 const PLACES = {
-  headline: { col: 1, span: 3, row: 1 },
-  scatter: { col: 4, span: 6, row: 1, rows: 2, minH: SCATTER_MIN_H },
-  months: { col: 10, span: 3, row: 1 },
-  top: { col: 1, span: 3, row: 2 },
-  hospitals: { col: 10, span: 3, row: 2, rows: 2, minH: RANKING_MIN_H },
-  product: { col: 1, span: 5, row: 3 },
-  vendors: { col: 6, span: 4, row: 3 },
+  headline: { col: 1, span: 4, row: 1 },
+  months: { col: 5, span: 4, row: 1 },
+  hospitals: { col: 9, span: 4, row: 1, rows: 2, minH: RANKING_MIN_H },
+  top: { col: 1, span: 4, row: 2 },
+  scatter: { col: 5, span: 4, row: 2, rows: 2, minH: SCATTER_MIN_H },
+  product: { col: 1, span: 4, row: 3 },
+  vendors: { col: 9, span: 4, row: 3 },
 } satisfies Record<string, Place>;
 const SKELETON: Place[] = Object.values(PLACES);
 
@@ -61,8 +63,8 @@ export default function PricesOverview({ meta, filters, plant, molecule, onMolec
   onOpen: (v: View) => void;
 }) {
   const params = insightParams(filters);
-  const { data, error, loading } = useOverview<Data>({ Plant: plant, ...params, ...(molecule ? { Molecule: molecule } : {}) }, "prices");
-  if (error) return <Notice title="Couldn't load the price variation">{error}</Notice>;
+  const { data, error, loading, retry } = useOverview<Data>({ Plant: plant, ...params, ...(molecule ? { Molecule: molecule } : {}) }, "prices");
+  if (error) return <ErrorState what="the price variation" status={error.status} message={error.message} onRetry={retry} />;
   if (!data) return <PricesOverviewSkeleton />;
 
   const c = makeCtx(data, meta, filters, plant, params, onMolecule, onOpen);

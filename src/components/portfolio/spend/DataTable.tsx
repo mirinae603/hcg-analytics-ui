@@ -1,10 +1,11 @@
 "use client";
-// Spend Analysis — the exact-rupee table every overview drawer carries (a hospital ranking, a
-// split, a top list): words left, figures right, a row printed bold on a wash for a total or the
-// selected hospital. The faces of the tiles are the ledger's charts; the drawers print these.
-// Each downloads as CSV (table/DownloadCsv): exactly its rows and columns, each figure raw.
+// The exact-rupee table a dashboard drawer carries (Spend's hospital rankings, splits and top
+// lists; Brand rules' measures, months and hospitals): words left, figures right, a row printed
+// bold on a wash for a total or the selected hospital. The faces of the tiles are the ledger's
+// charts; the drawers print these. Each downloads as CSV (table/DownloadCsv): exactly its rows
+// and columns, each figure raw, in a file named after its page.
 import React from "react";
-import { INK, SUB, LINE, RULE, SEL_BG } from "@/components/portfolio/ledger/kit";
+import { INK, LINE, RULE, SEL_BG, TABLE_HEAD } from "@/components/portfolio/ledger/kit";
 import { DownloadCsv, type CsvColumn } from "@/components/portfolio/table/DownloadCsv";
 
 /** The page's name on a downloaded table. */
@@ -25,7 +26,7 @@ export type Col<R> = {
   wrap?: boolean;
 };
 
-export function DataTable<R>({ rows, rowKey, cols, caption, context, strong, minWidth = 560, empty = "Nothing in this selection." }: {
+export function DataTable<R>({ rows, rowKey, cols, caption, context, strong, minWidth = 560, page = SPEND_PAGE, download = true, empty = "Nothing in this selection." }: {
   rows: R[];
   rowKey: (r: R) => string;
   cols: Col<R>[];
@@ -36,24 +37,28 @@ export function DataTable<R>({ rows, rowKey, cols, caption, context, strong, min
   /** A row printed bold on a wash: a total, or the selected hospital. */
   strong?: (r: R) => boolean;
   minWidth?: number;
+  /** The page's name on the downloaded file. */
+  page?: string;
+  /** Offers the CSV; a list that is not figures (Admin's accounts) has none. */
+  download?: boolean;
   empty?: string;
 }) {
-  if (!rows.length) return <p className="text-[12px]" style={{ color: SUB }}>{empty}</p>;
+  if (!rows.length) return <p className="text-meta text-sub">{empty}</p>;
   const csv: CsvColumn<R>[] = cols.map((c) => {
     const raw = c.raw;
     return { label: c.label, value: c.render, raw: raw && ((r: R) => csvValue(raw(r))), unit: c.unit, text: c.align === "left" };
   });
   return (
     <>
-      <DownloadCsv rows={rows} columns={csv} page={SPEND_PAGE} caption={context ? `${caption}, ${context}` : caption} />
+      {download && <DownloadCsv rows={rows} columns={csv} page={page} caption={context ? `${caption}, ${context}` : caption} />}
       <div className="overflow-x-auto -mx-1">
-        <table className="w-full text-[12.5px] tabular-nums" style={{ borderCollapse: "separate", borderSpacing: 0, minWidth }}>
+        <table className="w-full text-body-sm tnum" style={{ borderCollapse: "separate", borderSpacing: 0, minWidth }}>
           <caption className="sr-only">{caption}</caption>
           <thead>
             <tr>
               {cols.map((c) => (
-                <th key={c.label} scope="col" className={`px-2 py-2 text-[10px] font-semibold uppercase whitespace-nowrap ${c.align === "left" ? "text-left" : "text-right"}`}
-                  style={{ color: SUB, letterSpacing: ".06em", borderBottom: `1px solid ${RULE}` }}>{c.label}</th>
+                <th key={c.label} scope="col" className={`px-2 py-2 ${TABLE_HEAD} whitespace-nowrap ${c.align === "left" ? "text-left" : "text-right"}`}
+                  style={{ borderBottom: `1px solid ${RULE}` }}>{c.label}</th>
               ))}
             </tr>
           </thead>
@@ -64,7 +69,7 @@ export function DataTable<R>({ rows, rowKey, cols, caption, context, strong, min
                 <tr key={rowKey(r)} style={{ background: s ? SEL_BG : undefined }}>
                   {cols.map((c) => (
                     <td key={c.label} className={`px-2 py-[7px] align-top ${c.align === "left" ? "text-left" : "text-right"} ${c.wrap ? "min-w-[180px]" : "whitespace-nowrap"}`}
-                      style={{ color: INK, fontWeight: s ? 700 : undefined, borderBottom: `1px solid ${LINE}` }}>{c.render(r)}</td>
+                      style={{ color: INK, fontWeight: s ? 600 : undefined, borderBottom: `1px solid ${LINE}` }}>{c.render(r)}</td>
                   ))}
                 </tr>
               );

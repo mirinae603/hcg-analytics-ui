@@ -13,22 +13,25 @@
 //                  brand, by its biggest gain in any section.
 //   BrandGain    — the selection line's words while a brand is picked: "If switched: Cash & TPA
 //                  +₹ 24.02 L margin · Scheme +₹ 2.73 L".
-//   BrandNotHere — what a section's tab shows instead of empty charts when the brand picked (on
-//                  another tab) has no use in that section: where it was used, a button to each.
-// The list opens in a portal: the strip scrolls sideways and would clip it.
+//   BrandNotHere — the banner over a section's tab when the brand picked (on another tab) has no
+//                  use in that section: where it was used, a button to each.
+// The list opens in a portal, above the panels and drawers.
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { TbChevronDown, TbSearch, TbX } from "react-icons/tb";
-import { CARD, INK, SUB, LINE, RULE, LEDGER_2, tint } from "@/components/portfolio/ledger/kit";
+import { TbSearch } from "react-icons/tb";
+import { CARD, INK, SUB, LINE, RULE } from "@/components/portfolio/ledger/kit";
+import { COLORS } from "@/styles/tokens";
 import { lakhs, pct, withSign } from "@/components/portfolio/ledger/format";
 import { LinkButton } from "@/components/portfolio/ledger/panel";
+import Notice from "@/components/hcg/Notice";
+import { CHIP_LABEL_CLASS, CHIP_VALUE_CLASS, chipClass, chipState } from "@/components/portfolio/ledger/chip";
+import { ChipChevron, ClearableChip } from "@/components/hcg/FilterChip";
+import { SEARCH_DEBOUNCE_MS, SEARCH_LIMIT } from "@/components/common/searchSelect";
 import { errText } from "../formulary/api";
-import { CASH_COL, OOF_COL, SCHEME_COL } from "./shared";
-import { filterParams, getBrand, getBrands, isPurchases, type BrandOption, type BrandPick, type BrandSide, type Filters, type Section } from "./api";
+import { CASH_COL, KeySwatch, OOF_COL, SCHEME_COL } from "./shared";
+import { getBrand, getBrands, isPurchases, sectionParams, type BrandOption, type BrandPick, type BrandSide, type Filters, type Section } from "./api";
 
 const POP_W = 420;
-const LIMIT = 20;
-const DEBOUNCE_MS = 220;
 
 /** The sections a brand's switch is shown for, in the page's order, with their colours. */
 const SIDES: { key: Section; label: string; color: string }[] = [
@@ -52,11 +55,12 @@ const gainOf = (side: BrandSide) => (side.suggested_material == null && side.mis
 /** A brand's name as the chip and the drawers print it. */
 export const brandName = (b: Pick<BrandOption, "material" | "material_desc">) => b.material_desc || b.material;
 
-/** The query the brand list and a brand's row are asked under: the page's hospital and the other
- *  filters the open tab takes (`section`; null on the Summary), never the brand itself. Out of
- *  formulary's brands are purchases, which have no payer or patient type. */
+/** The query the brand list and a brand's row are asked under: the page's units and the other
+ *  filters the open tab takes (`section`; null on the Summary; `filters` as that tab shows them),
+ *  never the brand itself. Out of formulary's brands are purchases, which have no payer or
+ *  patient type. */
 export const brandQuery = (filters: Filters, plant: string, section: Section | null): Record<string, string> =>
-  ({ Plant: plant, ...filterParams({ ...filters, brand: null }, { cash: section === "cash", patients: !isPurchases(section) }) });
+  ({ Plant: plant, ...sectionParams(section ?? "summary", { ...filters, brand: null }) });
 
 /** The picked brand's row under `params`: undefined while it loads (or if the request failed:
  *  then nothing is claimed about it), null when the brand has no use in them. */
@@ -88,6 +92,8 @@ export function BrandFilter({ value, params, section, onChange }: {
 }) {
   const id = useId();
   const btn = useRef<HTMLButtonElement>(null);
+  // A brand picked narrows the page (tinted, with an × back to every brand).
+  const state = chipState({ narrowed: value != null });
   const pop = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [at, setAt] = useState<{ top: number; left: number } | null>(null);
@@ -114,10 +120,10 @@ export function BrandFilter({ value, params, section, onChange }: {
     if (!open) return;
     let dead = false;
     const t = setTimeout(() => {
-      getBrands(JSON.parse(key) as Record<string, string>, { q: q.trim() || undefined, limit: LIMIT, section })
+      getBrands(JSON.parse(key) as Record<string, string>, { q: q.trim() || undefined, limit: SEARCH_LIMIT, section })
         .then((d) => { if (!dead) { setList({ rows: d.brands, total: d.total }); setErr(null); setHi(0); } })
         .catch((e) => { if (!dead) setErr(errText(e)); });
-    }, q ? DEBOUNCE_MS : 0);
+    }, q ? SEARCH_DEBOUNCE_MS : 0);
     return () => { dead = true; clearTimeout(t); };
   }, [open, q, key, section]);
 
@@ -146,29 +152,19 @@ export function BrandFilter({ value, params, section, onChange }: {
 
   return (
     <>
-      <span className="hcg-chip relative inline-flex items-center h-7 flex-shrink-0 rounded-full text-[12px]"
-        style={{ background: value ? tint(INK, 0.06) : CARD, border: `1px solid ${value ? INK : RULE}` }}>
+      <ClearableChip label="Brand" narrowed={!!value} onClear={() => onChange(null)}>
         <button ref={btn} type="button" onClick={() => (open ? close() : show())} aria-haspopup="listbox" aria-expanded={open} aria-controls={id}
           title={value ? `Brand: ${value.name} (${value.material})` : "Narrow every chart and table to one brand"}
-          className={`inline-flex items-center h-full pl-3 ${value ? "pr-1.5" : "pr-7"} max-w-[260px] focus:outline-none`}>
-          <span style={{ color: SUB }}>Brand</span>
-          <span className="pl-1.5 font-semibold truncate" style={{ color: INK }}>{value ? value.name : "All brands"}</span>
+          className={`${chipClass(state)} max-w-[260px]`}>
+          <span className={CHIP_LABEL_CLASS}>Brand</span>
+          <span className={`${CHIP_VALUE_CLASS[state]} truncate`}>{value ? value.name : "All brands"}</span>
+          {!value && <ChipChevron open={open} />}
         </button>
-        {value ? (
-          <button type="button" onClick={() => onChange(null)} aria-label={`Clear the brand filter (${value.name})`} title="All brands"
-            className="inline-flex items-center justify-center w-6 h-6 mr-0.5 rounded-full hover:bg-black/5" style={{ color: SUB }}>
-            <TbX size={13} aria-hidden="true" />
-          </button>
-        ) : (
-          <span aria-hidden="true" className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: SUB }}>
-            <TbChevronDown size={13} />
-          </span>
-        )}
-      </span>
+      </ClearableChip>
 
       {at && typeof document !== "undefined" && createPortal(
-        <div ref={pop} className="fixed rounded-[12px] overflow-hidden flex flex-col"
-          style={{ top: at.top, left: at.left, width: POP_W, maxHeight: "min(460px, 70vh)", zIndex: 55, background: CARD, border: `1px solid ${RULE}`, boxShadow: "0 18px 50px -20px rgba(99,72,56,.34), 0 4px 14px -6px rgba(99,72,56,.12)" }}>
+        <div ref={pop} className="fixed rounded-control overflow-hidden flex flex-col shadow-overlay"
+          style={{ top: at.top, left: at.left, width: POP_W, maxHeight: "min(460px, 70vh)", zIndex: 55, background: CARD, border: `1px solid ${RULE}` }}>
           <label className="flex items-center gap-2 px-3 h-10 flex-shrink-0" style={{ borderBottom: `1px solid ${LINE}` }}>
             <TbSearch size={15} aria-hidden="true" style={{ color: SUB }} />
             <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey}
@@ -178,7 +174,7 @@ export function BrandFilter({ value, params, section, onChange }: {
           <div id={id} role="listbox" aria-label="Brands" className="flex-1 min-h-0 overflow-y-auto py-1">
             <Option id={`${id}-0`} row={0} active={hi === 0} selected={!value} onPick={() => pick(null)} onHover={() => setHi(0)}>
               <span className="font-semibold" style={{ color: INK }}>All brands</span>
-              <span className="text-[11px]" style={{ color: SUB }}>
+              <span className="text-meta" style={{ color: SUB }}>
                 {section ? `listed below: brands ${isPurchases(section) ? "bought" : "used"} for ${sideLabel(section)}, biggest gain there first` : "listed below: every brand, by its biggest gain in any section"}
               </span>
             </Option>
@@ -187,7 +183,7 @@ export function BrandFilter({ value, params, section, onChange }: {
                 onPick={() => pick(b)} onHover={() => setHi(i + 1)}>
                 <span className="flex items-baseline gap-2 min-w-0">
                   <span className="font-semibold truncate" style={{ color: INK }}>{brandName(b)}</span>
-                  <span className="text-[10.5px] tabular-nums flex-shrink-0" style={{ color: SUB }}>{b.material}</span>
+                  <span className="text-meta tabular-nums flex-shrink-0" style={{ color: SUB }}>{b.material}</span>
                 </span>
                 <SideLine b={b} first={section} />
               </Option>
@@ -201,7 +197,7 @@ export function BrandFilter({ value, params, section, onChange }: {
             {err && <p className="px-3 py-3 text-[12px]" style={{ color: SUB }}>Couldn&apos;t load the brands: {err}</p>}
           </div>
           {list && list.total > rows.length && (
-            <div className="px-3 py-1.5 text-[11px] flex-shrink-0" style={{ color: SUB, borderTop: `1px solid ${LINE}`, background: LEDGER_2 }}>
+            <div className="px-3 py-1.5 text-meta flex-shrink-0" style={{ color: SUB, borderTop: `1px solid ${LINE}`, background: COLORS["surface-tint"] }}>
               The {rows.length} biggest of {list.total.toLocaleString("en-IN")} — type to find any other
             </div>
           )}
@@ -218,7 +214,7 @@ function Option({ id, row, active, selected, onPick, onHover, children }: {
   return (
     <div id={id} data-row={row} role="option" aria-selected={selected} onClick={onPick} onMouseEnter={onHover}
       className="flex flex-col gap-0.5 px-3 py-1.5 text-[12.5px] cursor-pointer"
-      style={{ background: active ? tint(INK, 0.05) : selected ? tint(INK, 0.03) : "transparent", borderLeft: `2px solid ${selected ? INK : "transparent"}` }}>
+      style={{ background: selected ? COLORS["accent-tint"] : active ? COLORS["surface-tint"] : "transparent" }}>
       {children}
     </div>
   );
@@ -228,10 +224,10 @@ function Option({ id, row, active, selected, onPick, onHover, children }: {
  *  the open tab's first. */
 function SideLine({ b, first }: { b: BrandOption; first?: Section | null }) {
   return (
-    <span className="flex flex-wrap gap-x-2.5 gap-y-0.5 text-[11px] tabular-nums">
+    <span className="flex flex-wrap gap-x-2.5 gap-y-0.5 text-meta tabular-nums">
       {sidesOf(b, first).map(({ key, label, color, side }) => (
         <span key={key} className="inline-flex items-center gap-1 min-w-0" title={side.suggested_desc ? `${label}: switch to ${side.suggested_desc}` : label}>
-          <span aria-hidden="true" className="inline-block w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: color }} />
+          <KeySwatch color={color} size={8} />
           <span style={{ color: SUB }}>{label}</span>
           <b style={{ color: INK }}>{gainOf(side)}</b>
           {side.suggested_desc && <span className="truncate max-w-[150px]" style={{ color: SUB }}>→ {side.suggested_desc}</span>}
@@ -258,7 +254,7 @@ export function BrandGain({ brand, params, section }: { brand: BrandPick; params
       <span style={{ color: INK, fontWeight: 600 }}>If switched:</span>
       {sides.map(({ key: k, label, color, side }) => (
         <span key={k} className="inline-flex items-center gap-1 tabular-nums">
-          <span aria-hidden="true" className="inline-block w-2 h-2 rounded-full" style={{ background: color }} />
+          <KeySwatch color={color} size={8} />
           {label} <b style={{ color: INK }}>{gainOf(side)}</b>
         </span>
       ))}
@@ -269,9 +265,9 @@ export function BrandGain({ brand, params, section }: { brand: BrandPick; params
 // ─────────────────────────────────────────────────────────────────────────────
 // BrandNotHere
 // ─────────────────────────────────────────────────────────────────────────────
-/** In place of a section's charts when the brand picked has no use in that section: says so,
+/** Over a section's (empty) charts when the brand picked has no use in that section: says so,
  *  and offers the sections it was used in (with what switching it there would add) and all
- *  brands, rather than a screen of empty panels. */
+ *  brands, while the tab still shows what the narrowed Brand chip leaves. */
 export function BrandNotHere({ brand, row, section, onSection, onClear }: {
   brand: BrandPick;
   /** The brand's row under the page's filters; null when it has no use in any section. */
@@ -282,27 +278,20 @@ export function BrandNotHere({ brand, row, section, onSection, onClear }: {
 }) {
   const elsewhere = row ? sidesOf(row).filter((s) => s.key !== section) : [];
   return (
-    <div className="rounded-[14px] px-6 py-8 text-center" style={{ background: CARD, border: `1px solid ${LINE}` }}>
-      <div className="text-[15px] font-semibold" style={{ color: INK }}>
-        {brand.name} has no {sideLabel(section)} use in this selection
-      </div>
-      <p className="text-[12.5px] mt-1.5 max-w-xl mx-auto leading-relaxed" style={{ color: SUB }}>
-        {elsewhere.length
-          ? "It was used in the sections below, under the same hospital, month and filters. Open one to see its charts, or go back to every brand."
-          : "It has no use with a suggested brand anywhere under these filters. Change the month or hospital, or go back to every brand."}
-      </p>
-      <div className="flex flex-wrap justify-center gap-2 mt-4">
+    <Notice kind="empty" title={`${brand.name} has no ${sideLabel(section)} use in this selection`}>
+      {elsewhere.length
+        ? "It was used in the sections below, under the same hospital, month and filters. Open one to see its charts, or go back to every brand."
+        : "It has no use with a suggested brand anywhere under these filters. Change the month or hospital, or go back to every brand."}
+      <span className="mt-3 flex flex-wrap gap-2">
         {elsewhere.map(({ key, label, color, side }) => (
-          <span key={key} className="inline-flex items-center gap-2">
-            <LinkButton onClick={() => onSection(key)}>
-              <span aria-hidden="true" className="inline-block w-2 h-2 rounded-full" style={{ background: color }} />
-              {label}: {gainOf(side)}{side.suggested_material != null ? " if switched" : ""}
-            </LinkButton>
-          </span>
+          <LinkButton key={key} onClick={() => onSection(key)}>
+            <KeySwatch color={color} size={8} />
+            {label}: {gainOf(side)}{side.suggested_material != null ? " if switched" : ""}
+          </LinkButton>
         ))}
         <LinkButton onClick={onClear}>All brands</LinkButton>
-      </div>
-    </div>
+      </span>
+    </Notice>
   );
 }
 

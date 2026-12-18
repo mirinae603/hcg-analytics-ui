@@ -5,9 +5,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  acceptTranscript, canStop, initialState, nextAnnouncement, ownTurnRunning, phaseLabel, reduce,
-  shownCaption, shownPhase, vadRunning, voiceBeingMade, NO_ANNOUNCEMENT, NOTICES, PHRASE_NAMES, PHRASE_TEXT, VOICE_LIMITS,
+  acceptTranscript, canStop, initialState, ownTurnRunning, phaseLabel, reduce,
+  shownCaption, shownPhase, vadRunning, voiceBeingMade, NOTICES, PHRASE_NAMES, PHRASE_TEXT, VOICE_LIMITS,
 } from "../../src/utils/voice/conversation.ts";
+import { fallbackView, nextAnnouncement as nextShown, NO_ANNOUNCEMENT } from "../../src/utils/voice/conversationView.ts";
+
+/** What the chat's live region says next for a state of this conversation (the view of it). */
+const nextAnnouncement = (prev, s) => nextShown(prev, fallbackView(s));
 
 // ── helpers ──────────────────────────────────────────────────────────────────────────
 

@@ -6,12 +6,13 @@
 // The shares are the API's (the caller passes them); the ring only lays them out, closing any
 // rounding gap between them, so no % is worked out here. A part with no share is listed and not
 // drawn. Each slice is a button (pointer and keyboard alike) that opens the part's detail; on
-// hover or focus it stands out, the others dim, and the centre names it.
+// hover or focus it stands out, the others dim, and the centre names it. The Edge Rule: a slice is
+// its pastel fill outlined 1px in its edge, 2px of card between slices; its share prints in ink.
 //
 // Panel-aware like the rest of the kit: in a ChartPanel it fills the body, the legend beside the
 // ring when the body is wide and under it when it is tall; in a drawer it takes its own size.
 import React, { useId, useState } from "react";
-import { INK, SUB, CARD, RowStyles, hatchFill, tint, useArmed } from "./kit";
+import { INK, SUB, CARD, Hatch, RowStyles, edgeOf, tint, tween } from "./kit";
 import { Swatch } from "./legend";
 import { useWidth } from "./minis";
 import { usePanel, usePanelReadout } from "./panel";
@@ -65,7 +66,6 @@ export function Donut({ slices, centre, ariaLabel, onSlice, size = 168 }: {
   size?: number;
 }) {
   const panel = usePanel();
-  const on = useArmed();
   const [ref, measured] = useWidth<HTMLDivElement>(320);
   const [hi, setHi] = useState<string | null>(null);
   const uid = useId().replace(/:/g, "");
@@ -105,7 +105,6 @@ export function Donut({ slices, centre, ariaLabel, onSlice, size = 168 }: {
     e.preventDefault();
     onSlice?.(key);
   };
-  const fillOf = (s: DonutSlice) => (s.hatched ? hatchFill(s.color) : s.color);
 
   if (!slices.length) return <div ref={ref}><p className="text-[12px]" style={{ color: SUB }}>Nothing in this selection.</p></div>;
 
@@ -113,7 +112,7 @@ export function Donut({ slices, centre, ariaLabel, onSlice, size = 168 }: {
     <svg viewBox={`-4 -4 ${D + 8} ${D + 8}`} width={D + 8} height={D + 8} role="group" aria-label={[`${ariaLabel}. ${centre.label}: ${centre.value}`, ...undrawn.map(said)].join(". ")}
       style={{ display: "block", flexShrink: 0 }} onMouseLeave={() => setHi(null)}>
       {!laid.length && <circle cx={c} cy={c} r={(r0 + r1) / 2} fill="none" stroke={tint(INK, 0.08)} strokeWidth={r1 - r0} />}
-      {laid.map(({ s, a0, a1 }, i) => {
+      {laid.map(({ s, a0, a1 }) => {
         const lit = hi === s.key;
         const dim = hi != null && !lit;
         const grow = lit ? 3 : 0;
@@ -125,35 +124,33 @@ export function Donut({ slices, centre, ariaLabel, onSlice, size = 168 }: {
         } : { role: "img", "aria-label": said(s) };
         return (
           <g key={s.key} {...interactive} className="hcg-slice" onMouseEnter={() => setHi(s.key)} onFocus={() => setHi(s.key)} onBlur={() => setHi(null)}
-            style={{ cursor: onSlice ? "pointer" : "default", opacity: on ? (dim ? 0.45 : 1) : 0, transition: `opacity 300ms ease ${on && !hi ? 80 + i * 90 : 0}ms` }}>
+            style={{ cursor: onSlice ? "pointer" : "default", opacity: dim ? 0.45 : 1, transition: tween("opacity") }}>
             <title>{said(s)}</title>
-            {s.hatched && (
-              <defs>
-                <pattern id={`dn-${uid}-${s.key}`} patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">
-                  <rect width="6" height="6" fill="#fff" />
-                  <line x1="0" y1="0" x2="0" y2="6" stroke={s.color} strokeWidth="2" opacity={0.62} />
-                </pattern>
-              </defs>
-            )}
+            {s.hatched && <defs><Hatch id={`dn-${uid}-${s.key}`} color={s.color} /></defs>}
             <path d={arc(c, c, r0, r1 + grow, a0, a1)} fill={s.hatched ? `url(#dn-${uid}-${s.key})` : s.color} fillRule="evenodd"
-              stroke={CARD} strokeWidth={laid.length > 1 ? 2 : 0} />
+              stroke={edgeOf(s.color)} strokeWidth={1} />
             {deg >= LABEL_DEG && D >= 110 && (
-              <text x={c + rm * Math.sin(mid)} y={c - rm * Math.cos(mid) + 3.5} textAnchor="middle" aria-hidden="true"
-                style={{ fontSize: 11, fontWeight: 700, fill: s.hatched ? INK : "#fff", paintOrder: "stroke", stroke: s.hatched ? "#fff" : tint(INK, 0.25), strokeWidth: 2 }}>
+              <text x={c + rm * Math.sin(mid)} y={c - rm * Math.cos(mid) + 4} textAnchor="middle" aria-hidden="true"
+                style={{ fontSize: 12, fontWeight: 600, fill: INK, ...(s.hatched ? { paintOrder: "stroke", stroke: CARD, strokeWidth: 3 } : {}) }}>
                 {Math.round(s.share as number)}%
               </text>
             )}
           </g>
         );
       })}
+      {/* 2px of card between neighbouring slices, over their outlines. */}
+      {laid.length > 1 && laid.map(({ s, a0 }) => (
+        <line key={`gap-${s.key}`} aria-hidden="true" x1={c + (r0 - 1) * Math.sin(a0)} y1={c - (r0 - 1) * Math.cos(a0)}
+          x2={c + (r1 + 4) * Math.sin(a0)} y2={c - (r1 + 4) * Math.cos(a0)} stroke={CARD} strokeWidth={2.5} />
+      ))}
       <g aria-hidden="true">
         {inHole(active ? pct(active.share, 1) : centre.value, 11) && (
-          <text x={c} y={c - 2} textAnchor="middle" style={{ fontSize: centreFs(active ? pct(active.share, 1) : centre.value), fontWeight: 700, fill: INK }}>
+          <text x={c} y={c - 2} textAnchor="middle" style={{ fontSize: centreFs(active ? pct(active.share, 1) : centre.value), fontWeight: 600, fill: INK }}>
             {active ? pct(active.share, 1) : centre.value}
           </text>
         )}
-        {inHole(active ? active.label : centre.label, 11) && (
-          <text x={c} y={c + 14} textAnchor="middle" style={{ fontSize: 11, fill: SUB }}>
+        {inHole(active ? active.label : centre.label, 12) && (
+          <text x={c} y={c + 14} textAnchor="middle" style={{ fontSize: 12, fill: SUB }}>
             {active ? active.label : centre.label}
           </text>
         )}
@@ -169,10 +166,10 @@ export function Donut({ slices, centre, ariaLabel, onSlice, size = 168 }: {
           <>
             <span className="flex items-center gap-1.5 min-w-0">
               <span className="flex-shrink-0" style={{ display: "inline-flex" }}>
-                {s.hatched ? <span className="inline-block w-3 h-3 rounded-[2.5px]" style={{ background: fillOf(s) }} /> : <Swatch color={s.color} />}
+                <Swatch color={s.color} hatched={s.hatched} />
               </span>
               <span className="truncate text-[12px] font-semibold" style={{ color: INK }} title={s.label}>{s.label}</span>
-              <span className="ml-auto pl-2 text-[12px] font-bold tabular-nums" style={{ color: INK }}>{pct(s.share, 1)}</span>
+              <span className="ml-auto pl-2 text-[12px] font-semibold tabular-nums" style={{ color: INK }}>{pct(s.share, 1)}</span>
             </span>
             <span className="block truncate pl-[18px] text-[11px] tabular-nums" style={{ color: SUB }} title={[s.valueLabel, s.note].filter(Boolean).join(" · ")}>
               {[s.valueLabel, s.note].filter(Boolean).join(" · ")}
@@ -181,7 +178,7 @@ export function Donut({ slices, centre, ariaLabel, onSlice, size = 168 }: {
         );
         return (
           <li key={s.key} onMouseEnter={() => setHi(s.key)} onMouseLeave={() => setHi(null)}
-            className="rounded-[8px] px-2 py-1" style={{ background: lit ? tint(INK, 0.045) : undefined, minHeight: LEGEND_ROW_H - 2 }}>
+            className="rounded-control px-2 py-1" style={{ background: lit ? tint(INK, 0.045) : undefined, minHeight: LEGEND_ROW_H - 2 }}>
             {row}
           </li>
         );

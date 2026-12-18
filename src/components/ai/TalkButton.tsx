@@ -26,7 +26,7 @@ export default function TalkButton({ ref, onTalk, busy, dictating }: {
       title={why ?? "Talk with the assistant hands-free. It listens, answers aloud, and listens again."}
       aria-label={why ? `Talk hands-free (${why.toLowerCase()})` : "Talk with the assistant hands-free"}
       className="ai-tool ai-c-ctl inline-flex items-center justify-center gap-1.5 h-8 w-8 sm:w-auto sm:px-2.5 flex-shrink-0 disabled:opacity-50"
-      style={{ border: `1px solid ${T.line}`, borderRadius: 999, color: T.ink2, background: T.surface }}>
+      style={{ border: `1px solid ${T.lineStrong}`, borderRadius: T.r, color: T.ink2, background: T.surface }}>
       <TbWaveSine size={14} aria-hidden="true" /><span className="hidden sm:inline">Talk</span>
     </button>
   );

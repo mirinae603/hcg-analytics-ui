@@ -17,10 +17,11 @@ import { Swatch } from "@/components/portfolio/ledger/legend";
 import { INK, SUB, LINE, RULE, SEL_BG } from "@/components/portfolio/ledger/kit";
 import { pct, rupeesExact } from "@/components/portfolio/ledger/format";
 import {
-  ACCENT, RUPEES_ONLY, TYPE_LONG, BlockTable, HowBuilt, MethodText, NoSales, bucketCol, filterChips, sizeOf, sizeShort, sizeWord,
+  RANK_COL, RUPEES_ONLY, TYPE_LONG, BlockTable, HowBuilt, MethodText, NoSales, bucketCol, bucketHatched, filterChips, sizeOf, sizeShort, sizeWord,
   type RevScope,
 } from "./shared";
 import type { Block, BucketRow, TypeKey } from "./api";
+import { PAGE_NAMES } from "@/lib/appName";
 
 const blockOf = (b: BucketRow, t: TypeKey): Block => (t === "IP" ? b.ip : b.op);
 
@@ -40,7 +41,7 @@ export function BucketsTile({ s, place }: { s: RevScope; place: Place }) {
       const x = blockOf(b, t);
       const v = sizeOf(x, s.basis);
       return {
-        key: `${t}-${b.key}`, label: b.label, value: v, color: bucketCol(b.key),
+        key: `${t}-${b.key}`, label: b.label, value: v, color: bucketCol(b.key), hatched: bucketHatched(b.key),
         valueLabel: `${sizeShort(v, s.basis)} · ${pct(x.margin_pct, 1)}`,
         group: `${TYPE_LONG[t]}${total ? ` · ${sizeShort(sizeOf(total, s.basis), s.basis)}` : ""}`,
       };
@@ -53,10 +54,10 @@ export function BucketsTile({ s, place }: { s: RevScope; place: Place }) {
   ].join(". ");
   return (
     <>
-      <ChartPanel id="buckets" title={title} context={`${s.context} · ${word} · margin %${s.basis === "qty" ? ` (${RUPEES_ONLY})` : ""}`}
-        accent={ACCENT} place={place} label={label} onOpen={() => dr.show("buckets")} onInfo={() => dr.show("method")}>
+      <ChartPanel id="buckets" title={title} context={`${word} · margin %${s.basis === "qty" ? ` (${RUPEES_ONLY})` : ""}`}
+        accent={RANK_COL} place={place} label={label} onOpen={() => dr.show("buckets")} onInfo={() => dr.show("method")}>
         {rows.length
-          ? <RankBars ariaLabel={`${title}, ${s.context}: ${word} with margin % beside it`} rows={rows} format={(v) => sizeShort(v, s.basis)} color={ACCENT} />
+          ? <RankBars ariaLabel={`${title}, ${s.context}: ${word} with margin % beside it`} rows={rows} format={(v) => sizeShort(v, s.basis)} color={RANK_COL} />
           : <NoSales s={s} />}
       </ChartPanel>
       <BucketsDrawer s={s} dr={dr} />
@@ -69,14 +70,14 @@ function SideBySide({ s }: { s: RevScope }) {
   const buckets = bucketsOf(s);
   const h = s.d.headline;
   if (!buckets.length) return <NoSales s={s} />;
-  const th = "px-3 py-2 text-[10.5px] font-semibold uppercase whitespace-nowrap text-right";
+  const th = "px-3 py-2 text-meta font-semibold whitespace-nowrap text-right";
   const td = "px-3 py-2 text-[12px] tabular-nums text-right whitespace-nowrap";
   const typed = s.types;
   const cells = (b: Block, strong: boolean) => (
     <>
-      <td className={td} style={{ color: INK, fontWeight: strong ? 700 : 500 }}>{rupeesExact(b.mrp)}</td>
+      <td className={td} style={{ color: INK, fontWeight: strong ? 600 : 500 }}>{rupeesExact(b.mrp)}</td>
       <td className={td} style={{ color: INK }}>{rupeesExact(b.margin)}</td>
-      <td className={td} style={{ color: INK, fontWeight: 700 }}>{pct(b.margin_pct)}</td>
+      <td className={td} style={{ color: INK, fontWeight: 600 }}>{pct(b.margin_pct)}</td>
     </>
   );
   return (
@@ -86,13 +87,13 @@ function SideBySide({ s }: { s: RevScope }) {
         <thead>
           <tr style={{ color: SUB }}>
             <th scope="col" />
-            {typed.map((t) => <th key={t} scope="colgroup" colSpan={3} className="px-3 pt-2 text-[10.5px] font-semibold uppercase text-center" style={{ letterSpacing: ".08em", borderBottom: `1px solid ${LINE}` }}>{TYPE_LONG[t]}</th>)}
-            {typed.length > 1 && <th scope="colgroup" colSpan={3} className="px-3 pt-2 text-[10.5px] font-semibold uppercase text-center" style={{ letterSpacing: ".08em", borderBottom: `1px solid ${LINE}` }}>IP + OP</th>}
+            {typed.map((t) => <th key={t} scope="colgroup" colSpan={3} className="px-3 pt-2 text-meta font-semibold text-center" style={{ borderBottom: `1px solid ${LINE}` }}>{TYPE_LONG[t]}</th>)}
+            {typed.length > 1 && <th scope="colgroup" colSpan={3} className="px-3 pt-2 text-meta font-semibold text-center" style={{ borderBottom: `1px solid ${LINE}` }}>IP + OP</th>}
           </tr>
           <tr style={{ color: SUB, borderBottom: `1px solid ${RULE}` }}>
-            <th scope="col" className="px-3 py-2 text-[10.5px] font-semibold uppercase text-left" style={{ letterSpacing: ".08em" }}>Bucket</th>
+            <th scope="col" className="px-3 py-2 text-meta font-semibold text-left">Bucket</th>
             {[...typed, ...(typed.length > 1 ? ["all"] : [])].flatMap((t) => ["Revenue", "Margin", "Margin %"].map((h) => (
-              <th key={`${t}-${h}`} scope="col" className={th} style={{ letterSpacing: ".08em" }}>{h}</th>
+              <th key={`${t}-${h}`} scope="col" className={th}>{h}</th>
             )))}
           </tr>
         </thead>
@@ -100,14 +101,14 @@ function SideBySide({ s }: { s: RevScope }) {
           {buckets.map((b) => (
             <tr key={b.key} style={{ borderBottom: `1px solid ${LINE}` }}>
               <th scope="row" className="px-3 py-2 text-[12px] text-left whitespace-nowrap" style={{ color: INK, fontWeight: 600 }}>
-                <span className="inline-flex items-center gap-1.5"><Swatch color={bucketCol(b.key)} />{b.label}</span>
+                <span className="inline-flex items-center gap-1.5"><Swatch color={bucketCol(b.key)} hatched={bucketHatched(b.key)} />{b.label}</span>
               </th>
               {typed.map((t) => <React.Fragment key={t}>{cells(blockOf(b, t), false)}</React.Fragment>)}
               {typed.length > 1 && cells(b, true)}
             </tr>
           ))}
           <tr style={{ background: SEL_BG }}>
-            <th scope="row" className="px-3 py-2 text-[12px] text-left" style={{ color: INK, fontWeight: 700 }}>Total</th>
+            <th scope="row" className="px-3 py-2 text-[12px] text-left" style={{ color: INK, fontWeight: 600 }}>Total</th>
             {typed.map((t) => { const r = typeBlock(s, t); return <React.Fragment key={t}>{r ? cells(r, true) : <td colSpan={3} />}</React.Fragment>; })}
             {typed.length > 1 && cells(h, true)}
           </tr>
@@ -123,10 +124,10 @@ function BucketsDrawer({ s, dr }: { s: RevScope; dr: DrawerCtl }) {
   const goItems = () => { dr.close(); s.onOpen("items"); };
   // Under Patients = IP (or OP) the API's buckets hold that type only: the titles say so.
   const one = s.types.length === 1 ? TYPE_LONG[s.types[0]] : null;
-  const label = (b: BucketRow) => <span className="inline-flex items-center gap-1.5"><Swatch color={bucketCol(b.key)} />{b.label}</span>;
+  const label = (b: BucketRow) => <span className="inline-flex items-center gap-1.5"><Swatch color={bucketCol(b.key)} hatched={bucketHatched(b.key)} />{b.label}</span>;
   return (
     <DetailDrawer open={dr.open} onClose={dr.close} initialTab={dr.tab} size="wide"
-      eyebrow="Revenue & margin · Overview" title={`Revenue by formulary bucket · ${s.where}`}
+      eyebrow={`${PAGE_NAMES.revenue} · Overview`} title={`Revenue by formulary bucket · ${s.where}`}
       kpi={{ value: rupeesExact(h.mrp), comparator: `revenue · margin ${pct(h.margin_pct)}` }}
       source="computed" asOf={s.asOf} filters={filterChips(s)}
       tabs={[

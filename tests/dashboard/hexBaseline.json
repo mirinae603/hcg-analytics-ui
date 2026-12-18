@@ -1,0 +1,55 @@
+{
+  "max": 12,
+  "note": "Hex colour literals in src/ outside the token files (src/styles/tokens.ts, src/app/globals.css). Since v10 slice 4e the only ones are the AI chart theme's list of the backend's default colours (src/components/ai/plotlyTheme.ts), which it recognises and never draws. Only ever lower it.",
+  "history": [
+    {
+      "when": "v10 slice 1 start",
+      "count": 2489
+    },
+    {
+      "when": "v10 slice 1 end",
+      "count": 2448
+    },
+    {
+      "when": "v10 slice 2 end",
+      "count": 2423
+    },
+    {
+      "when": "v10 slice 3 end",
+      "count": 2404
+    },
+    {
+      "when": "v10 slice 4a end",
+      "count": 2367
+    },
+    {
+      "when": "v10 slices 4b–4c end",
+      "count": 1148
+    },
+    {
+      "when": "v10 slice 4d end",
+      "count": 642
+    },
+    {
+      "when": "v10 slice 4e end",
+      "count": 12
+    },
+    {
+      "when": "v10 review repair",
+      "count": 12,
+      "rgba": 22
+    },
+    {
+      "when": "v10 round 2 (pastel palette, B1)",
+      "count": 12,
+      "rgba": 21
+    },
+    {
+      "when": "v10 round 3 (pure white, magenta accent, sharper; B1)",
+      "count": 12,
+      "rgba": 2
+    }
+  ],
+  "rgbaMax": 2,
+  "rgbaNote": "rgba() literals in src/ outside the token files: only the AI chart theme's transparent paper and plot grounds (src/components/ai/plotlyTheme.ts). The hero card's on-dark washes, the KPI card's shadow, the segmented pill's lift, BrandFilter's popover shadow and the sessions rail's mark went in round 3 (15-12-2026). Only ever lower it."
+}

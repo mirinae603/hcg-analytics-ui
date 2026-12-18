@@ -17,7 +17,7 @@
 // its legend and readout to the header. A panel that holds a Scatter is `interactive`, since its
 // dots take the keyboard; the panel's ↗ opens the drawer.
 import React, { useId, useRef, useState } from "react";
-import { Readout, useArmed, tint, CARD, INK, SUB, LINE } from "./kit";
+import { Readout, tint, edgeOf, CARD, INK, SUB, LINE, RULE, GRIDLINE } from "./kit";
 import { Legend, type LegendItem } from "./legend";
 import { useWidth } from "./minis";
 import { MORE_H, MoreRows, fitRows, usePanel, usePanelLegend, usePanelReadout } from "./panel";
@@ -172,7 +172,6 @@ export function Scatter({ points, series, x, y, sizeLabel, ariaLabel, noun = "do
   empty?: string;
 }) {
   const panel = usePanel();
-  const on = useArmed();
   const uid = useId().replace(/:/g, "");
   const [ref, measured] = useWidth<HTMLDivElement>(560);
   const [hi, setHi] = useState<string | null>(null);
@@ -334,7 +333,7 @@ export function Scatter({ points, series, x, y, sizeLabel, ariaLabel, noun = "do
           {/* Hairlines: the y ticks, or the band rows and their middle lines; the x ticks. */}
           {yScale?.ticks.map((t) => (
             <g key={`yt-${t}`}>
-              <line x1={PL} y1={Y(t)} x2={PL + plotW} y2={Y(t)} stroke={LINE} strokeWidth={1} />
+              <line shapeRendering="crispEdges" x1={PL} y1={Y(t)} x2={PL + plotW} y2={Y(t)} stroke={GRIDLINE} strokeWidth={1} />
               <text x={PL - 6} y={Y(t) + 3.5} textAnchor="end" style={{ fontSize: TICK_FS, fill: SUB }}>{numY?.tick(t)}</text>
             </g>
           ))}
@@ -343,9 +342,9 @@ export function Scatter({ points, series, x, y, sizeLabel, ariaLabel, noun = "do
             const room = PL - 10 - (row.color ? SWATCH + SWATCH_GAP : 0);
             return (
               <g key={`row-${row.key}`}>
-                {i > 0 && <line x1={0} y1={PT + i * fit.rowH} x2={PL + plotW} y2={PT + i * fit.rowH} stroke={LINE} strokeWidth={1} />}
-                <line x1={PL} y1={mid} x2={PL + plotW} y2={mid} stroke={tint(INK, 0.08)} strokeWidth={1} />
-                {row.color && <rect x={0.5} y={mid - SWATCH / 2} width={SWATCH} height={SWATCH} rx={2.5} fill={row.color} />}
+                {i > 0 && <line shapeRendering="crispEdges" x1={0} y1={PT + i * fit.rowH} x2={PL + plotW} y2={PT + i * fit.rowH} stroke={LINE} strokeWidth={1} />}
+                <line shapeRendering="crispEdges" x1={PL} y1={mid} x2={PL + plotW} y2={mid} stroke={tint(INK, 0.08)} strokeWidth={1} />
+                {row.color && <rect shapeRendering="crispEdges" x={0.5} y={mid - SWATCH / 2} width={SWATCH} height={SWATCH} fill={row.color} stroke={edgeOf(row.color)} strokeWidth={1} />}
                 <text x={row.color ? SWATCH + SWATCH_GAP : 0} y={mid + ROW_FS * 0.35} style={{ fontSize: ROW_FS, fill: INK }}>
                   <title>{row.label}</title>{fitText(row.label, room, ROW_FS)}
                 </text>
@@ -354,11 +353,11 @@ export function Scatter({ points, series, x, y, sizeLabel, ariaLabel, noun = "do
           })}
           {xScale.ticks.map((t) => (
             <g key={`xt-${t}`}>
-              <line x1={X(t)} y1={PT} x2={X(t)} y2={xAxisY} stroke={LINE} strokeWidth={1} />
+              <line shapeRendering="crispEdges" x1={X(t)} y1={xAxisY} x2={X(t)} y2={xAxisY + 3} stroke={RULE} strokeWidth={1} />
               <text x={X(t)} y={xAxisY + 12} textAnchor="middle" style={{ fontSize: TICK_FS, fill: SUB }}>{x.tick(t)}</text>
             </g>
           ))}
-          <line x1={PL} y1={xAxisY} x2={PL + plotW} y2={xAxisY} stroke={INK} strokeWidth={1} opacity={0.5} />
+          <line shapeRendering="crispEdges" x1={PL} y1={xAxisY} x2={PL + plotW} y2={xAxisY} stroke={RULE} strokeWidth={1} />
           <text x={PL + plotW} y={xAxisY + 24} textAnchor="end" style={{ fontSize: TITLE_FS, fill: SUB, fontWeight: 600 }}>{x.label}{x.kind === "log" ? " (log scale)" : ""}</text>
           {/* Reference lines, dashed, labelled where they meet the plot's top or right edge. */}
           {(x.refs ?? []).map((r) => {
@@ -383,7 +382,7 @@ export function Scatter({ points, series, x, y, sizeLabel, ariaLabel, noun = "do
           ))}
         </g>
 
-        {placed.map((d, i) => {
+        {placed.map((d) => {
           const lit = hi === d.p.key || focused === d.p.key;
           const dim = hi != null && !lit && !d.p.selected;
           const name = `${d.p.label}: ${d.p.detail}${d.p.selected ? ", chosen" : ""}${d.p.onClick && !d.p.selected ? `. Press to choose ${d.p.label}` : ""}`;
@@ -393,26 +392,25 @@ export function Scatter({ points, series, x, y, sizeLabel, ariaLabel, noun = "do
               tabIndex={d.p.key === stop ? 0 : -1} style={{ outline: "none" }}
               onFocus={() => { setFocused(d.p.key); setHi(d.p.key); }} onBlur={() => { setFocused(null); setHi(null); }}>
               <circle cx={d.cx} cy={d.cy} r={d.r} fill={d.color}
-                fillOpacity={d.p.selected || lit ? 0.95 : dim ? 0.3 : band ? 0.55 : 0.72}
-                // A 1.5px surface ring parts overlapping dots; the chosen and the pointed-at one
-                // wear an ink ring instead. In a band row, dots at one price can sit one inside
-                // another (rings would read as a target): they go without, and a stack darkens.
-                stroke={d.p.selected || lit ? INK : band ? "none" : CARD} strokeWidth={d.p.selected || lit ? 2 : 1.5}
-                style={{ opacity: on ? 1 : 0, transition: `opacity 400ms ease ${80 + Math.min(i, 40) * 12}ms, fill-opacity .15s ease` }} />
+                fillOpacity={d.p.selected || lit ? 1 : dim ? 0.35 : band ? 0.7 : 0.85}
+                // The Edge Rule: a dot is its fill ringed in its edge; the chosen and the
+                // pointed-at one wear an ink ring instead.
+                stroke={d.p.selected || lit ? INK : edgeOf(d.color)} strokeWidth={d.p.selected || lit ? 2 : 1}
+                style={{ transition: "fill-opacity .15s ease" }} />
               {focused === d.p.key && <circle cx={d.cx} cy={d.cy} r={d.r + 4} fill="none" stroke={INK} strokeWidth={1.5} strokeDasharray="3 2" />}
             </g>
           );
         })}
 
-        <g aria-hidden="true" style={{ opacity: on ? 1 : 0, transition: "opacity 400ms ease 500ms" }}>
+        <g aria-hidden="true">
           {tags.map((t) => (
-            <text key={`tag-${t.key}`} x={t.x} y={t.y} textAnchor={t.anchor} style={{ fontSize: TAG_FS, fill: INK, fontWeight: t.strong ? 700 : 500, ...halo }}>{t.text}</text>
+            <text key={`tag-${t.key}`} x={t.x} y={t.y} textAnchor={t.anchor} style={{ fontSize: TAG_FS, fill: INK, fontWeight: t.strong ? 600 : 500, ...halo }}>{t.text}</text>
           ))}
         </g>
       </svg>
       {fit && fit.hidden > 0 && <MoreRows n={fit.hidden} onMore={onMore} />}
       {!panel && (
-        <Readout k={active?.p.key ?? "idle"} dark>
+        <Readout k={active?.p.key ?? "idle"}>
           {active ? readoutOf(active) : <span style={{ color: SUB }}>point at a dot (or Tab to the chart and use the arrow keys) to read it</span>}
         </Readout>
       )}

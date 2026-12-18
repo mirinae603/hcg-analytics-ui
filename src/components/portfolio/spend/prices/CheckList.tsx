@@ -11,16 +11,15 @@
 // by its material code, so the code is the first column and the brand's name a column of its
 // own. A row shows its product in detail on the Overview, where its dot is marked.
 import React from "react";
-import dynamic from "next/dynamic";
+import KpiTable from "@/components/portfolio/LazyKpiTable";
 import type { Col } from "@/lib/kpiRegistry";
 import { Card, Head } from "@/components/portfolio/ledger/kit";
-import { inr } from "@/lib/kpiFormat";
+import { lakhs } from "@/components/portfolio/ledger/format";
 import { insightParams, type Filters, type PriceRule } from "../api";
-import { lowRatioWords, plural, usualCheapestRule } from "../insights";
+import { lowRatioWords, plural, productName, usualCheapestRule, type ProductName, type ProductPick } from "../insights";
 import { WORDS } from "./context";
 import { useListHead } from "./ProductsTable";
 
-const KpiTable = dynamic(() => import("../../KpiTable"), { ssr: false, loading: () => <div className="p-6">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-10 rounded-lg bg-gray-50 animate-pulse mb-2" />)}</div> });
 
 export const LOW = "/spend/prices/low";
 
@@ -37,8 +36,8 @@ const COLS: Col[] = [
   { field: "vendor_name", label: "Supplier" },
   { field: "unit_price", label: "Price paid (₹ per unit)", kind: "num" },
   { field: "cheapest_price", label: "Usual cheapest (₹ per unit)", kind: "num" },
-  { field: "below_cheapest", label: "Below the usual cheapest", kind: "inr" },
-  { field: "value", label: "Paid", kind: "inr" },
+  { field: "below_cheapest", label: "Below the usual cheapest", kind: "lakhs" },
+  { field: "value", label: "Paid", kind: "lakhs" },
   { field: "qty", label: "Units", kind: "num" },
   { field: "lines", label: "Receipts", kind: "num" },
   { field: "molecule_key", label: "Product key" },
@@ -60,25 +59,26 @@ function checkMethod(rule: PriceRule | null): string {
 /** The header's badge: how many, and what they came to below the usual cheapest. */
 const badge = (total: number | null, sums: Record<string, number> | null, rule: PriceRule | null) =>
   total == null ? `purchases ${under(rule)}`
-    : `${plural(total, "purchase")} ${under(rule)}${sums?.below_cheapest != null ? ` · ${inr(sums.below_cheapest)} below the usual cheapest` : ""}${sums?.value != null ? ` · ${inr(sums.value)} paid` : ""}`;
+    : `${plural(total, "purchase")} ${under(rule)}${sums?.below_cheapest != null ? ` · ${lakhs(sums.below_cheapest)} below the usual cheapest` : ""}${sums?.value != null ? ` · ${lakhs(sums.value)} paid` : ""}`;
 
-type LowRow = { molecule_key: string };
+type LowRow = ProductName & { molecule_key: string };
 
 export function PricesCheck({ filters, plant, onPick }: {
   /** The page's filters as this section applies them (insightFilters: its own months). */
   filters: Filters;
   plant: string;
   /** Shows a purchase's product in detail on the Overview. */
-  onPick: (moleculeKey: string) => void;
+  onPick: (p: ProductPick) => void;
 }) {
   const params = insightParams(filters);
   const { sums, total, rule } = useListHead(LOW, { Plant: plant, ...params });
   return (
-    <Card delay={80}>
+    <Card>
       <Head label="Purchases to check" badge={badge(total, sums, rule)}
-        note={`${checkMethod(rule)} ${total === 0 ? "No purchase in this selection is that far under it. " : ""}Click a row to see its product's prices by supplier on the Overview; Export CSV saves every row the table's filters match.`} />
+        note={total === 0 ? "No purchase in this selection is that far under the usual cheapest." : "Open a row to see its product's prices by supplier on the Overview."}
+        about={`${checkMethod(rule)} Export saves every row the table's filters match.`} />
       <KpiTable kpiKey="spend-prices-low" endpoint={LOW} plant={plant} columns={COLS} extraParams={params}
-        onRowClick={(r: LowRow) => onPick(r.molecule_key)} />
+        onRowClick={(r: LowRow) => onPick({ key: r.molecule_key, name: productName(r) })} />
     </Card>
   );
 }

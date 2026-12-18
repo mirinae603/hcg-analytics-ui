@@ -11,7 +11,8 @@ import { monthBefore, monthsLabel } from "../../formulary/api";
 import type { CashOverview, Filters, Meta, View } from "../api";
 
 export { USED_COL, PROPOSED_COL, LOSS_COL, RATE_COL, COUNT_COL, HOSPITAL_COL, BRAND_COL, DOCTOR_COL, typeLabel, payerLabel } from "../shared";
-import { CASH_COL } from "../shared";
+import { CASH_COL, materialOf } from "../shared";
+import { isOneUnit, scopeWhere } from "@/lib/dashboardFilters";
 
 export type Data = CashOverview;
 export type Month = Data["trend"][number];
@@ -75,12 +76,11 @@ const PAYER_WORDS: Record<string, { who: string; chip: string }> = {
 };
 
 export function makeCtx(d: Data, meta: Meta, filters: Filters, params: Record<string, string>, onOpen: (v: View) => void): Ctx {
-  const network = !d.scope?.plant || d.scope.plant === "ALL";
-  const where = network ? "All hospitals" : (d.scope.his_name || d.scope.plant_name || d.scope.plant || "");
+  const network = !isOneUnit(d.scope?.plant);
+  const where = scopeWhere(d.scope);
   const when = monthsLabel(meta, d.scope?.months || []);
   const payer = PAYER_WORDS[d.scope?.payer ?? ""];
-  const segment = filters.segment === "ALL" ? "All material types"
-    : meta.categories?.find((c) => c.key === filters.segment)?.label ?? filters.segment;
+  const segment = materialOf(meta, filters, "All material types");
   return {
     d, meta, w: WORDS, where, when, network, params, tone: CASH_COL,
     who: payer?.who ?? "cash & TPA patients",

@@ -19,7 +19,7 @@ import { num } from "@/lib/kpiFormat";
 import { OOF_COL } from "../parts";
 import { count, type Measure } from "../measure";
 import { HowBuilt, MethodText, filterChips, type OverviewScope } from "./shared";
-import { effectiveMethod, filterParams, type View } from "../api";
+import { OUT_OF_FORMULARY, effectiveMethod, filterParams } from "../api";
 
 type ItemRow = {
   material: string; material_desc: string | null; generic_name: string | null; manufacturer: string | null;
@@ -45,24 +45,27 @@ function TopBody({ rows, m, error, loading, empty, ariaLabel }: { rows: Ranked[]
   if (loading) {
     return (
       <div aria-hidden="true" className="flex flex-col justify-around h-full">
-        {Array.from({ length: TOP_N }, (_, i) => <div key={i} className="h-[12px] rounded-md animate-pulse" style={{ background: SKELETON }} />)}
+        {Array.from({ length: TOP_N }, (_, i) => <div key={i} className="h-[12px] rounded-control animate-pulse" style={{ background: SKELETON }} />)}
       </div>
     );
   }
   return <RankBars ariaLabel={ariaLabel} rows={toBars(rows, m)} format={m.short} color={OOF_COL} empty={empty} />;
 }
 
-function rankedLabel(title: string, context: string, rows: Ranked[], tail: string | null, m: Measure): string {
+function rankedLabel(title: string, context: string, rows: Ranked[], tail: string | undefined, m: Measure): string {
   return [title, context, ...rows.map((r, i) => `${i + 1}. ${r.label}, ${m.short(r.value)}, ${pct(r.share, 1)} of all out-of-formulary ${m.noun}`), tail]
     .filter(Boolean).join(". ");
 }
 
-/** What the five are compared with: how many rows hold all out-of-formulary spend (or units),
- *  and the amount each row's % is a share of ("top 5 of 312 items · % of ₹ 16.39 L"). */
-function tailOf(page: TablePage<unknown> | null, field: string, noun: string, m: Measure): string | null {
+/** What the five are compared with: how many rows hold all out-of-formulary spend (or units)
+ *  ("top 5 of 312 items", the panel's context on value; on quantity the context says "by units
+ *  sold" and the drawer's figure gives the count), and, for the accessible name, the amount each
+ *  row's % is a share of ("· % of ₹ 16.39 L"; the drawer's figure says it on screen). */
+function tailOf(page: TablePage<unknown> | null, field: string, noun: string, m: Measure): { short: string; long: string } | null {
   if (!page || !page.total) return null;
   const all = page.sums?.[field];
-  return `top ${Math.min(TOP_N, page.data.length)} of ${num(page.total)} ${noun}${isNum(all) ? ` · % of ${m.short(all)}${m.units ? " units" : ""}` : ""}`;
+  const short = `top ${Math.min(TOP_N, page.data.length)} of ${num(page.total)} ${noun}`;
+  return { short, long: `${short}${isNum(all) ? ` · % of ${m.short(all)}${m.units ? " units" : ""}` : ""}` };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -81,12 +84,12 @@ export function TopItemsTile({ s, place }: { s: OverviewScope; place: Place }) {
   const tail = tailOf(page, field, "items", m);
   const title = "Top out-of-formulary brands";
   const empty = `No out-of-formulary ${m.noun} in this selection.`;
-  const go = (v: View) => { dr.close(); s.onOpen(v); };
+  const go: OverviewScope["onOpen"] = (v, patch) => { dr.close(); s.onOpen(v, patch); };
 
   return (
     <>
-      <ChartPanel id="top-brands" title={m.units ? `${title} by units sold` : title} context={tail ?? s.context} accent={OOF_COL} place={place}
-        label={rankedLabel(title, s.context, rows, tail, m)} onOpen={() => dr.show("top")} onInfo={() => dr.show("method")}>
+      <ChartPanel id="top-brands" title={title} context={m.units ? "by units sold" : tail?.short} accent={OOF_COL} place={place}
+        label={rankedLabel(title, s.context, rows, tail?.long, m)} onOpen={() => dr.show("top")} onInfo={() => dr.show("method")}>
         <TopBody rows={rows} m={m} error={error} loading={!page && !error} empty={empty}
           ariaLabel={`${title}, ${s.context}`} />
       </ChartPanel>
@@ -113,7 +116,7 @@ export function TopItemsTile({ s, place }: { s: OverviewScope; place: Place }) {
           { label: "Hospitals", value: (r) => num(r.hospitals) },
         ]}
         linkTitle="Every item" linkNote="The Items tab lists them all, searchable; click an item there to see the doctors who prescribed it."
-        linkLabel="All out-of-formulary items" onOpenTab={() => go("items")}
+        linkLabel="All out-of-formulary items" onOpenTab={() => go("items", { statuses: [OUT_OF_FORMULARY] })}
         method={(
           <>
             <MethodText>
@@ -146,15 +149,15 @@ export function TopDoctorsTile({ s, place }: { s: OverviewScope; place: Place })
   const tail = tailOf(page, "out_of_formulary", "doctors", m);
   const title = "Out of formulary by doctor";
   const empty = `No out-of-formulary ${m.noun} in this selection.`;
-  const go = (v: View) => { dr.close(); s.onOpen(v); };
+  const go: OverviewScope["onOpen"] = (v, patch) => { dr.close(); s.onOpen(v, patch); };
   const method = effectiveMethod(s.filters) === "mean" ? "mean of onco & non-onco" : "pooled";
   // Column names say "units sold" on the quantity view, so the list reads right on its own.
   const u = m.units ? " units sold" : "";
 
   return (
     <>
-      <ChartPanel id="top-doctors" title={m.units ? `${title}, units sold` : title} context={tail ?? s.context} accent={OOF_COL} place={place}
-        label={rankedLabel(title, s.context, rows, tail, m)} onOpen={() => dr.show("top")} onInfo={() => dr.show("method")}>
+      <ChartPanel id="top-doctors" title={title} context={m.units ? "by units sold" : tail?.short} accent={OOF_COL} place={place}
+        label={rankedLabel(title, s.context, rows, tail?.long, m)} onOpen={() => dr.show("top")} onInfo={() => dr.show("method")}>
         <TopBody rows={rows} m={m} error={error} loading={!page && !error} empty={empty}
           ariaLabel={`${title}, ${s.context}`} />
       </ChartPanel>

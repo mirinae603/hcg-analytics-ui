@@ -4,22 +4,31 @@
 // usual cheapest generic of the same product, as a share of the branded value that had a generic to
 // compare with. Its last line states the usual cheapest generic's rule in short, so the benchmark
 // is read on screen, not only in a Method tab. The drawer has the written summary, the exact
-// figures, how each purchase got its class, and the method.
+// figures, the definition every figure of the section rests on (what the (i) opens: branded =
+// made by the company that invented the medicine, with the brands named by hand), how each
+// purchase got its class, and the method.
 import React from "react";
 import { TbScale } from "react-icons/tb";
 import { ChartPanel, PanelPart } from "@/components/portfolio/ledger/panel";
 import type { Place } from "@/components/portfolio/ledger/onescreen";
 import { PartBar } from "@/components/portfolio/ledger/bars";
 import DetailDrawer, { DrawerSection, useDrawer, KeyFigures, type DrawerCtl, type KeyFigure } from "@/components/portfolio/ledger/DetailDrawer";
-import { INK, SUB } from "@/components/portfolio/ledger/kit";
 import { lakhs, pct, rupeesExact } from "@/components/portfolio/ledger/format";
 import { num } from "@/lib/kpiFormat";
 import type { GenericOverview } from "../api";
 import { DataTable, type Col } from "../DataTable";
 import { plural, usualCheapestShort } from "../insights";
-import { BRANDED_COL, GENERIC_COL, GENERIC_SOURCE, Method, type Ctx } from "./context";
+import { KeySwatch } from "../shared";
+import { BRANDED_COL, DefinitionBadge, GENERIC_COL, GENERIC_SOURCE, Method, type Ctx } from "./context";
 
 type Source = GenericOverview["by_source"][number];
+type Override = GenericOverview["definition"]["overrides"][number];
+
+const OVERRIDE_COLS: Col<Override>[] = [
+  { label: "Material", align: "left", render: (o) => o.material },
+  { label: "Class", align: "left", render: (o) => o.class },
+  { label: "Why", align: "left", wrap: true, render: (o) => o.reason },
+];
 
 function brief(c: Ctx): string[] {
   const h = c.d.headline;
@@ -53,6 +62,7 @@ const SOURCE_COLS: Col<Source>[] = [
 
 function HeadlineDrawer({ c, dr, title }: { c: Ctx; dr: DrawerCtl; title: string }) {
   const h = c.d.headline;
+  const def = c.d.definition;
   return (
     <DetailDrawer open={dr.open} onClose={dr.close} initialTab={dr.tab} size="wide"
       eyebrow={`${c.w.section} · Overview`} title={`${title} · ${c.where}`}
@@ -63,12 +73,29 @@ function HeadlineDrawer({ c, dr, title }: { c: Ctx; dr: DrawerCtl; title: string
           key: "summary", label: "Summary", render: () => (
             <>
               <DrawerSection title="In brief">
-                <div className="space-y-2 text-[13.5px] leading-relaxed" style={{ color: INK }}>
+                <div className="space-y-2 text-body text-ink">
                   {brief(c).map((t) => <p key={t}>{t}</p>)}
                 </div>
               </DrawerSection>
               <DrawerSection title="Key figures" note="Exact rupees for the selection.">
                 <KeyFigures figures={figures(c)} />
+              </DrawerSection>
+            </>
+          ),
+        },
+        {
+          key: "definition", label: "Definition", render: () => (
+            <>
+              <DrawerSection title={def?.label ?? "Estimated definition"} note="The app's own reading: every figure of this section rests on it.">
+                <div className="space-y-2 text-body text-ink">
+                  <DefinitionBadge label={def?.label ?? "Estimated definition"} />
+                  <p>{c.w.plain}</p>
+                  {def?.text && <p className="text-sub">In the build&apos;s words: {def.text}</p>}
+                </div>
+              </DrawerSection>
+              <DrawerSection title="How it is applied"
+                note={`The GRN's manufacturer is matched against ${num(def?.originator_patterns ?? 0)} name patterns of ${num(def?.originator_companies ?? 0)} originator companies (${def?.files?.originators ?? "the originator list"}); ${def?.files?.overrides ?? "the override list"} names brands that list cannot see. HCG can edit both files; the next build picks the change up.`}>
+                <DataTable context={c.context} rows={def?.overrides || []} rowKey={(o) => o.material} cols={OVERRIDE_COLS} caption="Brands whose class is set by hand" empty="No brand is set by hand." />
               </DrawerSection>
             </>
           ),
@@ -98,13 +125,13 @@ export function HeadlineTile({ c, place }: { c: Ctx; place: Place }) {
   const title = "Generic vs branded bought";
   return (
     <>
-      <ChartPanel id="headline" title={title} context={c.context} icon={TbScale} place={place} source={GENERIC_SOURCE}
+      <ChartPanel id="headline" title={title} icon={TbScale} place={place} source={GENERIC_SOURCE}
         label={h.lines ? [
           `${title}, ${c.context}`,
           `generic ${lakhs(h.generic_value)} (${pct(h.generic_pct, 1)}), branded ${lakhs(h.branded_value)} (${pct(h.branded_pct, 1)})`,
           `branded cost ${lakhs(h.extra_vs_generic)} above the usual cheapest generic, ${pct(h.extra_vs_generic_pct, 1)} of the ${lakhs(h.compared_value)} branded value that had one`,
         ].join(". ") : `${title}, ${c.context}. ${c.w.none}`}
-        onOpen={() => dr.show("summary")} onInfo={() => dr.show("method")}>
+        onOpen={() => dr.show("summary")} onInfo={() => dr.show("definition")}>
         {h.lines ? (
           <div className="flex flex-col h-full">
             <PanelPart className="flex flex-col justify-center">
@@ -113,17 +140,17 @@ export function HeadlineTile({ c, place }: { c: Ctx; place: Place }) {
                 { key: "branded", label: "Branded", share: h.branded_pct, valueLabel: lakhs(h.branded_value), color: BRANDED_COL },
               ]} />
             </PanelPart>
-            <p className="flex-shrink-0 text-[12px] leading-snug pt-1.5" style={{ color: SUB }}>
-              <span className="inline-block w-2 h-2 rounded-full mr-1.5 align-middle" aria-hidden="true" style={{ background: BRANDED_COL }} />
-              Branded cost <b className="tabular-nums" style={{ color: INK }}>{lakhs(h.extra_vs_generic)}</b> above the usual cheapest generic
-              {" "}<span className="tabular-nums">({pct(h.extra_vs_generic_pct, 1)} of the {lakhs(h.compared_value)} that had one)</span>
+            <p className="flex-shrink-0 pt-1.5 text-meta text-sub">
+              <KeySwatch color={BRANDED_COL} className="mr-1.5" />
+              Branded cost <b className="tnum text-ink">{lakhs(h.extra_vs_generic)}</b> above the usual cheapest generic
+              {" "}<span className="tnum">({pct(h.extra_vs_generic_pct, 1)} of the {lakhs(h.compared_value)} that had one)</span>
             </p>
-            <p className="flex-shrink-0 truncate text-[11px] pt-1" style={{ color: SUB }} title={c.rule}>
+            <p className="flex-shrink-0 truncate pt-1 text-meta text-sub" title={c.rule}>
               {usualCheapestShort(c.d.rule, { what: "usual cheapest generic", units: "the month's generic units" })}
             </p>
           </div>
         ) : (
-          <p className="text-[12px]" style={{ color: SUB }}>{c.w.none}.</p>
+          <p className="text-meta text-sub">{c.w.none}.</p>
         )}
       </ChartPanel>
       <HeadlineDrawer c={c} dr={dr} title={title} />

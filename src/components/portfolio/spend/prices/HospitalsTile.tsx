@@ -86,7 +86,7 @@ export function HospitalsTile({ c, place }: { c: Ctx; place: Place }) {
   const title = "Paid above the usual cheapest, by hospital";
   return (
     <>
-      <ChartPanel id="hospitals" title={title} context={here ? `${here.name}: No. ${here.rank} of ${rows.length}` : c.when} accent={HOSPITAL_COL} place={place}
+      <ChartPanel id="hospitals" title={title} context={here ? `No. ${here.rank} of ${rows.length}` : undefined} accent={HOSPITAL_COL} place={place}
         label={[title, c.when, here ? `${here.name} is number ${here.rank} of ${rows.length}` : null,
           ...rows.slice(0, 5).map((h) => `${h.rank}. ${h.name} ${lakhs(h.extra_paid)}, ${pct(h.extra_pct)} above`)].filter(Boolean).join(". ")}
         interactive onOpen={() => dr.show("ranking")} onInfo={() => dr.show("method")}>

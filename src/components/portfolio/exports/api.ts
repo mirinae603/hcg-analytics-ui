@@ -4,11 +4,14 @@
 // (field, label, kind), the filters it takes with the values it offers, where its rows come
 // from and what they leave out. Each dataset's own endpoint (/export/sales, /export/grn) is a
 // paged table on the shared contract ({data,total,sums,facets,scope}), so KpiTable's Export
-// CSV writes the whole selection with no download code here. Nothing in this file sums a
-// figure: it shapes the query and puts what meta says into words.
+// CSV writes the whole selection, and the whole-month file (wholeMonth.ts) a month of it, with
+// no download code here. Nothing in this file sums a figure: it shapes the query and puts what
+// meta says into words.
 import { apiFetch } from "@/utils/api";
 import type { Col, Kind } from "@/lib/kpiRegistry";
 import { payerLabel } from "../formulary/api";
+import { LIST_SEP_OF, type SearchKey } from "@/lib/dashboardFilters";
+import { SEARCH_FILTERS } from "../dashboard/searchApi";
 
 /** The datasets the page offers, one tab each, in HCG's words. The keys are meta's dataset
  *  keys; the tabs are drawn before meta arrives, so they are listed here. */
@@ -52,6 +55,9 @@ export type ExportDataset = {
   options: Record<string, (string | Option)[]>;
   /** What one row is and what the rows leave out, in plain words. */
   note: string;
+  /** The line a file carries above its header row ("a monthly summary per item, not bill by
+   *  bill"); absent from an older API, whose files then start at the header. */
+  csv_note?: string;
 };
 export type ExportMeta = {
   datasets: ExportDataset[];
@@ -64,10 +70,15 @@ export type ExportMeta = {
 export const getMeta = () => apiFetch<ExportMeta>("/export/meta");
 
 /** The page filters on one dataset. `month` is a period ('2026-08'), 'ALL', or '' until one is
- *  picked (the dataset's latest month is then shown); the others are 'ALL' or one of the values
- *  meta offers. Kept per tab: the two tables hold different months. */
-export type Filters = { month: string; type: string; segment: string; payer: string };
-export const DEFAULT_FILTERS: Filters = { month: "", type: "ALL", segment: "ALL", payer: "ALL" };
+ *  picked (the dataset's latest month is then shown); type, segment and payer are 'ALL' or one of
+ *  the values meta offers; the search picks (items, manufacturers, generics, as the dashboards'
+ *  strip holds them) are lists, [] for none, which the server checks. Kept per tab: the two tables
+ *  hold different months. */
+export type Filters = { month: string; type: string; segment: string; payer: string } & Record<SearchKey, string[]>;
+export const DEFAULT_FILTERS: Filters = { month: "", type: "ALL", segment: "ALL", payer: "ALL", items: [], manufacturers: [], generics: [] };
+
+/** The search filters `ds` takes (meta's `params`), in the strip's order. */
+export const searchesOf = (ds: ExportDataset) => SEARCH_FILTERS.filter((f) => ds.params.includes(f.param));
 
 type ChoiceField = "type" | "segment" | "payer";
 /** A filter beyond hospital and month: its query param (as meta's `params` names it), the
@@ -135,15 +146,20 @@ export function exportParams(ds: ExportDataset, f: Filters): Record<string, stri
   const p: Record<string, string> = {};
   if (ds.params.includes("Month") && f.month) p.Month = f.month;
   for (const c of choicesOf(ds)) if (f[c.field] !== "ALL") p[c.param] = f[c.field];
+  for (const s of searchesOf(ds)) if (f[s.key].length) p[s.param] = f[s.key].join(LIST_SEP_OF[s.key]);
   return p;
 }
 
-/** The filters beyond hospital and month that narrow `ds`, in words ("IP only · Onco · Cash"). */
+/** The filters beyond hospital and month that narrow `ds`, in words ("IP only · Onco · Cash ·
+ *  2 manufacturers"). */
 export function narrowing(ds: ExportDataset, f: Filters): string[] {
-  return choicesOf(ds).flatMap((c) => {
-    const o = c.options.find((x) => x.key === f[c.field]);
-    return o ? [c.word(o)] : [];
-  });
+  return [
+    ...choicesOf(ds).flatMap((c) => {
+      const o = c.options.find((x) => x.key === f[c.field]);
+      return o ? [c.word(o)] : [];
+    }),
+    ...searchesOf(ds).flatMap((s) => (f[s.key].length ? [f[s.key].length === 1 ? f[s.key][0] : `${f[s.key].length} ${s.noun}`] : [])),
+  ];
 }
 
 /** Rows `ds` holds in `month` ('ALL' = every month), over every hospital, before any filter. */

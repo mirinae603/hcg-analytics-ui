@@ -3,13 +3,18 @@
 // "Category ▾", "Class ▾", "Manufacturer ▾" …). Each opens a small list of the facet's values
 // with the rows each would match given the other filters, so a reader sees how many rows a tick
 // keeps before ticking it. Ticks in one facet are OR, facets are AND; the choice applies when
-// the list closes, so ticking three months asks the server once. Below the buttons, the
-// selection as removable chips. Everything here is the table's own filtering inside the page's
-// scope (hospital, month, payer … stay in the page's filter strip).
+// the list closes, so ticking three months asks the server once. The buttons are the filter
+// strip's chips (ledger/chip): a facet in use is narrowed, shows what it holds, and has an × that
+// clears it; "Clear all" clears every one. Everything here is the table's own filtering inside the
+// page's scope (hospital, month, payer … stay in the page's filter strip).
 import React, { useEffect, useState } from "react";
-import { Box, Button, Checkbox, Chip, InputAdornment, Popover, TextField } from "@mui/material";
-import { ArrowDropDown, FilterList, Search } from "@mui/icons-material";
+import { Box, Button, Checkbox, InputAdornment, Popover, TextField } from "@mui/material";
+import { Search } from "@mui/icons-material";
+import { TbFilter } from "react-icons/tb";
 import { num } from "@/lib/kpiFormat";
+import { CHIP_LABEL_CLASS, CHIP_VALUE_CLASS, chipClass, chipState } from "@/components/portfolio/ledger/chip";
+import { ChipChevron, ClearableChip } from "@/components/hcg/FilterChip";
+import { buttonClass } from "@/components/hcg/Button";
 import { isAbort, isActive, setField, type Facet, type FacetValue, type Range, type Selection } from "./query";
 
 /** A list longer than this gets a filter box. */
@@ -66,36 +71,29 @@ export default function FacetBar({ facets, selected, onChange, searchValues }: {
   };
 
   return (
-    <Box sx={{ flex: "1 1 auto", minWidth: 0, display: "flex", flexDirection: "column", gap: 0.75, p: "2px" }}>
-      <Box role="group" aria-label="Filter this table" sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.75 }}>
-        <FilterList fontSize="small" aria-hidden="true" sx={{ color: "text.secondary" }} />
+    <Box sx={{ flex: "1 1 auto", minWidth: 0, p: "3px" }}>
+      <div role="group" aria-label="Filter this table" className="flex flex-wrap items-center gap-2">
+        <TbFilter size={16} aria-hidden="true" className="text-sub" />
         {shown.map((f) => {
           const v = selected[f.field];
-          const n = !isActive(v) ? 0 : Array.isArray(v) ? v.length : 1;
+          const on = isActive(v);
+          const n = !on ? 0 : Array.isArray(v) ? v.length : 1;
+          const state = chipState({ narrowed: on });
           return (
-            <Button key={f.field} size="small" variant="outlined" endIcon={<ArrowDropDown />}
-              aria-haspopup="dialog" aria-expanded={open?.field === f.field}
-              aria-label={`${f.label} filter${n ? `, ${n} selected` : ""}`}
-              onClick={(e) => setOpen({ field: f.field, anchor: e.currentTarget })}
-              sx={{ textTransform: "none", fontWeight: n ? 700 : 500, whiteSpace: "nowrap" }}>
-              {f.label}{n ? ` · ${n}` : ""}
-            </Button>
+            <ClearableChip key={f.field} label={f.label} narrowed={on} onClear={() => onChange(setField(selected, f.field, []))}>
+              <button type="button" className={chipClass(state)}
+                aria-haspopup="dialog" aria-expanded={open?.field === f.field}
+                aria-label={`${f.label} filter${n ? `, ${n} selected: ${Array.isArray(v) ? v.map((x) => valueLabel(f, x)).join(", ") : describe(f, v ?? [])}` : ""}`}
+                onClick={(e) => setOpen({ field: f.field, anchor: e.currentTarget })}>
+                <span className={CHIP_LABEL_CLASS}>{f.label}</span>
+                <span className={`${CHIP_VALUE_CLASS[state]} max-w-[14rem] truncate`}>{on && v ? describe(f, v) : "All"}</span>
+                {!on && <ChipChevron open={open?.field === f.field} />}
+              </button>
+            </ClearableChip>
           );
         })}
-      </Box>
-      {chips.length > 0 && (
-        <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.5 }}>
-          {chips.map((f) => {
-            const v = selected[f.field];
-            return (
-              <Chip key={f.field} size="small" label={`${f.label}: ${describe(f, v)}`}
-                title={Array.isArray(v) ? v.map((x) => valueLabel(f, x)).join(", ") : undefined}
-                onDelete={() => onChange(setField(selected, f.field, []))} />
-            );
-          })}
-          <Button size="small" onClick={() => onChange({})} sx={{ textTransform: "none", minWidth: 0 }}>Clear all</Button>
-        </Box>
-      )}
+        {chips.length > 0 && <button type="button" onClick={() => onChange({})} className={buttonClass("ghost")}>Clear all</button>}
+      </div>
       {open && openFacet && (openFacet.kind === "range"
         ? <RangeMenu key={open.field} facet={openFacet} anchor={open.anchor} value={selected[open.field]} onClose={(v) => close(open.field, v)} />
         : <MultiMenu key={open.field} facet={openFacet} anchor={open.anchor} value={selected[open.field]} searchValues={searchValues} onClose={(v) => close(open.field, v)} />)}
@@ -111,9 +109,9 @@ function Pop({ anchor, title, note, onClear, onDone, children }: {
   return (
     <Popover open anchorEl={anchor} onClose={onDone}
       anchorOrigin={{ vertical: "bottom", horizontal: "left" }} transformOrigin={{ vertical: "top", horizontal: "left" }}
-      slotProps={{ paper: { role: "dialog", "aria-label": `${title} filter`, sx: { width: 320, maxWidth: "calc(100vw - 32px)", mt: 0.5, p: 1.5, borderRadius: "12px" } } }}>
+      slotProps={{ paper: { role: "dialog", "aria-label": `${title} filter`, sx: { width: 320, maxWidth: "calc(100vw - 32px)", mt: 0.75, p: 1.5 } } }}>
       <Box sx={{ display: "flex", alignItems: "baseline", gap: 1, mb: 1 }}>
-        <Box component="span" sx={{ fontSize: 13, fontWeight: 700 }}>{title}</Box>
+        <Box component="span" sx={{ fontSize: 13, fontWeight: 600, color: "text.primary" }}>{title}</Box>
         {note && <Box component="span" sx={{ fontSize: 12, color: "text.secondary" }}>{note}</Box>}
         <Button size="small" onClick={onClear} sx={{ ml: "auto", textTransform: "none", minWidth: 0 }}>Clear</Button>
       </Box>

@@ -6,8 +6,12 @@
 // column headed "total_qty", a hospital called a "plant", and a chart still in the old
 // blue. Every fix made to the component silently missed the export.
 //
-// So the rule is: nothing formats an AI result except this file. The React table, the PDF
-// and the Excel sheet all read from here, and a fix lands in all three at once.
+// So the rule is: nothing formats an AI result except this file. The React table, the copies,
+// the PDF and the Excel sheet all read from here, and a fix lands in all of them at once.
+//
+// No browser, no React and only relative imports: tests/chat loads it under `node --test`.
+import { columnScale, fmtInScale, headerWithUnit, withMinus, type Scale } from "./money";
+import { COLORS } from "../styles/tokens";
 
 /** Units are decided by column NAME, and the order of these tests matters.
  *  `value_share_pct` contains "value", so a money-first check typed a percentage as
@@ -157,4 +161,135 @@ export function codeColumn(cols: { key?: string; label?: string }[]): number {
 export function codeFirst<T extends { key?: string; label?: string }>(cols: T[]): T[] {
   const i = codeColumn(cols);
   return i <= 0 ? cols : [cols[i], ...cols.slice(0, i), ...cols.slice(i + 1)];
+}
+
+// ── A result table, laid out once for every surface ────────────────────────
+// The screen, the Copy button, the PDF and the Excel sheet all print a table from this layout, so
+// they agree: the code column first, the same labels, and ONE unit per money column (DESIGN.md
+// "The Unit In The Header Rule"). The unit is picked from the column's largest value and named
+// in its header ("Total spend (₹ Cr)"), so 12.88 · 9.74 · 0.99 are read on one scale; a cell
+// that used to switch from "₹12.88 Cr" to "₹98.50 L" made 98.50 look the larger. Prose and key
+// figures keep the per-value form (fmtValue).
+
+/** A result table as the backend sends it. */
+export type AiTableData = { title?: string; columns?: { key: string; label?: string; kind?: string }[]; rows?: Record<string, unknown>[]; note?: string };
+type Column = NonNullable<AiTableData["columns"]>[number];
+type Row = Record<string, unknown>;
+
+export type TableLayout = {
+  cols: Column[];
+  rows: Row[];
+  /** The headers, a money column's with its unit: the screen, the copies, the PDF and Excel. */
+  labels: string[];
+  /** The headers without a unit: the CSV, whose figures are exact rupees. */
+  names: string[];
+  kinds: Kind[];
+  /** Each money column's unit; null for every other column. */
+  scales: (Scale | null)[];
+  /** A money column below ₹1,000 whose figures carry paise (an MRP of 2.35 is not "2"). */
+  paise: boolean[];
+};
+
+/** Resolve each column's unit the same way everywhere, rather than trusting the `kind` the
+ *  backend guessed: `year` arrives as a number and printed as "2,025". */
+export const colKinds = (cols: { key?: string; label?: string; kind?: string }[], rows: Row[]): Kind[] =>
+  cols.map((c) => kindOf(c.key || c.label || "", rows.find((r) => r?.[c.key ?? ""] != null)?.[c.key ?? ""], c.kind));
+
+/** A cell as a number, or null when it is missing or not a number. */
+const numberOf = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === "" || typeof v === "boolean") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+/** The table as every surface lays it out. */
+export function tableLayout(table: AiTableData): TableLayout {
+  const cols = codeFirst(table.columns || []);
+  const rows = table.rows || [];
+  const kinds = colKinds(cols, rows);
+  const scales = cols.map((c, i) => (kinds[i] === "inr" ? columnScale(rows.map((r) => numberOf(r[c.key]))) : null));
+  const paise = cols.map((c, i) => scales[i]?.unit === "" && rows.some((r) => { const n = numberOf(r[c.key]); return n != null && !Number.isInteger(n); }));
+  const names = humanLabels(cols.map((c) => c.label || c.key));
+  const labels = names.map((l, i) => (scales[i] ? headerWithUnit(l, scales[i]!) : l));
+  return { cols, rows, labels, names, kinds, scales, paise };
+}
+
+/** A cell as the screen, the HTML copy and the PDF print it: a money cell in its column's unit
+ *  ("12.88"), anything else as fmtValue prints it. `missing` is what an empty cell shows. */
+export function cellText(l: TableLayout, row: Row, i: number, missing = "—"): string {
+  const v = row[l.cols[i].key];
+  if (v === null || v === undefined || v === "") return missing;
+  const scale = l.scales[i];
+  const n = numberOf(v);
+  if (!scale || n == null) return fmtValue(v, l.kinds[i]);
+  if (l.paise[i]) return withMinus(n, Math.abs(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  return fmtInScale(n, scale);
+}
+
+/** A cell as a spreadsheet should receive it: a plain number wherever the column is a measure
+ *  (a money cell in its column's unit, to two places), so a pasted column can be summed; a
+ *  percentage keeps its % (Excel reads "18.4%" as a number); labels and codes as printed. */
+export function cellValue(l: TableLayout, row: Row, i: number): string | number {
+  const v = row[l.cols[i].key];
+  if (v === null || v === undefined || v === "") return "";
+  const n = numberOf(v);
+  const kind = l.kinds[i];
+  if (n == null || !["inr", "num", "days"].includes(kind)) return fmtValue(v, kind);
+  if (kind === "days") return Math.round(n);
+  const scale = l.scales[i];
+  if (!scale) return n;
+  // Rounded as the screen rounds it (money.fmtInScale: whole hundredths of the unit, from the
+  // rupees), so the pasted figure is the one on screen; a figure too small for two places keeps
+  // two significant digits rather than reading 0.
+  const steps = Math.round((Math.abs(n) * 100) / scale.divisor);
+  if (steps === 0 && n !== 0) return Number((n / scale.divisor).toPrecision(2));
+  return (n < 0 ? -steps : steps) / 100;
+}
+
+/** Tab-separated, plain numbers: pastes into Excel and Sheets as figures that add up. */
+export function tableTsv(table: AiTableData): string {
+  const l = tableLayout(table);
+  const line = (cells: (string | number)[]) => cells.map((v) => String(v).replace(/[\t\r\n]+/g, " ")).join("\t");
+  return [line(l.labels), ...l.rows.map((r) => line(l.cols.map((_, i) => cellValue(l, r, i))))].join("\n");
+}
+
+const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** The face a pasted table asks for: the app's, then whatever the mail client has. */
+const MAIL_FONT = "Figtree, Arial, sans-serif";
+
+/** The same table as HTML, in the printed form: pastes as a formatted table into Outlook, Gmail
+ *  and Word. Styles are inline, as mail clients drop style sheets. */
+export function tableHtml(table: AiTableData): string {
+  const l = tableLayout(table);
+  const td = `border:1px solid ${COLORS.rule};padding:4px 8px;font:12px ${MAIL_FONT};color:${COLORS.ink}`;
+  const right = (k: string) => (["text", "id", "bool"].includes(k) ? "" : ";text-align:right");
+  const head = l.labels.map((h, i) => `<th style="${td};background:${COLORS["surface-sunk"]};font-weight:600${right(l.kinds[i])}">${esc(h)}</th>`).join("");
+  const body = l.rows.map((r) => `<tr>${l.cols.map((_, i) => `<td style="${td}${right(l.kinds[i])}">${esc(cellText(l, r, i, ""))}</td>`).join("")}</tr>`).join("");
+  const title = table.title ? `<p style="font:bold 13px ${MAIL_FONT};margin:0 0 6px">${esc(hospitalise(table.title))}</p>` : "";
+  const note = table.note ? `<p style="font:12px ${MAIL_FONT};color:${COLORS.sub};margin:6px 0 0">${esc(table.note)}</p>` : "";
+  return `${title}<table style="border-collapse:collapse"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>${note}`;
+}
+
+// ── An answer's text, without its markdown ────────────────────────────────
+/** A markdown table's row, and the |---|---| line under its header. */
+const TABLE_ROW = /^\s*\|.*\|\s*$/;
+const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+
+/** The answer as plain text, for a paste into an email or a chat and for the PDF: no **, _, `
+ *  or # marks, bullets as "•". The unchecked-figures caveat the backend writes into the text is
+ *  kept: it is there so that a copy carries the warning. A markdown table becomes tab-separated
+ *  rows (`tables: "tabs"`, the clipboard) or is left out (`"drop"`, the PDF, which prints the
+ *  result table itself). */
+export function plainText(md: string, { tables = "tabs" }: { tables?: "tabs" | "drop" } = {}): string {
+  return (md || "")
+    .split("\n")
+    .flatMap((ln) => {
+      if (!TABLE_ROW.test(ln) && !TABLE_RULE.test(ln)) return [ln];
+      if (tables === "drop" || TABLE_RULE.test(ln)) return [];
+      return [ln.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim()).join("\t")];
+    })
+    .join("\n")
+    .replace(/\*\*(.*?)\*\*/g, "$1").replace(/[*_`]/g, "")
+    .replace(/^#{1,6}\s*/gm, "").replace(/^>\s?/gm, "").replace(/^\s*[-•]\s+/gm, "• ")
+    .replace(/\n{3,}/g, "\n\n").trim();
 }

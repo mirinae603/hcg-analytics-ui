@@ -28,7 +28,7 @@ const getPage = (url: string) => cachedFetch(pageCache, url);
 export function useTopRows<T>(path: string, params: Record<string, string>, sortField: string, n = TOP_N): { page: TablePage<T> | null; error: string | null } {
   const query = toQuery({ ...params, page: "0", page_size: String(n), sort_field: sortField, sort_order: "desc" });
   const { data, error } = useFetched(getPage, `${path}?${query}`);
-  return { page: data as TablePage<T> | null, error };
+  return { page: data as TablePage<T> | null, error: error?.message ?? null };
 }
 
 export type TopColumn<T> = {
@@ -49,18 +49,18 @@ function TopTable<T>({ rows, rowKey, columns, empty }: { rows: T[]; rowKey: (r: 
       <table className="min-w-full border-collapse">
         <thead>
           <tr style={{ color: SUB, borderBottom: `1px solid ${RULE}` }}>
-            <th scope="col" className="px-3 py-2 text-[10.5px] font-semibold uppercase text-left" style={{ letterSpacing: ".08em" }}>#</th>
+            <th scope="col" className="px-3 py-2 text-meta font-semibold text-left">#</th>
             {columns.map((c) => (
-              <th key={c.label} scope="col" className={`px-3 py-2 text-[10.5px] font-semibold uppercase whitespace-nowrap ${c.text ? "text-left" : "text-right"}`}
-                style={{ letterSpacing: ".08em" }}>{c.label}</th>
+              <th key={c.label} scope="col" className={`px-3 py-2 text-meta font-semibold whitespace-nowrap ${c.text ? "text-left" : "text-right"}`}
+               >{c.label}</th>
             ))}
           </tr>
         </thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={rowKey(r)} style={{ borderBottom: `1px solid ${LINE}` }}>
-              <td className="px-3 py-2 text-[11.5px] tabular-nums" style={{ color: SUB }}>{i + 1}</td>
-              {columns.map((c) => <td key={c.label} className={cell(c)} style={{ color: INK, fontWeight: c.strong ? 700 : 400 }}>{c.value(r)}</td>)}
+              <td className="px-3 py-2 text-meta tabular-nums" style={{ color: SUB }}>{i + 1}</td>
+              {columns.map((c) => <td key={c.label} className={cell(c)} style={{ color: INK, fontWeight: c.strong ? 600 : 400 }}>{c.value(r)}</td>)}
             </tr>
           ))}
         </tbody>

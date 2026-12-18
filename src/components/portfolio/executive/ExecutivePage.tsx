@@ -11,8 +11,8 @@
 //
 // Framed like the Formulary page: one slim bar with the title, one strip of filters, then the
 // content, exactly the screen below the app header on a desktop (OneScreenShell fit, layout.tsx).
-// Filters are local to the page; the hospital is the global header selector, and Value ↔
-// Quantity the global basis. The answer carries its own months, so no separate meta request: the strip is built from
+// Filters are local to the page; the hospital chip (the global selection) leads the strip, and
+// Value ↔ Quantity (the global basis) ends it. The answer carries its own months, so no separate meta request: the strip is built from
 // the last answer and stays in reach when a request fails. Every figure is its own section's
 // (GET /executive/overview calls each section's handler), and every panel links to that page.
 // A hospital or month with no HIS sales says so over the panels, with the way out.
@@ -22,6 +22,7 @@ import { TbDownload, TbInfoCircle } from "react-icons/tb";
 import { useRegion, displayRegion } from "@/context/RegionContext";
 import { useBasis } from "@/context/BasisContext";
 import { useAiPageContext } from "@/context/AiChatContext";
+import { PAGE_NAMES } from "@/lib/appName";
 import { OneScreenShell } from "@/components/portfolio/ledger/onescreen";
 import { PageBar } from "@/components/portfolio/ledger/pagebar";
 import { LinkButton } from "@/components/portfolio/ledger/panel";
@@ -39,9 +40,10 @@ import { HospitalsTile } from "./HospitalsTile";
 import { InsightsTile } from "./InsightsTile";
 import { PAGES, QUANTITY_LC, SEGMENT_LABEL, spanOf, useExecCtx, type ExecCtx } from "./shared";
 import { DEFAULT_FILTERS, overviewParams, useExecOverview, type ExecOverview, type Filters, type LoadError } from "./api";
+import { EXACT_RUPEES_NOTE } from "@/lib/money";
 
-const TITLE = "Executive overview";
-const ABOUT = "HCG's pharmacy on one page: revenue and margin from the HIS sales lines, formulary compliance, the margin and saving missed, what was paid above the usual cheapest on purchases, every unit side by side, and the insights and actions those figures support. Each figure is its own section's, and its link opens that page.";
+const TITLE = PAGE_NAMES.executive;
+const ABOUT = `HCG's pharmacy on one page: revenue and margin from the HIS sales lines, formulary compliance, the margin and saving missed, what was paid above the usual cheapest on purchases, every unit side by side, and the insights and actions those figures support. Each figure is its own section's, and its link opens that page. ${EXACT_RUPEES_NOTE}`;
 
 /** The hospital in words: HCG's own (HIS) name where the answer has one. */
 function whereOf(d: ExecOverview): string {
@@ -49,22 +51,22 @@ function whereOf(d: ExecOverview): string {
   return !sc.plant || sc.plant === "ALL" ? "All hospitals" : sc.his_name || sc.plant_name || sc.plant;
 }
 
-/** The Notice a failed request shows, by what failed. A month the server refuses (400) can be put
- *  back to the latest from the Notice itself. */
-function failure(e: LoadError, onLatest: (() => void) | null): React.ReactNode {
-  if (e.status === 503) return <Notice title="The overview can't be built yet">{e.message}</Notice>;
+/** The Notice a failed request shows, by what failed, with Try again. A month the server refuses
+ *  (400) can be put back to the latest from the Notice itself. */
+function failure(e: LoadError, onRetry: () => void, onLatest: (() => void) | null): React.ReactNode {
+  if (e.status === 503) return <Notice kind="unpublished" title="The overview can't be built yet" onRetry={onRetry}>{e.message}</Notice>;
   if (e.status === 404) {
-    return <Notice title="This hospital isn't in the sales data">{e.message} Pick another hospital, or all hospitals, in the header.</Notice>;
+    return <Notice kind="empty" title="This hospital isn't in the sales data">{e.message} Pick another hospital, or all hospitals.</Notice>;
   }
   if (e.status === 400) {
     return (
-      <Notice title="That selection can't be shown">
+      <Notice kind="error" title="That selection can't be shown">
         <span className="block">{e.message}</span>
         {onLatest && <span className="inline-block mt-3"><LinkButton onClick={onLatest}>Show the latest month</LinkButton></span>}
       </Notice>
     );
   }
-  return <Notice title="Couldn't load the executive overview">{e.message}</Notice>;
+  return <Notice kind="error" title="Couldn't load the executive overview" onRetry={onRetry}>{e.message}</Notice>;
 }
 
 /** The sources' months and the data date, for the bar's right end, with the way to the exports. */
@@ -79,7 +81,7 @@ function Sources({ d }: { d: ExecOverview }) {
   return (
     <span className="inline-flex items-center gap-2">
       <span>{words}</span>
-      <Link href={PAGES.exports.href} className="inline-flex items-center gap-1 font-semibold rounded hover:underline focus-visible:outline focus-visible:outline-2"
+      <Link href={PAGES.exports.href} className="inline-flex items-center gap-1 font-semibold rounded-control hover:underline focus-visible:outline focus-visible:outline-2"
         style={{ color: INK }}>
         <TbDownload size={13} aria-hidden="true" />Download data
       </Link>
@@ -112,7 +114,7 @@ function NoSales({ c }: { c: ExecCtx }) {
     else if (!c.network) action = { label: "Show all hospitals", run: () => c.select({ plant: sc.plant, name: sc.plant_name ?? sc.plant, selected: true }) };
   }
   return (
-    <div role="status" className="flex items-center gap-3 flex-wrap rounded-[14px] px-4 py-2.5 mb-3 fit:mb-0 flex-shrink-0" style={{ background: CARD, border: `1px solid ${LINE}` }}>
+    <div role="status" className="flex items-center gap-3 flex-wrap rounded-card px-4 py-2.5 mb-3 fit:mb-0 flex-shrink-0" style={{ background: CARD, border: `1px solid ${LINE}` }}>
       <TbInfoCircle size={18} aria-hidden="true" className="flex-shrink-0" style={{ color: SUB }} />
       <div className="min-w-0 flex-1">
         <p className="text-[13px] font-semibold" style={{ color: INK }}>
@@ -191,7 +193,7 @@ export default function ExecutivePage() {
   let content: React.ReactNode;
   let fit = true;
   if (q.error) {
-    content = failure(q.error, filters.month ? () => setFilters({ ...filters, month: "" }) : null);
+    content = failure(q.error, q.retry, filters.month ? () => setFilters({ ...filters, month: "" }) : null);
     fit = false;
   } else if (!d) {
     content = <ExecGrid ariaLabel={`${TITLE}, loading`} loading />;

@@ -101,7 +101,7 @@ export function ComplianceTile({ c, place }: { c: Ctx; place: Place }) {
   const segments = segmentsOf(classes);
   return (
     <>
-      <ChartPanel id="compliance" title={title} context={k?.available ? purchaseMonthsLabel(c.months, k.months) : c.when} accent={GENERIC_COL} place={place} source={GENERIC_SOURCE}
+      <ChartPanel id="compliance" title={title} context={k?.available ? purchaseMonthsLabel(c.months, k.months) : undefined} accent={GENERIC_COL} place={place} source={GENERIC_SOURCE}
         label={[`${title} Generic and branded purchases by the Item Master's formulary flag, ${c.where}`, coverage(c),
           ...classes.map((g) => `${g.label}: ${g.flags.filter((f) => f.value > 0).map((f) => `${f.label} ${pct(f.share_pct, 1)}`).join(", ")}`)].join(". ")}
         onOpen={() => dr.show("flags")} onInfo={() => dr.show("method")}>
@@ -114,7 +114,7 @@ export function ComplianceTile({ c, place }: { c: Ctx; place: Place }) {
                   values: Object.fromEntries(g.flags.map((f) => [f.key, f.value])),
                 }))} />
             </PanelPart>
-            {k.months_without_item_master.length > 0 && <p className="flex-shrink-0 truncate text-[11px] pt-1" style={{ color: SUB }} title={coverage(c)}>{coverage(c)}</p>}
+            {k.months_without_item_master.length > 0 && <p className="flex-shrink-0 truncate text-meta pt-1" style={{ color: SUB }} title={coverage(c)}>{coverage(c)}</p>}
           </div>
         ) : (
           <p className="text-[12px] leading-snug" style={{ color: SUB }}>{k?.available ? `${c.w.none}.` : coverage(c)}</p>

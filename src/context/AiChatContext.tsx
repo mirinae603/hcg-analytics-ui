@@ -10,6 +10,9 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { apiFetch, streamFetch, ApiError } from "@/utils/api";
 import { getUser } from "@/utils/auth";
 import { BASIS_OPTIONS, type Basis } from "@/context/BasisContext";
+import { PAGE_NAMES } from "@/lib/appName";
+import { LIST_SEP, NAME_SEP } from "@/lib/dashboardFilters";
+import { CTX_BAD_NAMES, CTX_LIST_MAX, ctxList, ctxText } from "@/lib/aiContextText";
 
 const ACTIVE_KEY = "hcg_ai_active_session_v3"; // which tab was open — NOT chat content
 /** How long a FAST turn may go without a single event before it is called hung. Every step,
@@ -39,6 +42,8 @@ export type AiMsg = {
   /** true while tokens are still arriving for this message */
   streaming?: boolean;
   options?: string[];
+  /** The filters the answer applied, in the backend's words ("FY 2026-27; all hospitals"):
+   *  the "Covers:" line under the answer. Saved with it; older answers have none. */
   scope?: string;
   /** When this message was created, ms epoch. Persisted messages carry the backend's
    *  `created_at`; live ones are stamped as they arrive. Used to timestamp each turn so a
@@ -62,7 +67,12 @@ export type AiMsg = {
  *  defaults for the Jun–Aug 2026 report tools only, so a sales question asked from the
  *  Formulary page is not clamped to a month the sales tables do not have. `filters.basis` is
  *  the Value ↔ Quantity switch as the screen applies it: "value" on a tab that is rupees only
- *  whatever the switch says (Brand rules, a list ranked by rupees). */
+ *  whatever the switch says (Brand rules, a list ranked by rupees). `plant` is "ALL", one SAP code
+ *  or a comma list of them. `segment` and `payer` are one key or, when several are picked, a comma
+ *  list; `region`, `pgroup` (payer groups, "GOV:cghs"), `status`, `mnc`, `fy` and `item` (material
+ *  codes) are the dashboards' list filters, each a comma list, and `mfr` and `generic` the
+ *  manufacturer and generic picks, each a "|" list (names may hold commas). The backend keeps a
+ *  list as a screen-only fact the report tools cannot apply. */
 export type AiPageContext = {
   page: "formulary" | "spend" | "executive" | "revenue";
   label: string;
@@ -72,7 +82,11 @@ export type AiPageContext = {
   monthLabel?: string;
   plant?: string;
   hospital?: string;
-  filters?: { type?: string; segment?: string; payer?: string; method?: string; basis?: Basis };
+  filters?: {
+    type?: string; segment?: string; payer?: string; method?: string; basis?: Basis;
+    region?: string; status?: string; mnc?: string; fy?: string;
+    pgroup?: string; item?: string; mfr?: string; generic?: string;
+  };
 };
 
 /** Each page's name, for a context sent without a label of its own: the chat's pill and its
@@ -82,34 +96,34 @@ const PAGE_LABELS: Record<AiPageContext["page"], string> = {
   formulary: "Formulary compliance",
   spend: "Spend analysis",
   executive: "Executive overview",
-  revenue: "Revenue & margin",
+  revenue: PAGE_NAMES.revenue,
 };
 
 // The backend keeps only fixed values from the context (app/ai/page_context.py normalise drops
 // an unknown or invalid value key by key and never fails the question) and discards the label,
 // month label and hospital, which only this chat prints. Every string is still cleaned to a
 // short plain line here: hospital names and month spans come from data ("Jun-26 – Aug-26" has an
-// en dash), and a hint must never be the reason a question fails or reads oddly.
-const CTX_BAD = /[^A-Za-z0-9 ()&·,.:\/_+-]/g;
-function ctxText(v: unknown, max: number, span = false): string | undefined {
-  if (typeof v !== "string") return undefined;
-  // a month span reads "Jun-26 to Aug-26"; anywhere else a dash stays a dash
-  const t = span ? v.replace(/\s+[–—]\s+/g, " to ") : v;
-  const s = t.replace(/[–—]/g, "-").replace(/['’]/g, "").replace(CTX_BAD, " ")
-    .replace(/\s+/g, " ").trim().slice(0, max).trim();
-  return s || undefined;
-}
+// en dash), and a hint must never be the reason a question fails or reads oddly
+// (src/lib/aiContextText.ts, which the node tests check).
 function cleanPageContext(c: AiPageContext): AiPageContext {
   // The label is always a string: the chat splits it to word its prompt.
   const out: AiPageContext = { page: c.page, label: ctxText(c.label, 80) || PAGE_LABELS[c.page] || "This page" };
   for (const k of ["section", "view", "month", "monthLabel", "plant", "hospital"] as const) {
-    const v = ctxText(c[k], 80, k === "monthLabel");
+    const v = ctxText(c[k], k === "plant" ? CTX_LIST_MAX : 80, k === "monthLabel");
     if (v) out[k] = v;
   }
   if (c.filters) {
     const f: NonNullable<AiPageContext["filters"]> = {};
     for (const k of ["type", "segment", "payer", "method"] as const) {
       const v = ctxText(c.filters[k], 40);
+      if (v) f[k] = v;
+    }
+    for (const k of ["region", "pgroup", "status", "mnc", "fy", "item"] as const) {
+      const v = ctxList(c.filters[k], LIST_SEP);
+      if (v) f[k] = v;
+    }
+    for (const k of ["mfr", "generic"] as const) {
+      const v = ctxList(c.filters[k], NAME_SEP, CTX_BAD_NAMES);
       if (v) f[k] = v;
     }
     // The basis is one of the switch's own keys, so it is matched, not cleaned: any other
@@ -129,13 +143,26 @@ export type TurnOutcome = "done" | "stopped" | "failed" | "refused";
  *  still being answered (ask it again once that one ends); or it was refused for good
  *  (nothing to ask, or no chat could be started). */
 export type SendResult = "sent" | "busy" | "failed";
-/** Extras for one send(). The hands-free conversation (useVoiceConversation) uses them;
- *  a typed question needs none. */
+/** Carries one turn to the server and its events back, in place of the chat's own HTTP
+ *  stream. The live voice conversation (useLiveConversation, turnBridge.ts) runs its data
+ *  questions through its WebSocket this way. Resolves when the turn has finished; rejects
+ *  with an AbortError when it was stopped, and with any other error when it failed. `signal`
+ *  is the chat's Stop and idle watchdog. */
+export type TurnTransport = (
+  turn: { query: string; context: AiPageContext | null; sessionId: string },
+  onEvent: (ev: TurnEvent) => void,
+  signal: AbortSignal,
+) => Promise<void>;
+/** Extras for one send(). The hands-free conversations (useVoiceConversation,
+ *  useLiveConversation) use them; a typed question needs none. */
 export type SendOptions = {
   /** "voice": a question asked in a spoken conversation; the server adds a `speech` event. */
   source?: "voice";
   /** Overrides the Deep switch for this one turn (a conversation always asks quick questions). */
   mode?: "fast" | "deep";
+  /** Sends the turn some other way than the chat's HTTP stream; everything else about the
+   *  turn (the session, the drawing, the saving, Stop) is the same. */
+  transport?: TurnTransport;
   /** Every event of this turn, after the chat has drawn it, with the session it went to. */
   onEvent?: (ev: TurnEvent, sessionId: string) => void;
   /** How the turn ended, once, after the chat has finished with it. */
@@ -232,6 +259,7 @@ function assistantContentToMsgs(baseId: string, content: any): AiMsg[] {
     queries: c.queries || [],
     error: isError,
     ...(typeof c.notice === "string" && c.notice.trim() ? { notice: c.notice } : {}),
+    ...(typeof c.scope === "string" && c.scope.trim() ? { scope: c.scope } : {}),
   }];
   savedCharts(c).forEach((figure, n) => out.push({ id: chartId(baseId, n), role: "bot", kind: "plotly", figure }));
   if (c.table) out.push({ id: `${baseId}-table`, role: "bot", kind: "table", table: c.table });
@@ -600,6 +628,7 @@ export function AiChatProvider({ children }: { children: React.ReactNode }) {
           text: ev.text || "",
           verified: ev.verified ?? null, options: ev.options || [],
           queries: turnQueries.slice(), trace: traceRef.current.slice(),
+          ...(typeof ev.scope === "string" && ev.scope.trim() ? { scope: ev.scope } : {}),
           streaming: false,
         });
       } else if (t === "followups" && Array.isArray(ev.options) && ev.options.length) {
@@ -649,7 +678,8 @@ export function AiChatProvider({ children }: { children: React.ReactNode }) {
             const ls = live.get(c.kind) || [];
             const cs = saved.get(c.kind) || [];
             const l = ls.length === cs.length ? ls[cs.indexOf(c)] : undefined;
-            return l ? { ...c, id: l.id, figure: l.figure ?? c.figure, table: l.table ?? c.table } : c;
+            // The steps taken are not saved with the answer: keep the live ones for Sources.
+            return l ? { ...c, id: l.id, figure: l.figure ?? c.figure, table: l.table ?? c.table, trace: c.trace ?? l.trace } : c;
           });
           return [...m.filter((x) => !turnMsgIds.has(x.id)), ...merged];
         });
@@ -663,14 +693,18 @@ export function AiChatProvider({ children }: { children: React.ReactNode }) {
     const url = `/chat/sessions/${sid}/messages/stream`;
     let outcome: TurnOutcome = "done";
     try {
-      try {
-        await streamFetch(url, { query, mode, ...source, ...(ctx ? { context: ctx } : {}) }, onEvent, ac.signal);
-      } catch (e) {
-        // A backend that rejects the page context answers 422 before a single event is
-        // sent. The question itself is fine, so ask it again without the hint rather than
-        // fail the turn over it.
-        if (!(ctx && e instanceof ApiError && e.status === 422)) throw e;
-        await streamFetch(url, { query, mode, ...source }, onEvent, ac.signal);
+      if (opts?.transport) {
+        await opts.transport({ query, context: ctx, sessionId: sid }, onEvent, ac.signal);
+      } else {
+        try {
+          await streamFetch(url, { query, mode, ...source, ...(ctx ? { context: ctx } : {}) }, onEvent, ac.signal);
+        } catch (e) {
+          // A backend that rejects the page context answers 422 before a single event is
+          // sent. The question itself is fine, so ask it again without the hint rather than
+          // fail the turn over it.
+          if (!(ctx && e instanceof ApiError && e.status === 422)) throw e;
+          await streamFetch(url, { query, mode, ...source }, onEvent, ac.signal);
+        }
       }
     } catch (e) {
       // Stopped only when stop() cut it short; the idle watchdog's abort is a failure.

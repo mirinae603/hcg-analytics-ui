@@ -89,7 +89,7 @@ export function BridgeTile({ c, place }: { c: ExecCtx; place: Place }) {
     : `${TITLE}, ${c.context}: no sales in this selection`;
   return (
     <>
-      <ChartPanel id="bridge" title={TITLE} context={`${c.when}${c.units ? ` · ${RUPEES_ONLY}` : ""}`} accent={LOSS_COL} place={place}
+      <ChartPanel id="bridge" title={TITLE} context={c.units ? RUPEES_ONLY : undefined} accent={LOSS_COL} place={place}
         label={label} onOpen={() => dr.show("detail")} onInfo={() => dr.show("method")}>
         {steps.length ? (
           <FaceBridge c={c} steps={c.d.bridge.steps} />

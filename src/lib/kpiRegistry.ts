@@ -4,7 +4,10 @@
 
 // "pct2" = a percentage shown to 2 decimals, for rates that sit near 100% (formulary
 // compliance), where 1 decimal turns 99.96% into a misleading "100.0%".
-export type Kind = "inr" | "num" | "pct" | "pct2" | "date" | "text" | "bool";
+/** How a column prints: "inr" is rupees in the unit its largest figure calls for (lib/money
+ *  columnScale), "lakhs" rupees always in lakhs (the Compliance Dashboard's tables, so a table reads
+ *  on the scale its charts do); both name their unit in the header. */
+export type Kind = "inr" | "lakhs" | "num" | "pct" | "pct2" | "date" | "text" | "bool";
 export type Col = { field: string; label: string; kind?: Kind };
 export type ChartCfg = {
   type: "line" | "bar" | "donut";
@@ -12,7 +15,8 @@ export type ChartCfg = {
   measures?: string;
   top?: number;
   x: string;
-  series: { field: string; label: string; color?: string }[];
+  /** The measures drawn; their colours come from the chart by job (ledger/cfgChart). */
+  series: { field: string; label: string }[];
   valueKind?: Kind;
 };
 export type Card = { field: string; agg: "sum" | "mean" | "median" | "count"; kind: Kind; label: string };
@@ -30,59 +34,57 @@ export type Kpi = {
   note?: string;
 };
 
-const C = { blue: "#465fff", cyan: "#0086c9", green: "#12b76a", orange: "#fb6514", red: "#f04438", purple: "#7a5af8" };
-
 export const KPIS: Kpi[] = [
   // ---------------- INVENTORY ----------------
   {
     key: "current-stock-value", title: "Current Stock Value", short: "Stock Value", portfolio: "inventory", icon: "📦",
     chart: { type: "bar", groupBy: "material_group", measures: "stock_value_cost", top: 12, x: "material_group",
-      series: [{ field: "stock_value_cost", label: "Stock Value (Cost)", color: C.blue }], valueKind: "inr" },
-    card: { field: "stock_value_cost", agg: "sum", kind: "inr", label: "Total Stock Value" },
-    summary: [{ field: "stock_value_cost", agg: "sum", kind: "inr", label: "Stock Value (Cost)" },
-              { field: "stock_value_mrp", agg: "sum", kind: "inr", label: "Stock Value (MRP)" }],
+      series: [{ field: "stock_value_cost", label: "Stock value (cost)" }], valueKind: "inr" },
+    card: { field: "stock_value_cost", agg: "sum", kind: "inr", label: "Total stock value" },
+    summary: [{ field: "stock_value_cost", agg: "sum", kind: "inr", label: "Stock value (cost)" },
+              { field: "stock_value_mrp", agg: "sum", kind: "inr", label: "Stock value (MRP)" }],
     columns: [{ field: "material", label: "Material" }, { field: "material_desc", label: "Description" },
       { field: "material_group", label: "Category" }, { field: "stock_qty", label: "Qty", kind: "num" },
-      { field: "stock_value_cost", label: "Value (Cost)", kind: "inr" }, { field: "stock_value_mrp", label: "Value (MRP)", kind: "inr" }],
+      { field: "stock_value_cost", label: "Value (cost)", kind: "inr" }, { field: "stock_value_mrp", label: "Value (MRP)", kind: "inr" }],
   },
   {
     key: "inventory-aging", title: "Inventory Aging", short: "Aging", portfolio: "inventory", icon: "⏳",
     chart: { type: "bar", groupBy: "aging_category", measures: "closing_stock_value", x: "aging_category",
-      series: [{ field: "closing_stock_value", label: "Stock Value", color: C.orange }], valueKind: "inr" },
-    card: { field: "aging_days", agg: "mean", kind: "num", label: "Avg Aging (days)" },
-    summary: [{ field: "closing_stock_value", agg: "sum", kind: "inr", label: "Stock Value" },
-              { field: "aging_days", agg: "mean", kind: "num", label: "Avg Aging (days)" }],
+      series: [{ field: "closing_stock_value", label: "Stock value" }], valueKind: "inr" },
+    card: { field: "aging_days", agg: "mean", kind: "num", label: "Average aging (days)" },
+    summary: [{ field: "closing_stock_value", agg: "sum", kind: "inr", label: "Stock value" },
+              { field: "aging_days", agg: "mean", kind: "num", label: "Average aging (days)" }],
     columns: [{ field: "material", label: "Material" }, { field: "material_desc", label: "Description" },
       { field: "aging_days", label: "Aging (days)", kind: "num" }, { field: "aging_category", label: "Bucket" },
-      { field: "age_since_last_sale_days", label: "Since Last Issue", kind: "num" },
+      { field: "age_since_last_sale_days", label: "Since last issue", kind: "num" },
       { field: "closing_stock_quantity", label: "Qty", kind: "num" }, { field: "closing_stock_value", label: "Value", kind: "inr" }],
   },
   {
-    key: "days-on-hand", title: "Days of Inventory on Hand", short: "DOH", portfolio: "inventory", icon: "📅",
+    key: "days-on-hand", title: "Days of Inventory on Hand", short: "Days on Hand", portfolio: "inventory", icon: "📅",
     chart: { type: "bar", top: 15, x: "material_desc",
-      series: [{ field: "doh_days", label: "Days on Hand", color: C.purple }], valueKind: "num" },
+      series: [{ field: "doh_days", label: "Days on hand" }], valueKind: "num" },
     card: { field: "doh_days", agg: "median", kind: "num", label: "Median DOH (days)" },
     summary: [{ field: "doh_days", agg: "median", kind: "num", label: "Median DOH (days)" }],
     columns: [{ field: "material", label: "Material" }, { field: "material_desc", label: "Description" },
-      { field: "stock_qty", label: "Stock Qty", kind: "num" }, { field: "avg_daily_consumption", label: "Daily Use", kind: "num" },
+      { field: "stock_qty", label: "Stock qty", kind: "num" }, { field: "avg_daily_consumption", label: "Daily use", kind: "num" },
       { field: "doh_days", label: "DOH (days)", kind: "num" }],
   },
   {
     key: "stock-change", title: "Stock Level Change Over Time", short: "Stock Change", portfolio: "inventory", icon: "🔄",
     chart: { type: "line", groupBy: "year,month", measures: "inflow,outflow,stock_change", x: "month",
-      series: [{ field: "inflow", label: "Inflow (GRN)", color: C.green }, { field: "outflow", label: "Outflow", color: C.red },
-               { field: "stock_change", label: "Net Change", color: C.blue }], valueKind: "num" },
-    card: { field: "stock_change", agg: "sum", kind: "num", label: "Net Δ Qty (6mo)" },
+      series: [{ field: "inflow", label: "Inflow (GRN)" }, { field: "outflow", label: "Outflow" },
+               { field: "stock_change", label: "Net change" }], valueKind: "num" },
+    card: { field: "stock_change", agg: "sum", kind: "num", label: "Net Δ qty (6 months)" },
     columns: [{ field: "month", label: "Month" }, { field: "material", label: "Material" }, { field: "material_desc", label: "Description" },
       { field: "inflow", label: "Inflow", kind: "num" }, { field: "outflow", label: "Outflow", kind: "num" },
-      { field: "stock_change", label: "Net Change", kind: "num" }],
+      { field: "stock_change", label: "Net change", kind: "num" }],
   },
   {
-    key: "aging-distribution", title: "Aging Distribution", short: "Aging Dist.", portfolio: "inventory", icon: "🗂️",
+    key: "aging-distribution", title: "Aging Distribution", short: "Aging Distribution", portfolio: "inventory", icon: "🗂️",
     chart: { type: "donut", groupBy: "aging_bucket", measures: "stock_value", x: "aging_bucket",
-      series: [{ field: "stock_value", label: "Stock Value" }], valueKind: "inr" },
-    card: { field: "stock_value", agg: "sum", kind: "inr", label: "Total Value" },
-    summary: [{ field: "stock_value", agg: "sum", kind: "inr", label: "Total Value" },
+      series: [{ field: "stock_value", label: "Stock value" }], valueKind: "inr" },
+    card: { field: "stock_value", agg: "sum", kind: "inr", label: "Total value" },
+    summary: [{ field: "stock_value", agg: "sum", kind: "inr", label: "Total value" },
               { field: "sku_count", agg: "sum", kind: "num", label: "SKU lines" }],
     columns: [{ field: "material_group", label: "Category" }, { field: "aging_bucket", label: "Bucket" },
       { field: "stock_value", label: "Value", kind: "inr" }, { field: "stock_qty", label: "Qty", kind: "num" },
@@ -91,8 +93,8 @@ export const KPIS: Kpi[] = [
   {
     key: "inventory-health-score", title: "Inventory Health Score", short: "Health Score", portfolio: "inventory", icon: "❤️",
     chart: { type: "donut", groupBy: "health_tier", measures: "closing_stock_value", x: "health_tier",
-      series: [{ field: "closing_stock_value", label: "Stock Value" }], valueKind: "inr" },
-    card: { field: "health_score", agg: "mean", kind: "num", label: "Avg Health Score" },
+      series: [{ field: "closing_stock_value", label: "Stock value" }], valueKind: "inr" },
+    card: { field: "health_score", agg: "mean", kind: "num", label: "Average health score" },
     columns: [{ field: "material", label: "Material" }, { field: "material_desc", label: "Description" },
       { field: "health_score", label: "Score", kind: "num" }, { field: "health_tier", label: "Tier" },
       { field: "aging_days", label: "Aging", kind: "num" }, { field: "turnover_annualized", label: "Turnover", kind: "num" }],
@@ -100,9 +102,9 @@ export const KPIS: Kpi[] = [
   {
     key: "non-moving-inventory", title: "Non-Moving Inventory", short: "Non-Moving", portfolio: "inventory", icon: "🚫",
     chart: { type: "donut", groupBy: "reason", measures: "closing_stock_value", x: "reason",
-      series: [{ field: "closing_stock_value", label: "Blocked Value" }], valueKind: "inr" },
-    card: { field: "closing_stock_value", agg: "sum", kind: "inr", label: "Blocked Value" },
-    summary: [{ field: "closing_stock_value", agg: "sum", kind: "inr", label: "Blocked Value" }],
+      series: [{ field: "closing_stock_value", label: "Blocked value" }], valueKind: "inr" },
+    card: { field: "closing_stock_value", agg: "sum", kind: "inr", label: "Blocked value" },
+    summary: [{ field: "closing_stock_value", agg: "sum", kind: "inr", label: "Blocked value" }],
     columns: [{ field: "material", label: "Material" }, { field: "material_desc", label: "Description" },
       { field: "aging_days", label: "Aging", kind: "num" }, { field: "closing_stock_quantity", label: "Qty", kind: "num" },
       { field: "closing_stock_value", label: "Value", kind: "inr" }, { field: "reason", label: "Reason" }],
@@ -110,11 +112,11 @@ export const KPIS: Kpi[] = [
   {
     key: "inventory-risk", title: "Inventory Risk Classification", short: "Risk", portfolio: "inventory", icon: "⚠️",
     chart: { type: "donut", groupBy: "risk_level", measures: "closing_stock_value", x: "risk_level",
-      series: [{ field: "closing_stock_value", label: "Value at Risk" }], valueKind: "inr" },
-    card: { field: "closing_stock_value", agg: "sum", kind: "inr", label: "Value Classified" },
+      series: [{ field: "closing_stock_value", label: "Value at risk" }], valueKind: "inr" },
+    card: { field: "closing_stock_value", agg: "sum", kind: "inr", label: "Value classified" },
     columns: [{ field: "material", label: "Material" }, { field: "material_desc", label: "Description" },
       { field: "risk_level", label: "Risk" }, { field: "aging_days", label: "Aging", kind: "num" },
-      { field: "days_to_expiry", label: "Days to Expiry", kind: "num" }, { field: "closing_stock_value", label: "Value", kind: "inr" }],
+      { field: "days_to_expiry", label: "Days to expiry", kind: "num" }, { field: "closing_stock_value", label: "Value", kind: "inr" }],
   },
   {
     // Promoted out of SIMULATED_KPIS. It was previously a random-number generator on the
@@ -131,13 +133,13 @@ export const KPIS: Kpi[] = [
     note: "Actively-moving items (used in ≥2 months incl. the snapshot month) currently holding zero stock, at the hospitals in both the inventory snapshot and consumption.",
     chart: { type: "donut", groupBy: "stock_status", measures: "cost_6mo", x: "stock_status",
       series: [{ field: "cost_6mo", label: "Consumption value" }], valueKind: "inr" },
-    card: { field: "out_pct", agg: "mean", kind: "pct", label: "Stock-Out Rate" },
-    summary: [{ field: "out_pct", agg: "mean", kind: "pct", label: "Stock-Out Rate" },
-              { field: "cost_6mo", agg: "sum", kind: "inr", label: "Consumption at Stake" }],
+    card: { field: "out_pct", agg: "mean", kind: "pct", label: "Stock-out rate" },
+    summary: [{ field: "out_pct", agg: "mean", kind: "pct", label: "Stock-out rate" },
+              { field: "cost_6mo", agg: "sum", kind: "inr", label: "Consumption at stake" }],
     columns: [{ field: "plant", label: "Hospital" }, { field: "material", label: "Material" },
       { field: "material_desc", label: "Description" }, { field: "material_group", label: "Group" },
-      { field: "stock_status", label: "Status" }, { field: "qty_now", label: "Qty Now", kind: "num" },
-      { field: "months_consumed", label: "Months Used", kind: "num" },
+      { field: "stock_status", label: "Status" }, { field: "qty_now", label: "Qty now", kind: "num" },
+      { field: "months_consumed", label: "Months used", kind: "num" },
       { field: "units_6mo", label: "Units to the stock count", kind: "num" },
       { field: "cost_6mo", label: "Consumption to the stock count", kind: "inr" }],
   },
@@ -146,9 +148,9 @@ export const KPIS: Kpi[] = [
     chart: { type: "donut", groupBy: "expiry_bucket", measures: "total_cost", x: "expiry_bucket",
       series: [{ field: "total_cost", label: "Value" }], valueKind: "inr" },
     card: { field: "total_cost", agg: "sum", kind: "inr", label: "Value ≤180d" },
-    summary: [{ field: "total_cost", agg: "sum", kind: "inr", label: "Value at Risk" }],
+    summary: [{ field: "total_cost", agg: "sum", kind: "inr", label: "Value at risk" }],
     columns: [{ field: "material", label: "Material" }, { field: "material_desc", label: "Description" }, { field: "batch", label: "Batch" },
-      { field: "expiry_date", label: "Expiry", kind: "date" }, { field: "days_to_expiry", label: "Days Left", kind: "num" },
+      { field: "expiry_date", label: "Expiry", kind: "date" }, { field: "days_to_expiry", label: "Days left", kind: "num" },
       { field: "expiry_bucket", label: "Bucket" }, { field: "total_cost", label: "Value", kind: "inr" }],
   },
   {
@@ -161,18 +163,18 @@ export const KPIS: Kpi[] = [
     // so the overview tile shows a real "Largest: HC16 4.12%"-style insight instead of a
     // placeholder. Keep x/series in sync with that special-case if either changes.
     key: "wastage-rate", title: "Wastage %", short: "Wastage %", portfolio: "inventory", icon: "🗑️",
-    chart: { type: "bar", x: "plant", series: [{ field: "wastage_pct", label: "Wastage %", color: C.red }], valueKind: "pct" },
-    card: { field: "wastage_pct_value", agg: "mean", kind: "pct", label: "Wastage % (Value)" },
-    summary: [{ field: "wastage_pct_value", agg: "mean", kind: "pct", label: "Wastage % (Value)" },
-              { field: "wastage_pct_qty", agg: "mean", kind: "pct", label: "Wastage % (Qty)" }],
-    columns: [{ field: "plant", label: "Hospital" }, { field: "expired_value", label: "Expired Value", kind: "inr" },
-      { field: "stock_value", label: "Stock Value", kind: "inr" }, { field: "wastage_pct", label: "Wastage %", kind: "pct" }],
+    chart: { type: "bar", x: "plant", series: [{ field: "wastage_pct", label: "Wastage %" }], valueKind: "pct" },
+    card: { field: "wastage_pct_value", agg: "mean", kind: "pct", label: "Wastage % (value)" },
+    summary: [{ field: "wastage_pct_value", agg: "mean", kind: "pct", label: "Wastage % (value)" },
+              { field: "wastage_pct_qty", agg: "mean", kind: "pct", label: "Wastage % (qty)" }],
+    columns: [{ field: "plant", label: "Hospital" }, { field: "expired_value", label: "Expired value", kind: "inr" },
+      { field: "stock_value", label: "Stock value", kind: "inr" }, { field: "wastage_pct", label: "Wastage %", kind: "pct" }],
     note: "Expired value reconciles exactly with the Near-Expiry page's Expired bucket.",
   },
   {
     key: "inventory-turnover-ratio", title: "Inventory Turnover Ratio", short: "Turnover", portfolio: "inventory", icon: "🔁",
     chart: { type: "bar", groupBy: "Material Group", measures: "ITR", top: 12, x: "Material Group",
-      series: [{ field: "ITR", label: "ITR", color: C.cyan }], valueKind: "num" },
+      series: [{ field: "ITR", label: "ITR" }], valueKind: "num" },
     card: { field: "ITR", agg: "mean", kind: "num", label: "Avg ITR (annualized)" },
     columns: [{ field: "Year", label: "Year" }, { field: "Month", label: "Month" },
       { field: "Material Group", label: "Category" }, { field: "ITR", label: "ITR", kind: "num" }],
@@ -181,7 +183,7 @@ export const KPIS: Kpi[] = [
   {
     key: "inventory-valuation", title: "Inventory Valuation", short: "Valuation", portfolio: "inventory", icon: "📈",
     chart: { type: "bar", groupBy: "Material Group", measures: "Inventory Valuation", top: 12, x: "Material Group",
-      series: [{ field: "Inventory Valuation", label: "Valuation", color: C.blue }], valueKind: "inr" },
+      series: [{ field: "Inventory Valuation", label: "Valuation" }], valueKind: "inr" },
     card: { field: "Inventory Valuation", agg: "sum", kind: "inr", label: "Valuation" },
     columns: [{ field: "Year", label: "Year" }, { field: "Month", label: "Month" },
       { field: "Material Group", label: "Category" }, { field: "Inventory Valuation", label: "Valuation", kind: "inr" }],
@@ -192,18 +194,17 @@ export const KPIS: Kpi[] = [
   {
     key: "purchase-value", title: "Purchase Value", short: "Purchase Value", portfolio: "procurement", icon: "💰",
     chart: { type: "line", groupBy: "year,month", measures: "purchase_value", x: "month",
-      series: [{ field: "purchase_value", label: "Purchase Value", color: C.blue }], valueKind: "inr" },
-    card: { field: "purchase_value", agg: "sum", kind: "inr", label: "Total Spend (6mo)" },
+      series: [{ field: "purchase_value", label: "Purchase value" }], valueKind: "inr" },
+    card: { field: "purchase_value", agg: "sum", kind: "inr", label: "Total spend (6 months)" },
     columns: [{ field: "month", label: "Month" }, { field: "vendor_name", label: "Vendor" }, { field: "category", label: "Category" },
       { field: "purchase_value", label: "Value", kind: "inr" }, { field: "purchase_qty", label: "Qty", kind: "num" }],
   },
   {
     key: "monthly-purchase-value", title: "Monthly SKU Purchase Value", short: "Monthly Purchase", portfolio: "procurement", icon: "🧾",
-    // chart.x/series.field match kpiChartFetch.ts's monthly-purchase-value special
-    // case (zipped from the bespoke /insights route's {labels, total} arrays), not
-    // the generic /kpi/{key} route — see that file for why.
+    // chart.x/series.field follow the bespoke /insights route's {labels, total} arrays,
+    // not the generic /kpi/{key} route.
     chart: { type: "line", groupBy: "year,month", measures: "monthly_purchase_value", x: "label",
-      series: [{ field: "value", label: "Purchase Value", color: C.cyan }], valueKind: "inr" },
+      series: [{ field: "value", label: "Purchase value" }], valueKind: "inr" },
     card: { field: "monthly_purchase_value", agg: "sum", kind: "inr", label: "Total (6mo)" },
     columns: [{ field: "month", label: "Month" }, { field: "material", label: "Material" }, { field: "material_desc", label: "Description" },
       { field: "monthly_purchase_value", label: "Value", kind: "inr" }, { field: "purchase_qty", label: "Qty", kind: "num" }],
@@ -211,16 +212,16 @@ export const KPIS: Kpi[] = [
   {
     key: "procurement-variance", title: "Procurement Variance", short: "Variance", portfolio: "procurement", icon: "📉",
     chart: { type: "line", groupBy: "year,month", measures: "purchase_value", x: "month",
-      series: [{ field: "purchase_value", label: "Monthly Spend", color: C.blue }], valueKind: "inr" },
-    card: { field: "purchase_value", agg: "sum", kind: "inr", label: "Total Spend" },
+      series: [{ field: "purchase_value", label: "Monthly spend" }], valueKind: "inr" },
+    card: { field: "purchase_value", agg: "sum", kind: "inr", label: "Total spend" },
     columns: [{ field: "month", label: "Month" }, { field: "purchase_value", label: "Spend", kind: "inr" },
       { field: "variance_abs", label: "MoM Δ", kind: "inr" }, { field: "variance_pct", label: "MoM Δ %", kind: "pct" }],
   },
   {
     key: "vendor-volume-contribution", title: "Vendor Volume Contribution", short: "Vendor Volume", portfolio: "procurement", icon: "🏭",
     chart: { type: "bar", groupBy: "vendor_name", measures: "vendor_value", top: 12, x: "vendor_name",
-      series: [{ field: "vendor_value", label: "Spend", color: C.blue }], valueKind: "inr" },
-    card: { field: "vendor_value", agg: "sum", kind: "inr", label: "Total Spend" },
+      series: [{ field: "vendor_value", label: "Spend" }], valueKind: "inr" },
+    card: { field: "vendor_value", agg: "sum", kind: "inr", label: "Total spend" },
     summary: [{ field: "vendor_name", agg: "count", kind: "num", label: "Vendors" }],
     columns: [{ field: "vendor_name", label: "Vendor" }, { field: "vendor_value", label: "Spend", kind: "inr" },
       { field: "vendor_qty", label: "Qty", kind: "num" }, { field: "value_share_pct", label: "Share %", kind: "pct" }],
@@ -228,34 +229,34 @@ export const KPIS: Kpi[] = [
   {
     key: "purchase-by-location", title: "Purchase Distribution by Location", short: "By Location", portfolio: "procurement", icon: "📍",
     chart: { type: "bar", top: 20, x: "plant",
-      series: [{ field: "purchase_value", label: "Spend", color: C.cyan }], valueKind: "inr" },
-    card: { field: "purchase_value", agg: "sum", kind: "inr", label: "Total Spend" },
+      series: [{ field: "purchase_value", label: "Spend" }], valueKind: "inr" },
+    card: { field: "purchase_value", agg: "sum", kind: "inr", label: "Total spend" },
     columns: [{ field: "plant", label: "Hospital" }, { field: "purchase_value", label: "Spend", kind: "inr" },
       { field: "purchase_qty", label: "Qty", kind: "num" }, { field: "vendor_count", label: "Vendors", kind: "num" }],
   },
   {
     key: "procurement-cycle-time", title: "Procurement Cycle Time", short: "Cycle Time", portfolio: "procurement", icon: "⏱️",
     chart: { type: "line", groupBy: "year,month", measures: "avg_po_to_gr_tat,avg_pr_to_gr_tat", x: "month",
-      series: [{ field: "avg_po_to_gr_tat", label: "PO→GR (days)", color: C.blue }, { field: "avg_pr_to_gr_tat", label: "PR→GR (days)", color: C.orange }], valueKind: "num" },
+      series: [{ field: "avg_po_to_gr_tat", label: "PO→GR (days)" }, { field: "avg_pr_to_gr_tat", label: "PR→GR (days)" }], valueKind: "num" },
     card: { field: "avg_po_to_gr_tat", agg: "mean", kind: "num", label: "Avg PO→GR (days)" },
     columns: [{ field: "month", label: "Month" }, { field: "avg_po_to_gr_tat", label: "PO→GR (days)", kind: "num" },
-      { field: "avg_pr_to_gr_tat", label: "PR→GR (days)", kind: "num" }, { field: "gr_lines", label: "GR Lines", kind: "num" }],
+      { field: "avg_pr_to_gr_tat", label: "PR→GR (days)", kind: "num" }, { field: "gr_lines", label: "GR lines", kind: "num" }],
   },
   {
     key: "vendor-lead-time", title: "Vendor Lead Time", short: "Lead Time", portfolio: "procurement", icon: "🚚",
     chart: { type: "bar", top: 15, x: "vendor_name",
-      series: [{ field: "avg_lead_time_days", label: "Avg Lead Time (days)", color: C.red }], valueKind: "num" },
-    card: { field: "avg_lead_time_days", agg: "mean", kind: "num", label: "Avg Lead Time (days)" },
-    columns: [{ field: "vendor_name", label: "Vendor" }, { field: "avg_lead_time_days", label: "Avg Lead (days)", kind: "num" },
-      { field: "median_lead_time_days", label: "Median (days)", kind: "num" }, { field: "gr_lines", label: "GR Lines", kind: "num" }],
+      series: [{ field: "avg_lead_time_days", label: "Average lead time (days)" }], valueKind: "num" },
+    card: { field: "avg_lead_time_days", agg: "mean", kind: "num", label: "Average lead time (days)" },
+    columns: [{ field: "vendor_name", label: "Vendor" }, { field: "avg_lead_time_days", label: "Average lead (days)", kind: "num" },
+      { field: "median_lead_time_days", label: "Median (days)", kind: "num" }, { field: "gr_lines", label: "GR lines", kind: "num" }],
   },
   {
     key: "fill-rate", title: "Fill Rate", short: "Fill Rate", portfolio: "procurement", icon: "✅",
     chart: { type: "bar", top: 20, x: "plant",
-      series: [{ field: "fill_rate_pct", label: "Fill Rate %", color: C.green }], valueKind: "pct" },
-    card: { field: "fill_rate_pct", agg: "mean", kind: "pct", label: "Avg Fill Rate" },
+      series: [{ field: "fill_rate_pct", label: "Fill rate %" }], valueKind: "pct" },
+    card: { field: "fill_rate_pct", agg: "mean", kind: "pct", label: "Average fill rate" },
     columns: [{ field: "plant", label: "Hospital" }, { field: "ordered_qty", label: "Ordered", kind: "num" },
-      { field: "open_qty", label: "Open", kind: "num" }, { field: "fill_rate_pct", label: "Fill Rate %", kind: "pct" }],
+      { field: "open_qty", label: "Open", kind: "num" }, { field: "fill_rate_pct", label: "Fill rate %", kind: "pct" }],
   },
   {
     // Bespoke page only (no generic /kpi/{key} chart/summary backend config exists for
@@ -267,13 +268,13 @@ export const KPIS: Kpi[] = [
     // NOTE: field names below are documentation-only (bespoke page bypasses the generic
     // chart/table fetch entirely — see comment above). card/summary use the /kpi/vendor-
     // volume-vs-margin (chart) endpoint's actual keys; columns use the -table endpoint's.
-    card: { field: "Margin (%)", agg: "mean", kind: "pct", label: "Avg Margin %" },
-    summary: [{ field: "Margin (%)", agg: "mean", kind: "pct", label: "Avg Margin %" },
-              { field: "GRN Volume", agg: "sum", kind: "num", label: "Total GRN Volume" }],
+    card: { field: "Margin (%)", agg: "mean", kind: "pct", label: "Average margin %" },
+    summary: [{ field: "Margin (%)", agg: "mean", kind: "pct", label: "Average margin %" },
+              { field: "GRN Volume", agg: "sum", kind: "num", label: "Total GRN volume" }],
     columns: [{ field: "year", label: "Year" }, { field: "period", label: "Month" }, { field: "vendorName", label: "Vendor" },
-      { field: "grnVolume", label: "GRN Volume", kind: "num" }, { field: "averageUnitCost", label: "Avg Unit Cost", kind: "inr" },
-      { field: "sellingPrice", label: "Selling Price (MRP)", kind: "inr" }, { field: "margin", label: "Margin %", kind: "pct" },
-      { field: "sampleSize", label: "Sample Size", kind: "num" }, { field: "isStable", label: "Stable (n≥5)", kind: "bool" }],
+      { field: "grnVolume", label: "GRN volume", kind: "num" }, { field: "averageUnitCost", label: "Average unit cost", kind: "inr" },
+      { field: "sellingPrice", label: "Selling price (MRP)", kind: "inr" }, { field: "margin", label: "Margin %", kind: "pct" },
+      { field: "sampleSize", label: "Sample size", kind: "num" }, { field: "isStable", label: "Stable (n≥5)", kind: "bool" }],
     note: "MRP-proxy margin, value-weighted, on outlier-clean GRN rows — vendor-months with <5 clean lines are flagged, never hidden.",
   },
 
@@ -281,12 +282,11 @@ export const KPIS: Kpi[] = [
   {
     key: "unit-sold-per-sku", title: "Units Consumed per SKU", short: "Units Consumed", portfolio: "consumption", icon: "💊",
     // chart.x/series.field match the bespoke /insights route's own `timeline` shape
-    // ({label, month, units, cost}), not the generic /kpi/{key} route — see
-    // kpiChartFetch.ts's unit-sold-per-sku special case for why.
+    // ({label, month, units, cost}), not the generic /kpi/{key} route.
     chart: { type: "line", groupBy: "year,month", measures: "total_units", x: "label",
-      series: [{ field: "units", label: "Units Consumed", color: C.green }], valueKind: "num" },
-    card: { field: "total_units", agg: "sum", kind: "num", label: "Total Units (6mo)" },
-    summary: [{ field: "consumption_cost", agg: "sum", kind: "inr", label: "Consumption Cost" }],
+      series: [{ field: "units", label: "Units consumed" }], valueKind: "num" },
+    card: { field: "total_units", agg: "sum", kind: "num", label: "Total units (6 months)" },
+    summary: [{ field: "consumption_cost", agg: "sum", kind: "inr", label: "Consumption cost" }],
     columns: [{ field: "month", label: "Month" }, { field: "material", label: "Material" }, { field: "material_desc", label: "Description" },
       { field: "total_units", label: "Units", kind: "num" }, { field: "consumption_cost", label: "Cost", kind: "inr" }],
   },
@@ -294,9 +294,9 @@ export const KPIS: Kpi[] = [
     key: "consumption-by-department", title: "Consumption by Department", short: "By Department", portfolio: "consumption", icon: "🏥",
     note: "Department = SAP Cost Center (no department names in the data).",
     chart: { type: "bar", groupBy: "department_name", measures: "consumption_cost", top: 12, x: "department_name",
-      series: [{ field: "consumption_cost", label: "Consumption Cost", color: C.purple }], valueKind: "inr" },
-    card: { field: "consumption_cost", agg: "sum", kind: "inr", label: "Total Consumption" },
-    columns: [{ field: "department_name", label: "Department (Cost Ctr)" }, { field: "month", label: "Month" },
+      series: [{ field: "consumption_cost", label: "Consumption cost" }], valueKind: "inr" },
+    card: { field: "consumption_cost", agg: "sum", kind: "inr", label: "Total consumption" },
+    columns: [{ field: "department_name", label: "Department (cost centre)" }, { field: "month", label: "Month" },
       { field: "consumption_qty", label: "Qty", kind: "num" }, { field: "consumption_cost", label: "Cost", kind: "inr" }],
   },
 
@@ -307,13 +307,13 @@ export const KPIS: Kpi[] = [
   //   (Revenue Margin Analysis was NOT promoted: it *is* /revenueMargin. Keeping both
   //    would have been the fifth copy of the same view, so it was merged away.)
   {
-    key: "revenue-per-location", title: "Revenue per Location", short: "Revenue / Location", portfolio: "consumption", icon: "💵",
+    key: "revenue-per-location", title: "Revenue per Location", short: "Revenue by Location", portfolio: "consumption", icon: "💵",
     note: "Billed patient revenue (IP + OP). Row grain is hospital × material.",
     chart: { type: "bar", groupBy: "hospital", measures: "revenue", top: 20, x: "hospital",
-      series: [{ field: "revenue", label: "Billed Revenue", color: C.blue }], valueKind: "inr" },
-    card: { field: "revenue", agg: "sum", kind: "inr", label: "Billed Revenue" },
-    summary: [{ field: "revenue", agg: "sum", kind: "inr", label: "Billed Revenue" },
-              { field: "cost", agg: "sum", kind: "inr", label: "Cost of Goods" }],
+      series: [{ field: "revenue", label: "Billed revenue" }], valueKind: "inr" },
+    card: { field: "revenue", agg: "sum", kind: "inr", label: "Billed revenue" },
+    summary: [{ field: "revenue", agg: "sum", kind: "inr", label: "Billed revenue" },
+              { field: "cost", agg: "sum", kind: "inr", label: "Cost of goods" }],
     columns: [{ field: "hospital", label: "Hospital" }, { field: "material", label: "Material" },
       { field: "desc", label: "Description" }, { field: "group", label: "Group" },
       { field: "revenue", label: "Revenue", kind: "inr" }, { field: "cost", label: "Cost", kind: "inr" },
@@ -323,11 +323,11 @@ export const KPIS: Kpi[] = [
     key: "op-ip-revenue", title: "OP / IP Revenue Contribution", short: "OP / IP Split", portfolio: "consumption", icon: "🛏️",
     note: "Patient-type split exists only at month grain in the billing extract — 12 rows is the complete truth, not a sample.",
     chart: { type: "donut", groupBy: "patient", measures: "revenue", x: "patient",
-      series: [{ field: "revenue", label: "Billed Revenue" }], valueKind: "inr" },
-    card: { field: "revenue", agg: "sum", kind: "inr", label: "Billed Revenue" },
-    summary: [{ field: "revenue", agg: "sum", kind: "inr", label: "Billed Revenue" },
-              { field: "qty", agg: "sum", kind: "num", label: "Units Billed" }],
-    columns: [{ field: "patient", label: "Patient Type" }, { field: "month", label: "Month" },
+      series: [{ field: "revenue", label: "Billed revenue" }], valueKind: "inr" },
+    card: { field: "revenue", agg: "sum", kind: "inr", label: "Billed revenue" },
+    summary: [{ field: "revenue", agg: "sum", kind: "inr", label: "Billed revenue" },
+              { field: "qty", agg: "sum", kind: "num", label: "Units billed" }],
+    columns: [{ field: "patient", label: "Patient type" }, { field: "month", label: "Month" },
       { field: "revenue", label: "Revenue", kind: "inr" }, { field: "cost", label: "Cost", kind: "inr" },
       { field: "qty", label: "Qty", kind: "num" }, { field: "lines", label: "Lines", kind: "num" }],
   },
@@ -335,41 +335,41 @@ export const KPIS: Kpi[] = [
     key: "billable-consumption", title: "Billable vs Non-Billable Consumption", short: "Billable Split", portfolio: "consumption", icon: "🧾",
     note: "Billed and internal catalogues barely overlap — only 1,230 of 15,171 billed materials (8.1%) are also issued internally.",
     chart: { type: "bar", groupBy: "scope", measures: "total_material_cost", x: "scope",
-      series: [{ field: "total_material_cost", label: "Material Cost", color: C.green }], valueKind: "inr" },
-    card: { field: "total_material_cost", agg: "sum", kind: "inr", label: "Total Material Cost" },
+      series: [{ field: "total_material_cost", label: "Material cost" }], valueKind: "inr" },
+    card: { field: "total_material_cost", agg: "sum", kind: "inr", label: "Total material cost" },
     summary: [{ field: "billed_cost", agg: "sum", kind: "inr", label: "Billed (recovered)" },
               { field: "internal_cost", agg: "sum", kind: "inr", label: "Internal (not billed)" }],
     columns: [{ field: "material", label: "Material" }, { field: "material_desc", label: "Description" },
       { field: "material_group", label: "Group" }, { field: "scope", label: "Scope" },
-      { field: "billed_cost", label: "Billed Cost", kind: "inr" }, { field: "internal_cost", label: "Internal Cost", kind: "inr" },
+      { field: "billed_cost", label: "Billed cost", kind: "inr" }, { field: "internal_cost", label: "Internal cost", kind: "inr" },
       { field: "total_material_cost", label: "Total", kind: "inr" }, { field: "billable_share_pct", label: "Billable %", kind: "pct" }],
   },
 
   // ---------------- FORECASTING (generic ones; demand/cashflow/replenishment use dedicated pages) ----------------
   {
     key: "fulfillment-rate", title: "Fulfillment Rate", short: "Fulfillment", portfolio: "forecasting", icon: "🎯",
-    card: { field: "fulfillment_rate", agg: "mean", kind: "pct", label: "Avg Fulfillment" },
+    card: { field: "fulfillment_rate", agg: "mean", kind: "pct", label: "Average fulfillment" },
     columns: [{ field: "material_id", label: "Material" }, { field: "material_desc", label: "Description" },
-      { field: "closing_stock", label: "Stock", kind: "num" }, { field: "demand_monthly", label: "Monthly Demand", kind: "num" },
+      { field: "closing_stock", label: "Stock", kind: "num" }, { field: "demand_monthly", label: "Monthly demand", kind: "num" },
       { field: "fulfillment_rate", label: "Fulfillment %", kind: "pct" }, { field: "coverage_months", label: "Coverage (mo)", kind: "num" }],
   },
   {
     key: "stock-radar", title: "Stock Radar", short: "Stock Radar", portfolio: "forecasting", icon: "📡",
     chart: { type: "donut", groupBy: "radar_status", measures: "closing_stock", x: "radar_status",
       series: [{ field: "closing_stock", label: "Stock" }], valueKind: "num" },
-    card: { field: "closing_stock", agg: "sum", kind: "num", label: "Stock Tracked" },
+    card: { field: "closing_stock", agg: "sum", kind: "num", label: "Stock tracked" },
     columns: [{ field: "material_id", label: "Material" }, { field: "material_desc", label: "Description" },
       { field: "radar_status", label: "Status" }, { field: "closing_stock", label: "Stock", kind: "num" },
-      { field: "demand_forecast", label: "Demand Fcst", kind: "num" }, { field: "coverage_months", label: "Coverage", kind: "num" }],
+      { field: "demand_forecast", label: "Demand forecast", kind: "num" }, { field: "coverage_months", label: "Coverage", kind: "num" }],
   },
   {
     key: "aging-risk-forecast", title: "Aging Risk Forecast", short: "Aging Risk", portfolio: "forecasting", icon: "🔮",
     chart: { type: "donut", groupBy: "aging_risk_forecast", measures: "closing_stock", x: "aging_risk_forecast",
       series: [{ field: "closing_stock", label: "Stock" }], valueKind: "num" },
-    card: { field: "closing_stock", agg: "sum", kind: "num", label: "Stock Tracked" },
+    card: { field: "closing_stock", agg: "sum", kind: "num", label: "Stock tracked" },
     columns: [{ field: "material_id", label: "Material" }, { field: "material_desc", label: "Description" },
       { field: "aging_days", label: "Aging", kind: "num" }, { field: "projected_aging_days", label: "Projected (90d)", kind: "num" },
-      { field: "aging_risk_forecast", label: "Risk Trend" }],
+      { field: "aging_risk_forecast", label: "Risk trend" }],
   },
 ];
 

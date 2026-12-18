@@ -37,7 +37,7 @@ export function DoctorsTile({ c, place }: { c: Ctx; place: Place }) {
   const empty = error ? `Couldn't load the doctors: ${error}` : page ? none : "Loading the doctors…";
   return (
     <>
-      <ChartPanel id="doctors" title={title} context={c.context} accent={DOCTOR_COL} place={place} source={c.source}
+      <ChartPanel id="doctors" title={title} accent={DOCTOR_COL} place={place} source={c.source}
         label={[
           title, c.context,
           ...rows.map((r, i) => `${i + 1}. ${doctorOf(r)}${c.network && r.hospital_name ? `, ${r.hospital_name}` : ""}: ${lakhs(r.margin_loss)} lost${shareText(r) ? `, ${shareText(r)}` : ""}`),

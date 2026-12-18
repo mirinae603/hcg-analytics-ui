@@ -18,7 +18,7 @@
 //
 // Panel-aware: in a ChartPanel it fills the body; in a drawer it takes its own height.
 import React, { useState } from "react";
-import { INK, SUB, CARD, inkOn, seriesCol, tint, useArmed } from "./kit";
+import { INK, SUB, CARD, inkOn, seriesCol, tint, tween } from "./kit";
 import { useWidth } from "./minis";
 import { usePanel, usePanelReadout } from "./panel";
 import { isNum } from "./format";
@@ -38,7 +38,7 @@ export type TreeAction = { label: string; run: () => void };
 type Rect = { x: number; y: number; w: number; h: number };
 type Laid<T> = { item: T; r: Rect };
 
-const GAP = 3, INNER_GAP = 1.5;
+const GAP = 3, INNER_GAP = 2;
 const HEAD_H = 16, HEAD_FS = 10.5;
 const LABEL_FS = 11, VALUE_FS = 10.5;
 
@@ -97,7 +97,6 @@ export function Treemap({ groups, format, ariaLabel, height = 280, blockAction }
   blockAction?: (group: TreeGroup, leaf: TreeLeaf) => TreeAction | null;
 }) {
   const panel = usePanel();
-  const on = useArmed();
   const [ref, measured] = useWidth<HTMLDivElement>(360);
   const [hi, setHi] = useState<string | null>(null);
   const W = panel ? panel.size.w : measured;
@@ -155,12 +154,12 @@ export function Treemap({ groups, format, ariaLabel, height = 280, blockAction }
           const text = textW(label, HEAD_FS) + 8 <= r.w ? label : textW(g.label, HEAD_FS) + 8 <= r.w ? g.label : "";
           return (
             <g key={`h-${g.key}`} aria-hidden="true">
-              <rect x={r.x} y={r.y} width={r.w} height={HEAD_H} rx={3} fill={tint(INK, 0.06)} />
-              {text && <text x={r.x + 5} y={r.y + HEAD_H - 4.5} style={{ fontSize: HEAD_FS, fontWeight: 700, fill: INK }}>{text}</text>}
+              <rect shapeRendering="crispEdges" x={r.x} y={r.y} width={r.w} height={HEAD_H} fill={tint(INK, 0.06)} />
+              {text && <text x={r.x + 5} y={r.y + HEAD_H - 4.5} style={{ fontSize: HEAD_FS, fontWeight: 600, fill: INK }}>{text}</text>}
             </g>
           );
         })}
-        {blocks.map((b, i) => {
+        {blocks.map((b) => {
           const { r } = b;
           const lit = hi === b.key;
           const v = b.leaf.value as number;
@@ -178,16 +177,16 @@ export function Treemap({ groups, format, ariaLabel, height = 280, blockAction }
           } : { "aria-hidden": acting || undefined };
           return (
             <g key={b.key} {...button} onMouseEnter={() => setHi(b.key)}
-              style={{ opacity: on ? (hi && !lit ? 0.55 : 1) : 0, transition: `opacity 300ms ease ${on && !hi ? 60 + i * 45 : 0}ms`, cursor: act ? "pointer" : undefined }}>
+              style={{ opacity: hi && !lit ? 0.55 : 1, transition: tween("opacity"), cursor: act ? "pointer" : undefined }}>
               <title>{`${name(b)}${act ? ` · ${act.label}` : ""}`}</title>
-              <rect x={r.x} y={r.y} width={r.w} height={r.h} rx={3} fill={b.color} stroke={lit ? INK : CARD} strokeWidth={lit ? 1.5 : 0} />
+              <rect shapeRendering="crispEdges" x={r.x} y={r.y} width={r.w} height={r.h} fill={b.color} stroke={lit ? INK : CARD} strokeWidth={lit ? 1.5 : 0} />
               {fitsName ? (
                 <g aria-hidden="true" style={{ fill: ink }}>
                   <text x={r.x + 6} y={r.y + 14} style={{ fontSize: LABEL_FS, fontWeight: 600 }}>{label}</text>
-                  <text x={r.x + 6} y={r.y + 27} style={{ fontSize: VALUE_FS, fontWeight: 700 }}>{val}</text>
+                  <text x={r.x + 6} y={r.y + 27} style={{ fontSize: VALUE_FS, fontWeight: 600 }}>{val}</text>
                 </g>
               ) : fitsValue ? (
-                <text aria-hidden="true" x={r.x + 4} y={r.y + 13} style={{ fontSize: VALUE_FS, fontWeight: 700, fill: ink }}>{val}</text>
+                <text aria-hidden="true" x={r.x + 4} y={r.y + 13} style={{ fontSize: VALUE_FS, fontWeight: 600, fill: ink }}>{val}</text>
               ) : null}
             </g>
           );

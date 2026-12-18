@@ -27,7 +27,7 @@ export function MonthTile({ d, meta, scope, place, onOpen, onInfo }: {
   ].join(". ");
 
   return (
-    <ChartPanel id="month" title={title} context={`${scope.where} · your months shaded`} accent={SCHEME_COL} place={place} label={label}
+    <ChartPanel id="month" title={title} context="every month" accent={SCHEME_COL} place={place} label={label}
       onOpen={onOpen} onInfo={onInfo}>
       <MonthCombo ariaLabel={`${w.loss} by month, ${scope.where}, with ${w.pct} as a line`}
         series={[{ key: "loss", label: w.loss, color: SCHEME_COL }]}

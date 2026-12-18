@@ -12,10 +12,11 @@ import DetailDrawer, { DrawerSection, useDrawer, type DrawerCtl } from "@/compon
 import { lakhs, pct, pts, rupeesExact } from "@/components/portfolio/ledger/format";
 import { num } from "@/lib/kpiFormat";
 import {
-  ACCENT, RATE_COL, RUPEES_ONLY, TYPE_COL, HowBuilt, MethodText, MonthTable, changeOf, filterChips, monthsLabelOf,
+  IP_COL, RATE_COL, RUPEES_ONLY, TYPE_COL, HowBuilt, MethodText, MonthTable, changeOf, filterChips, monthsLabelOf,
   type RevScope,
 } from "./shared";
 import type { TrendRow, TypeKey } from "./api";
+import { PAGE_NAMES } from "@/lib/appName";
 
 /** A trend panel shows a year at most, ending at the selected month (MonthCombo's window). */
 const TREND_MONTHS = 12;
@@ -36,13 +37,13 @@ export function TrendTile({ s, place }: { s: RevScope; place: Place }) {
   const dr = useDrawer();
   const { series, months } = comboOf(s);
   const last = months.filter((m) => m.selected).pop() ?? months[months.length - 1];
-  const span = months.length > TREND_MONTHS && last ? `the ${TREND_MONTHS} months to ${last.label}` : "every month";
+  const span = months.length > TREND_MONTHS && last ? `${TREND_MONTHS} months to ${last.label}` : "every month";
   const title = "Revenue by month, IP and OP";
   const label = `${title}, with margin %, ${s.where}: `
     + s.trend.map((r) => `${r.label} ${lakhs(r.mrp)}, margin ${pct(r.margin_pct, 1)}`).join("; ");
   return (
     <>
-      <ChartPanel id="trend" title={title} context={`${s.where} · ${span}${s.basis === "qty" ? ` · ${RUPEES_ONLY}` : ""}`} accent={ACCENT}
+      <ChartPanel id="trend" title={title} context={`${span}${s.basis === "qty" ? ` · ${RUPEES_ONLY}` : ""}`} accent={IP_COL}
         place={place} label={label} onOpen={() => dr.show("month")} onInfo={() => dr.show("method")}>
         <MonthCombo ariaLabel={`${title}, with the margin % riding the bar tops, ${s.where}`} series={series} months={months}
           line={{ label: "Margin %", color: RATE_COL, decimals: 1 }} window={TREND_MONTHS} />
@@ -57,7 +58,7 @@ function TrendDrawer({ s, dr }: { s: RevScope; dr: DrawerCtl }) {
   const every = monthsLabelOf(s.d, s.trend.map((r) => r.period));
   return (
     <DetailDrawer open={dr.open} onClose={dr.close} initialTab={dr.tab} size="wide"
-      eyebrow="Revenue & margin · Overview" title={`Revenue by month · ${s.where}`}
+      eyebrow={`${PAGE_NAMES.revenue} · Overview`} title={`Revenue by month · ${s.where}`}
       source="computed" asOf={s.asOf} filters={filterChips(s, { months: `${every} (every month)` })}
       tabs={[
         {

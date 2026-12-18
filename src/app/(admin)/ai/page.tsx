@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import GlobalStyle from "@/components/ai/GlobalStyle";
 import { bindFocusTrap, TABBABLE } from "@/components/ai/chatLayout";
+import { useHospitalPickerClaim } from "@/components/hcg/HospitalChip";
 
 const AiChat = dynamic(() => import("@/components/ai/AiChat"), { ssr: false });
 const AiSessions = dynamic(() => import("@/components/ai/AiSessions"), { ssr: false });
@@ -14,12 +15,6 @@ const AiSessions = dynamic(() => import("@/components/ai/AiSessions"), { ssr: fa
 // and a sentence describing it — read once on the first visit, then chrome forever.
 // Identity now lives at the top of the sidebar, and the chat carries a slim contextual bar
 // instead: which conversation you are in, and what you can do to it.
-/** The admin header is sticky, not fixed, so the page below it gets the remaining height.
- *  Measured, not guessed: it renders at 77px, and the 64px this used to subtract left the
- *  page 13px too tall — enough to put a scrollbar on <body>, which in turn made the
- *  `100vw` width above overflow by the scrollbar's own width. */
-const HEADER_H = 77;
-
 /** The controls Tab can reach inside `root`, in order. One the layout hides (no boxes, as
  *  under display: none) is left out, as the browser's own Tab skips it. */
 function tabbables(root: HTMLElement | null): HTMLElement[] {
@@ -28,6 +23,10 @@ function tabbables(root: HTMLElement | null): HTMLElement[] {
 }
 
 export default function AiAnalystPage() {
+  // The chat reads no hospital from the app (a question names its own, or the page context the
+  // pop-up carries), so the header offers no picker here: a control shows only where it moves
+  // a figure (DESIGN.md).
+  useHospitalPickerClaim();
   const [drawer, setDrawer] = useState(false);
   /** What had the keyboard when the drawer opened (the header's menu button), to give it back. */
   const openerRef = useRef<HTMLElement | null>(null);
@@ -60,27 +59,14 @@ export default function AiAnalystPage() {
   }, [drawer]);
 
   return (
-    <div className="ai-page flex relative" style={{ background: "#FFFFFF" }}>
-      {/* The admin shell wraps every route in `p-6 mx-auto max-w-screen-2xl`. Past ~1624px
-          of viewport that max-width binds and the wrapper starts centring, which opens a
-          band of empty page between the fixed icon rail and this one — two sidebars with a
-          gutter down the middle, which is what it looked like.
-          `-24px` cancels the wrapper's padding (what the old `-m-6` did); the `max()` term
-          cancels the centring offset, and is exactly 0 until the max-width actually binds,
-          so narrow screens are untouched. Guarded to lg because below it the shell drops
-          its 88px icon-rail offset entirely. */}
+    // A full-bleed frame (data-page-frame): the shell drops <main>'s padding around it, so the page
+    // fills exactly the room beside the menu, whatever its width, and the height below the header
+    // AppHeader measures (--app-header-h). No fixed widths or header heights to go stale.
+    <div data-page-frame="" className="ai-page flex relative bg-surface">
       <GlobalStyle rules={`
         /* dvh, with vh as the fallback: on a phone 100vh includes the URL bar, which put
            the composer underneath it */
-        .ai-page { height: calc(100vh - ${HEADER_H}px); height: calc(100dvh - ${HEADER_H}px); margin: -16px; }
-        @media (min-width: 768px) { .ai-page { margin: -24px; } }
-        @media (min-width: 1024px) {
-          .ai-page {
-            width: calc(100vw - 88px);
-            margin-left: calc(-24px - max(0px, (100vw - 1624px) / 2));
-            margin-right: 0;
-          }
-        }
+        .ai-page { height: calc(100vh - var(--app-header-h)); height: calc(100dvh - var(--app-header-h)); }
       `} />
       <aside className="hidden md:flex flex-col w-[260px] flex-shrink-0">
         <AiSessions variant="rail" />
@@ -94,7 +80,7 @@ export default function AiAnalystPage() {
       {drawer && (
         <div className="md:hidden absolute inset-0 z-40 flex" role="dialog" aria-modal="true" aria-label="Conversations"
              onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); closeDrawer(); } }}>
-          <div className="absolute inset-0" style={{ background: "rgba(37,34,32,.34)" }} onClick={closeDrawer} />
+          <div className="absolute inset-0 bg-scrim" onClick={closeDrawer} />
           <div ref={panelRef} className="relative w-[280px] max-w-[84vw] h-full flex flex-col ai-drawer">
             <AiSessions variant="rail" autoFocusNewChat onPick={closeDrawer} />
           </div>

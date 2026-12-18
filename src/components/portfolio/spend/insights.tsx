@@ -7,11 +7,11 @@
 // month: no payer, no patient type, and no brand switch, so the page's Brand filter does not
 // apply. The server does every sum and every %: nothing here recomputes a figure.
 //
-// COLOUR LAW, on the kit's WARM hues (ledger/kit.tsx), with the Spend pages' own (./shared):
+// COLOUR LAW, on the kit's pastel families (DESIGN.md "Semantic jobs"), with the Spend pages' own (./shared):
 //   PRODUCT_COL  = products, the topic of Prices: its months, its product lists and dots
-//                  (CORAL_MARK, a one-measure ranking's coral, as brands are).
-//   EXTRA_COL    = what was paid above the usual cheapest price (CORAL_MARK, the missed part).
-//   GENERIC_COL / BRANDED_COL = generic and branded purchases (TEAL / MAUVE), on every chart of
+//                  (FILL.coral, a one-measure ranking's coral, as brands are).
+//   EXTRA_COL    = what was paid above the usual cheapest price (FILL.coral, the missed part).
+//   GENERIC_COL / BRANDED_COL = generic and branded purchases (FILL.aqua / FILL.rose), on every chart of
 //                  that section; the extra branded purchases cost over generics is branded's.
 //   CHECK_COL    = a purchase priced unusually low, to check (INK: no supplier takes it, so a
 //                  dot in a supplier's row stands apart from that supplier's own hue).
@@ -23,23 +23,25 @@
 // anyone paid, so one odd cheap purchase cannot set it. The share and the "unusually low" ratio are the API's `rule`; the
 // words below print them, and leave them out rather than guess when an older API sends none.
 import React from "react";
-import { CORAL_MARK, INK, MAUVE, SUB, TEAL } from "@/components/portfolio/ledger/kit";
+import { INK, SUB, FILL } from "@/components/portfolio/ledger/kit";
 import { DrawerSection, type DrawerFilter } from "@/components/portfolio/ledger/DetailDrawer";
 import { dayLabel, isNum } from "@/components/portfolio/ledger/format";
 import { purchaseMonthsLabel, type Filters, type InsightScope, type Meta, type PriceRule, type PurchaseMonth } from "./api";
+import { isOneUnit, scopeWhere } from "@/lib/dashboardFilters";
+import { materialOf } from "./shared";
 
 export { HOSPITAL_COL, RATE_COL, plural } from "./shared";
 
-export const PRODUCT_COL = CORAL_MARK;
-export const EXTRA_COL = CORAL_MARK;
-export const GENERIC_COL = TEAL;
-export const BRANDED_COL = MAUVE;
+export const PRODUCT_COL = FILL.coral;
+export const EXTRA_COL = FILL.coral;
+export const GENERIC_COL = FILL.aqua;
+export const BRANDED_COL = FILL.rose;
 export const CHECK_COL = INK;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // How products and prices print
 // ─────────────────────────────────────────────────────────────────────────────
-type ProductName = { minor_group: string | null; molecule?: string | null; strength: string | null; form: string | null; kind?: string | null };
+export type ProductName = { minor_group: string | null; molecule?: string | null; strength: string | null; form: string | null; kind?: string | null };
 
 /** "CETUXIMAB 100MG INJ", in HCG's own molecule name; a combination's strengths joined with
  *  "+" ("CEFTAZIDIME+AVIBACTAM 0.5MG + 2000MG INJ"). */
@@ -49,6 +51,10 @@ export const productName = (p: ProductName) => [
   p.form,
   p.kind,
 ].filter(Boolean).join(" ");
+
+/** A product picked on a Prices list to show in detail on the Overview: its molecule key and its
+ *  name (productName). */
+export type ProductPick = { key: string; name: string };
 
 /** A unit price as paid: "₹5,100", "₹18,938.10", "₹0.76" (paise when it has them). */
 export function unitPrice(v: number | null | undefined): string {
@@ -151,12 +157,11 @@ export type InsightBase = {
 
 export function insightBase(d: { scope: InsightScope; months_available: PurchaseMonth[]; data_as_of: string | null },
   meta: Meta, filters: Filters, params: Record<string, string>): InsightBase {
-  const network = !d.scope?.plant || d.scope.plant === "ALL";
-  const where = network ? "All hospitals" : d.scope.plant_name || d.scope.plant;
+  const network = !isOneUnit(d.scope?.plant);
+  const where = scopeWhere(d.scope);
   const months = d.months_available || [];
   const when = purchaseMonthsLabel(months, d.scope?.months || []);
-  const segment = filters.segment === "ALL" ? "All drugs"
-    : meta.categories?.find((c) => c.key === filters.segment)?.label ?? filters.segment;
+  const segment = materialOf(meta, filters, "All drugs");
   return {
     where, when, network, months, params,
     context: `${where} · ${when}`,

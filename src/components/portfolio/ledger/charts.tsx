@@ -11,12 +11,12 @@
 // fit and ends on "+N more". In a drawer they keep their own legend, readout and height.
 // A legend always prints, and words stay in ink: colour only says which series a mark is.
 import React from "react";
-import { Hatch, Readout, RowStyles, hatchFill, useArmed, useSlots, inkOn, tint, CARD, INK, SUB, LINE, TRACK, EASE, SEL_BG } from "./kit";
+import { Hatch, Readout, RowStyles, hatchFill, useSlots, labelInkOn, edgeOf, tween, CARD, INK, SUB, LINE, RULE, TRACK, SEL_BG, GRIDLINE } from "./kit";
 import { Legend, type LegendItem } from "./legend";
 import { useWidth } from "./minis";
 import { MoreRows, fitRows, groupHeads, headH, GroupCaption, usePanel, usePanelLegend, usePanelReadout } from "./panel";
 import { isNum, lakhs, pct } from "./format";
-import { clamp, niceCeil, niceMax, textW } from "./scale";
+import { clamp, clampCentre, niceCeil, niceMax, rateLabelIndices, textW } from "./scale";
 
 // The legend now lives in its own module (the panel draws it too); re-exported so existing
 // imports stand.
@@ -42,12 +42,20 @@ export type StackRow = {
 };
 
 const LABEL_MIN_PX = 28;
+/** The marks' one short step when the data changes (kit tween). */
+const TWEEN_LEFT_WIDTH = tween("left", "width");
+const TWEEN_Y_HEIGHT = tween("y", "height");
 /** The 0% · 50% · 100% axis under the rows: 4px above, 14px of labels, 2px below. */
 const STACK_AXIS_H = 20;
 /** The least height of a row in a panel. */
 const STACK_ROW_MIN = 16;
 
 type Share = { seg: StackSegment; v: number; share: number; left: number };
+
+/** The ink a figure inside a mark wears: ink on a hatch, else the ink that reads at 4.5:1 on the
+ *  fill (ledger/ink labelInkOn: INK on every pastel). Null on a mark drawn solid in its edge (the
+ *  selected month): an edge never carries a label, so the figure is left to the readout. */
+const segInk = (seg: { color: string; hatched?: boolean; solid?: boolean }) => (seg.solid ? null : seg.hatched ? INK : labelInkOn(seg.color));
 
 /** Each segment's amount, its share of the row's total (%) and where it starts on the bar. */
 function sharesOf(segments: StackSegment[], values: StackRow["values"]): { total: number; shares: Share[] } {
@@ -64,31 +72,32 @@ function sharesOf(segments: StackSegment[], values: StackRow["values"]): { total
 }
 
 /** One row's 100% bar and its target tick. Decorative: the row carries the words. */
-function StackBar({ shares, target, targetLabel, barPx, barH, format, on, index }: {
-  shares: Share[]; target?: number | null; targetLabel: string; barPx: number; barH: number; format: (v: number) => string; on: boolean; index: number;
+function StackBar({ shares, target, targetLabel, barPx, barH, format }: {
+  shares: Share[]; target?: number | null; targetLabel: string; barPx: number; barH: number; format: (v: number) => string;
 }) {
   const lastKey = [...shares].reverse().find((p) => p.share > 0)?.seg.key;
   return (
     <span aria-hidden="true" className="relative block" style={{ height: barH }}>
-      <span className="absolute inset-0 rounded-[4px] overflow-hidden" style={{ background: TRACK }}>
-        <span className="absolute inset-0 block" style={{
-          transformOrigin: "left", transform: on ? "scaleX(1)" : "scaleX(0)",
-          transition: `transform 620ms ${EASE} ${Math.min(index, 12) * 25}ms`,
-        }}>
-          {shares.map((p) => p.share > 0 && (
+      <span className="absolute inset-0 overflow-hidden" style={{ background: TRACK }}>
+        <span className="absolute inset-0 block">
+          {shares.map((p) => {
+            if (p.share <= 0) return null;
+            const ink = segInk(p.seg);
+            return (
             <span key={p.seg.key} title={`${p.seg.label}: ${pct(p.share, 1)} · ${format(p.v)}`}
-              className="absolute top-0 bottom-0 flex items-center justify-center overflow-hidden text-[11px] font-semibold tabular-nums"
+              className="absolute top-0 bottom-0 flex items-center justify-center overflow-hidden text-meta leading-none font-semibold tabular-nums"
               style={{
-                left: `${p.left}%`, width: `${p.share}%`,
+                left: `${p.left}%`, width: `${p.share}%`, transition: TWEEN_LEFT_WIDTH,
                 background: p.seg.hatched ? hatchFill(p.seg.color) : p.seg.color,
-                color: p.seg.hatched ? INK : inkOn(p.seg.color),
-                // A 2px surface gap between neighbouring segments; a hatched one is outlined.
-                boxShadow: [p.seg.key !== lastKey ? "inset -2px 0 0 #fff" : null, p.seg.hatched ? `inset 0 0 0 1px ${tint(p.seg.color, 0.7)}` : null]
-                  .filter(Boolean).join(", ") || undefined,
+                color: ink ?? undefined,
+                // The Edge Rule: a 1px outline in the segment's edge, a 2px surface gap before the next.
+                borderRight: p.seg.key !== lastKey ? `2px solid ${CARD}` : undefined,
+                boxShadow: `inset 0 0 0 1px ${edgeOf(p.seg.color)}`,
               }}>
-              {(p.share / 100) * barPx >= LABEL_MIN_PX && barH >= 12 ? `${Math.round(p.share)}%` : null}
+              {ink && (p.share / 100) * barPx >= LABEL_MIN_PX && barH >= 12 ? `${Math.round(p.share)}%` : null}
             </span>
-          ))}
+            );
+          })}
         </span>
       </span>
       {isNum(target) && (
@@ -123,7 +132,6 @@ export function StackBars({
   empty?: string;
 }) {
   const panel = usePanel();
-  const on = useArmed();
   const [ref, measured] = useWidth<HTMLDivElement>(640);
   const W = panel ? panel.size.w : measured;
   const hasTarget = rows.some((r) => isNum(r.target));
@@ -151,13 +159,13 @@ export function StackBars({
   });
   const heads = groupHeads(fit.shown, rows, named);
   const barH = clamp(fit.rowH - 8, 10, 20);
-  const rowCls = "relative grid items-center gap-x-3 w-full text-left rounded-[8px] px-2";
+  const rowCls = "relative grid items-center gap-x-3 w-full text-left rounded-control px-2";
 
   const list = (
     <>
       {!panel && <div className="mb-3"><Legend items={legend} /></div>}
       <div role="list" aria-label={ariaLabel} tabIndex={onRow || panel ? undefined : 0}
-        className={`-mx-2 rounded-[8px] focus-visible:outline focus-visible:outline-2 ${panel ? "overflow-hidden" : "overflow-y-auto"}`}
+        className={`-mx-2 rounded-control focus-visible:outline focus-visible:outline-2 ${panel ? "overflow-hidden" : "overflow-y-auto"}`}
         style={panel ? undefined : { maxHeight }}>
         {fit.shown.map((r, i) => {
           const { total, shares } = sharesOf(segments, r.values);
@@ -169,9 +177,9 @@ export function StackBars({
           ].filter(Boolean).join(". ");
           const cells = (
             <>
-              <span aria-hidden="true" className="truncate text-[12px]" title={r.label} style={{ color: INK, fontWeight: r.selected ? 700 : 500 }}>{r.label}</span>
-              <StackBar shares={shares} target={r.target} targetLabel={targetLabel} barPx={barPx} barH={barH} format={format} on={on} index={i} />
-              {hasAside && <span aria-hidden="true" className="text-[11.5px] text-right tabular-nums whitespace-nowrap" style={{ color: INK }}>{r.aside ?? "—"}</span>}
+              <span aria-hidden="true" className="truncate text-[12px]" title={r.label} style={{ color: INK, fontWeight: r.selected ? 600 : 500 }}>{r.label}</span>
+              <StackBar shares={shares} target={r.target} targetLabel={targetLabel} barPx={barPx} barH={barH} format={format} />
+              {hasAside && <span aria-hidden="true" className="text-meta text-right tnum whitespace-nowrap text-ink">{r.aside ?? "—"}</span>}
             </>
           );
           const rowStyle: React.CSSProperties = { gridTemplateColumns: cols, height: fit.rowH, background: r.selected ? SEL_BG : undefined };
@@ -223,6 +231,9 @@ export type ComboMonth = {
   /** The month's % for the line (e.g. compliance %, % missed). */
   pct?: number | null;
   selected?: boolean;
+  /** More of the month's figures, said after the series in the readout (the parts outside the
+   *  bars, the month's budget). */
+  detail?: React.ReactNode;
 };
 export type ComboLine = {
   label: string;
@@ -241,8 +252,9 @@ export type ComboTarget = { value: number; label: string; axis: "bars" | "line" 
 export type ComboLayout = "parts" | "alternatives" | "group";
 
 const PILL_H = 16;
-// Every word on the chart at 11px or more: the bars' figures, the months, the axis and the % boxes.
-const BAR_FS = 11;
+// The bars' figures and the budget's label at 12px (the meta role); the months, the axis and the %
+// boxes are ticks, at 11px.
+const BAR_FS = 12;
 const MONTH_FS = 11;
 const TICK_FS = 11;
 /** Months a trend panel shows: a year, ending at the selected month. */
@@ -258,7 +270,9 @@ function trailing<T extends { selected?: boolean }>(rows: T[], n: number): T[] {
   return rows.slice(start, start + n);
 }
 
-type Seg = { key: string; x: number; w: number; from: number; to: number; color: string; hatched?: boolean };
+type Seg = { key: string; x: number; w: number; from: number; to: number; color: string; hatched?: boolean; solid?: boolean };
+/** A vertical bar's cap in its edge (The Edge Rule), px. */
+const CAP = 2;
 
 /** Bars per month with the month's % as a line that RIDES THE BAR TOPS: each point sits on top of
  *  its month's bar and is labelled with that month's %, so the line and the bars always move
@@ -280,7 +294,6 @@ export function MonthCombo({ months: every, series, layout = "parts", format = l
   window?: number;
 }) {
   const panel = usePanel();
-  const on = useArmed();
   const uid = React.useId().replace(/:/g, "");
   // Drawn at its real width, so text stays 10–11px however wide the card is.
   const [ref, measured] = useWidth<HTMLDivElement>(640);
@@ -342,6 +355,9 @@ export function MonthCombo({ months: every, series, layout = "parts", format = l
   const gap = layout === "group" && k > 1 ? clamp(colW * 0.05, 1, 4) : 0;
   const bw = layout === "group" ? Math.max(1, (colW - gap * (k - 1)) / k) : colW;
   const cx = (i: number) => PL + i * slotW + slotW / 2;
+  /** Where a label `w` px wide centred on `x` sits so it stays whole inside the plot: the first
+   *  and last month's name and % box slide inward instead of running past the card's edge. */
+  const inside = (x: number, w: number) => clampCentre(x, w, PL, W - 1);
 
   /** A month's bars as segments from one value to another, in drawing order. */
   const segsOf = (i: number): Seg[] => {
@@ -381,11 +397,14 @@ export function MonthCombo({ months: every, series, layout = "parts", format = l
     const v = sg.to - sg.from;
     const tw = textW(format(v), BAR_FS);
     if (layout !== "parts" || series.length === 1) { if (tw <= aboveW) return "above"; }
-    if (sg.w >= BAR_FS + 3 && Math.abs(Y(sg.to) - Y(sg.from)) >= tw + 10) return "inside";
+    if (segInk(sg) && sg.w >= BAR_FS + 3 && Math.abs(Y(sg.to) - Y(sg.from)) >= tw + 10) return "inside";
     return "none";
   };
   const fits = !hasLine && months.every((_, i) => segsOf(i).every((sg) => place(sg) !== "none"));
+  // The Selected Month Rule: when some months (not all) are selected, a selected month's bar is
+  // drawn solid in its edge; every other bar is its fill with a cap. One cue, no wash, no fade.
   const anySel = months.some((m) => m.selected);
+  const someSel = anySel && !months.every((m) => m.selected);
   // The month that keeps its figures, name and % where the others' are left out: the hovered
   // one, else the latest selected. Only one: under "All months" every month is selected, and
   // each keeping its own would overprint its neighbours in a narrow panel.
@@ -394,8 +413,12 @@ export function MonthCombo({ months: every, series, layout = "parts", format = l
   const focus = hi ?? (lastSel >= 0 ? lastSel : null);
   const labelled = (i: number) => !hasLine && (fits || i === focus);
   const pillW = (p: number) => textW(pct(p, dec), TICK_FS) + 10;
-  const pillsAll = hasLine && points.every((p) => p == null || pillW(p.pct) <= slotW - 2);
-  const pillShown = (i: number) => pillsAll || i === (focus ?? lastPoint);
+  // Say it once: every point's % with six months or fewer, else the selected, highest and lowest
+  // (scale rateLabelIndices); the rest are in the readout. In a slot too narrow for the boxes, only
+  // the month in focus.
+  const pillsFit = hasLine && points.every((p) => p == null || pillW(p.pct) <= slotW - 2);
+  const rateShown = new Set(rateLabelIndices(points.map((p) => p?.pct ?? null), lastSel >= 0 ? lastSel : lastPoint));
+  const pillShown = (i: number) => (pillsFit ? rateShown.has(i) || i === hi : i === (focus ?? lastPoint));
   const strideShows = (i: number) => (n - 1 - i) % stride === 0;
   const monthShown = (i: number) => stride === 1 || (focus != null ? i === focus || (Math.abs(i - focus) >= stride && strideShows(i)) : strideShows(i));
   const a = hi != null ? months[hi] : null;
@@ -407,13 +430,16 @@ export function MonthCombo({ months: every, series, layout = "parts", format = l
     ...(hasLine && line ? [{ key: "__line", label: target?.axis === "line" ? `${line.label} · ${target.label}` : line.label, color: lineCol, shape: "line" as const }] : []),
     ...(showTarget && target ? [{ key: "__target", label: target.label, color: INK, shape: "dashed" as const }] : []),
   ];
-  usePanelLegend(any ? legend : null);
+  // A lone series' key only restates the panel's title (The Say It Once Rule): the hover readout
+  // names it instead.
+  usePanelLegend(any && legend.length > 1 ? legend : null);
   const readoutOf = (m: ComboMonth) => (
     <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
       <b>{m.label}</b>
       <span>—{" "}
         {series.map((s, j) => <React.Fragment key={s.key}>{j ? " · " : ""}{s.label} <b>{fmt(m.values[s.key])}</b></React.Fragment>)}
         {hasLine && line && <> · {line.label} <b>{pct(m.pct, dec)}</b></>}
+        {m.detail && <> · {m.detail}</>}
       </span>
     </span>
   );
@@ -435,42 +461,46 @@ export function MonthCombo({ months: every, series, layout = "parts", format = l
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} style={{ display: "block", marginTop: panel ? 0 : 8, cursor: "crosshair" }}
         onMouseMove={onMove} onMouseLeave={onLeave} role="img" aria-label={ariaLabel}>
         {series.some((s) => s.hatched) && (
-          <defs>{series.filter((s) => s.hatched).map((s) => <Hatch key={s.key} id={`mc-${uid}-${s.key}`} color={s.color} opacity={0.85} />)}</defs>
+          <defs>{series.filter((s) => s.hatched).map((s) => <Hatch key={s.key} id={`mc-${uid}-${s.key}`} color={s.color} />)}</defs>
         )}
-        {months.map((m, i) => m.selected && (
-          <rect key={`s-${m.key}`} x={PL + i * slotW + 2} y={4} width={slotW - 4} height={PT + PH + (panel ? 18 : tilt ? 14 : 22) - 4} rx={8} fill={SEL_BG} />
-        ))}
+        {/* At most three value lines: the zero baseline (in rule, drawn below) and two gridlines. */}
         {ticks.map((t) => (
           <g key={`t-${t}`}>
-            <line x1={PL} y1={Y(t)} x2={W - PR} y2={Y(t)} stroke={LINE} strokeWidth="1" />
+            {t !== 0 && <line shapeRendering="crispEdges" x1={PL} y1={Y(t)} x2={W - PR} y2={Y(t)} stroke={GRIDLINE} strokeWidth="1" />}
             <text x={PL - 8} y={Y(t) + 3.5} textAnchor="end" style={{ fontSize: TICK_FS, fill: SUB }}>{format(t)}</text>
           </g>
         ))}
         {months.map((m, i) => {
           const act = hi === i;
           const isSel = !!m.selected;
-          const labelStyle = { fontWeight: isSel || act ? 700 : 500, fill: isSel || act ? INK : SUB };
-          const delay = 80 + i * 35;
-          const txt = { fontSize: BAR_FS, fontWeight: 700, opacity: on ? 1 : 0, transition: "opacity 400ms ease 700ms" } as const;
+          const labelStyle = { fontWeight: isSel || act ? 600 : 500, fill: isSel || act ? INK : SUB };
+          const txt = { fontSize: BAR_FS, fontWeight: 600 } as const;
           return (
             <g key={m.key} style={{ opacity: hi == null || act ? 1 : 0.5, transition: "opacity 170ms" }}>
-              {segsOf(i).map((sg) => {
+              {segsOf(i).map((seg) => {
+                const sg = someSel && isSel ? { ...seg, solid: true } : seg;
                 const y1 = Y(Math.max(sg.from, sg.to)), y2 = Y(Math.min(sg.from, sg.to));
                 const where = labelled(i) ? place(sg) : "none";
                 const v = sg.to - sg.from;
+                const edge = edgeOf(sg.color);
                 return (
                   <g key={sg.key}>
                     {/* A 1px card-coloured edge parts the stacked and overlaid bars. */}
-                    <rect x={sg.x} y={on ? y1 : y0} width={sg.w} height={on ? y2 - y1 : 0} rx={Math.min(3, sg.w / 3)} fill={fillOf(sg)}
-                      stroke={CARD} strokeWidth={layout === "group" ? 0 : 1} opacity={!anySel || isSel ? 1 : 0.45}
-                      style={{ transition: `y 640ms ${EASE} ${delay}ms, height 640ms ${EASE} ${delay}ms` }} />
+                    <rect shapeRendering="crispEdges" x={sg.x} y={y1} width={sg.w} height={y2 - y1} fill={sg.solid ? edge : fillOf(sg)}
+                      stroke={CARD} strokeWidth={layout === "group" ? 0 : 1}
+                      style={{ transition: TWEEN_Y_HEIGHT }} />
+                    {/* The Edge Rule: a 2px cap in the edge at the bar's outer end. */}
+                    {!sg.solid && y2 - y1 >= CAP && (
+                      <rect shapeRendering="crispEdges" x={sg.x + (layout === "group" ? 0 : 0.5)} y={v >= 0 ? y1 + (layout === "group" ? 0 : 0.5) : y2 - CAP - (layout === "group" ? 0 : 0.5)}
+                        width={Math.max(0, sg.w - (layout === "group" ? 0 : 1))} height={CAP} fill={edge} style={{ transition: TWEEN_Y_HEIGHT }} />
+                    )}
                     {where === "above" && (
                       <text x={sg.x + sg.w / 2} y={v >= 0 ? y1 - 5 : y2 + BAR_FS + 3} textAnchor="middle" style={{ ...txt, fill: INK }}>{format(v)}</text>
                     )}
                     {where === "inside" && (
                       <text x={sg.x + sg.w / 2 + BAR_FS * 0.36} y={v >= 0 ? y2 - 6 : y1 + 6} textAnchor={v >= 0 ? "start" : "end"}
                         transform={`rotate(-90 ${sg.x + sg.w / 2 + BAR_FS * 0.36} ${v >= 0 ? y2 - 6 : y1 + 6})`}
-                        style={{ ...txt, fill: sg.hatched ? INK : inkOn(sg.color) }}>{format(v)}</text>
+                        style={{ ...txt, fill: segInk(sg) ?? INK }}>{format(v)}</text>
                     )}
                   </g>
                 );
@@ -479,33 +509,35 @@ export function MonthCombo({ months: every, series, layout = "parts", format = l
                 <text x={cx(i)} y={PT + PH + 12} textAnchor="end" transform={`rotate(-40 ${cx(i)} ${PT + PH + 12})`}
                   style={{ fontSize: TICK_FS, ...labelStyle }}>{m.label}</text>
               ) : monthShown(i) && (
-                <text x={cx(i)} y={PT + PH + (panel ? 14 : 17)} textAnchor="middle" style={{ fontSize: MONTH_FS, ...labelStyle }}>{m.label}</text>
+                <text x={inside(cx(i), textW(m.label, MONTH_FS))} y={PT + PH + (panel ? 14 : 17)} textAnchor="middle" style={{ fontSize: MONTH_FS, ...labelStyle }}>{m.label}</text>
               )}
             </g>
           );
         })}
-        <line x1={PL} y1={y0} x2={W - PR} y2={y0} stroke={INK} strokeWidth="1" />
+        <line shapeRendering="crispEdges" x1={PL} y1={y0} x2={W - PR} y2={y0} stroke={RULE} strokeWidth="1" />
         {showTarget && target && (
           <g>
-            <line x1={PL} y1={Y(target.value)} x2={W - PR} y2={Y(target.value)} stroke={INK} strokeWidth="1" strokeDasharray="5 4" opacity={0.7} />
-            <text x={W - PR - 2} y={Y(target.value) - 5} textAnchor="end" style={{ fontSize: 11, fill: INK, fontWeight: 600 }}>{target.label}</text>
+            <line shapeRendering="crispEdges" x1={PL} y1={Y(target.value)} x2={W - PR} y2={Y(target.value)} stroke={INK} strokeWidth="1" strokeDasharray="5 4" opacity={0.7} />
+            <text x={W - PR - 2} y={Y(target.value) - 5} textAnchor="end" style={{ fontSize: 12, fill: INK, fontWeight: 600 }}>{target.label}</text>
           </g>
         )}
         {hasLine && (
-          <g style={{ opacity: on ? 1 : 0, transition: "opacity 500ms ease 650ms" }}>
-            {segs.map((sg) => <line key={sg.key} x1={sg.x1} y1={sg.y1} x2={sg.x2} y2={sg.y2} stroke={lineCol} strokeWidth={2} strokeLinecap="round" />)}
+          <g>
+            {segs.map((sg) => <line key={sg.key} x1={sg.x1} y1={sg.y1} x2={sg.x2} y2={sg.y2} stroke={lineCol} strokeWidth={1.5} strokeLinecap="butt" />)}
             {points.map((p, i) => {
               if (!p) return null;
               const px = cx(i), py = Y(p.top), txt = pct(p.pct, dec), pw = pillW(p.pct);
-              // The month's % in a box just above its point, on top of its bar.
-              const by = py - 6 - PILL_H;
+              // The month's % in a box just above its point, on top of its bar; at either end of a
+              // narrow chart the box slides inward to stay whole (its point does not move).
+              const by = py - 6 - PILL_H, bx = inside(px, pw);
               return (
                 <g key={`l-${months[i].key}`}>
-                  <circle cx={px} cy={py} r={3.8} fill={CARD} stroke={lineCol} strokeWidth={2} />
+                  {/* A rate's point is a 6px square (a status is a round dot): white, a 1.5px ink edge. */}
+                  <rect shapeRendering="crispEdges" x={px - 3} y={py - 3} width={6} height={6} fill={CARD} stroke={lineCol} strokeWidth={1.5} />
                   {pillShown(i) && (
                     <g>
-                      <rect x={px - pw / 2} y={by} width={pw} height={PILL_H} rx={4} fill={CARD} stroke={lineCol} strokeOpacity={0.45} strokeWidth={0.8} />
-                      <text x={px} y={by + PILL_H - 4} textAnchor="middle" style={{ fontSize: TICK_FS, fontWeight: 700, fill: INK }}>{txt}</text>
+                      <rect shapeRendering="crispEdges" x={bx - pw / 2} y={by} width={pw} height={PILL_H} rx={2} fill={CARD} stroke={lineCol} strokeOpacity={0.45} strokeWidth={1} />
+                      <text x={bx} y={by + PILL_H - 4} textAnchor="middle" style={{ fontSize: TICK_FS, fontWeight: 600, fill: INK }}>{txt}</text>
                     </g>
                   )}
                 </g>
@@ -515,12 +547,12 @@ export function MonthCombo({ months: every, series, layout = "parts", format = l
         )}
       </svg>
       {!panel && (
-        <Readout k={hi ?? "idle"} dark>
+        <Readout k={hi ?? "idle"}>
           {a ? readoutOf(a) : (
             <span style={{ color: SUB }}>
-              bars from 0{layout === "parts" && k > 1 ? ", parts stacked" : layout === "alternatives" ? ", the larger behind" : ""}
+              Tap a month for its figures · bars from 0{layout === "parts" && k > 1 ? ", parts stacked" : layout === "alternatives" ? ", the larger behind" : ""}
               {hasLine && line ? ` · the line joins the bar tops; each point is labelled with ${line.label}` : ""}
-              {anySel ? " · shaded = months in your selection" : ""}
+              {someSel ? " · solid = months in your selection" : ""}
             </span>
           )}
         </Readout>

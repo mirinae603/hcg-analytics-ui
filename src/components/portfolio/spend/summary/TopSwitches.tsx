@@ -89,18 +89,18 @@ const sectionOf = (r: BrandSwitch) => `${KIND[r.kind].short}${r.estimated ? " ·
 
 function Tag({ r }: { r: BrandSwitch }) {
   return (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px]" style={{ color: SUB }}>
+    <span className="inline-flex items-center gap-1 whitespace-nowrap text-meta" style={{ color: SUB }}>
       <Swatch color={KIND[r.kind].accent} hatched={r.estimated} />{sectionOf(r)}
     </span>
   );
 }
 
-export function SwitchesTile({ rows, place, context, missing, onOpen, onInfo }: {
-  /** Already ranked. */
+export function SwitchesTile({ rows, place, missing, onOpen, onInfo }: {
+  /** Already ranked: most rupees lost first, never added across sections (the (i) says so). */
   rows: BrandSwitch[];
   place: Place;
-  context: string;
-  /** Why a section's list is not in the ranking yet (still loading, or failed), if one is not. */
+  /** Why a section's list is not in the ranking yet (still loading, or failed), if one is not: in
+   *  the accessible name in full, on the face as a short context (a panel context is ≤ 28 chars). */
   missing?: string | null;
   onOpen: () => void;
   onInfo: () => void;
@@ -111,11 +111,11 @@ export function SwitchesTile({ rows, place, context, missing, onOpen, onInfo }: 
     .map((k) => ({ key: k, label: KIND[k].short, color: KIND[k].accent }));
   const label = [
     `${title}, ranked by rupees lost, never added`,
-    ...rows.slice(0, SAID).map((r, i) => `${i + 1}. ${r.used} to ${r.suggested}, ${KIND[r.kind].short}, ${lakhs(r.loss)}`),
+    ...rows.slice(0, SAID).map((r, i) => `${i + 1}. ${r.used} to ${r.suggested}, ${KIND[r.kind].short}, ${lakhs(r.loss)}${r.share == null ? "" : `, ${pct(r.share, 1)} of its section's loss`}`),
     ...(missing ? [missing] : []),
   ].join(". ");
   return (
-    <ChartPanel id="switches" title={title} context={missing ?? context} accent={BRAND_COL} place={place}
+    <ChartPanel id="switches" title={title} context={missing ? "out of formulary left out" : undefined} accent={BRAND_COL} place={place}
       source={sourceOf(rows)} legend={legend} label={label} onOpen={onOpen} onInfo={onInfo}>
       <RankBars ariaLabel="Brand switches, most rupees lost first" format={lakhs} color={BRAND_COL}
         empty="No brand switch has a loss in this selection."
@@ -125,7 +125,9 @@ export function SwitchesTile({ rows, place, context, missing, onOpen, onInfo }: 
           sub: sectionOf(r),
           value: r.loss,
           valueLabel: lakhs(r.loss),
-          aside: r.share == null ? undefined : `${pct(r.share, 1)} of ${KIND[r.kind].short}`,
+          // The % is the switch's share of its own section's loss: the bar's colour, the legend and
+          // the row's sub-line name the section, the (i) says what the % is of (Say It Once).
+          aside: r.share == null ? undefined : pct(r.share, 1),
           color: KIND[r.kind].accent,
           hatched: r.estimated,
         }))} />
@@ -163,18 +165,18 @@ function SwitchTable({ rows, kind, caption }: { rows: BrandSwitch[]; kind?: Loss
         <thead>
           <tr>
             {head.map((h, i) => (
-              <th key={h} scope="col" className={`px-2 py-2 text-[10px] font-semibold uppercase whitespace-nowrap ${i < 2 || (!w && i === 2) ? "text-left" : "text-right"}`}
-                style={{ color: SUB, letterSpacing: ".06em", borderBottom: `1px solid ${RULE}` }}>{h}</th>
+              <th key={h} scope="col" className={`px-2 py-2 text-meta font-semibold whitespace-nowrap ${i < 2 || (!w && i === 2) ? "text-left" : "text-right"}`}
+                style={{ color: SUB, borderBottom: `1px solid ${RULE}` }}>{h}</th>
             ))}
           </tr>
         </thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={r.key} style={{ color: INK }}>
-              <td className="px-2 py-[7px] align-top text-[11px]" style={{ color: SUB, borderBottom: `1px solid ${LINE}` }}>{i + 1}</td>
+              <td className="px-2 py-[7px] align-top text-meta" style={{ color: SUB, borderBottom: `1px solid ${LINE}` }}>{i + 1}</td>
               <td className="px-2 py-[7px] align-top" style={{ borderBottom: `1px solid ${LINE}`, maxWidth: 320 }}>
                 <span className="block font-semibold truncate" title={r.used}>{r.used}</span>
-                <span className="block truncate text-[11px]" style={{ color: SUB }} title={r.suggested}>→ {r.suggested}</span>
+                <span className="block truncate text-meta" style={{ color: SUB }} title={r.suggested}>→ {r.suggested}</span>
               </td>
               {w ? (
                 <>
@@ -185,7 +187,7 @@ function SwitchTable({ rows, kind, caption }: { rows: BrandSwitch[]; kind?: Loss
               ) : (
                 <td className="px-2 py-[7px] align-top" style={{ borderBottom: `1px solid ${LINE}` }}><Tag r={r} /></td>
               )}
-              <td className={`${td} font-bold`} style={{ borderBottom: `1px solid ${LINE}` }}>{rupeesExact(r.loss)}</td>
+              <td className={`${td} font-semibold`} style={{ borderBottom: `1px solid ${LINE}` }}>{rupeesExact(r.loss)}</td>
               <td className={td} style={{ borderBottom: `1px solid ${LINE}` }}>{pct(r.pct, 2)}</td>
               <td className={td} style={{ borderBottom: `1px solid ${LINE}` }}>{pct(r.share, 1)}</td>
             </tr>
@@ -237,6 +239,7 @@ export function SwitchesDrawer({ lists, ranked, meta, filters, scope, asOf, open
               "Each section's top ten brands by loss, as its overview ranks them (HCG's 'Top 10 materials list contribution in margin missed'), put in one list by rupees lost.",
               "Scheme: the loss is the spend above the suggested brand's for scheme (GOV) patients. Cash & TPA: the margin the suggested brand would have added for cash and TPA patients. Out of formulary: the margin the brand HCG suggests would have added on the units bought (HCG's purchase method); marked estimated where the suggestion is the app's own match.",
               "The lists measure different things for different patients, so they are ranked together and never added.",
+              "The % beside each switch is its share of its own section's loss (the bar's colour names the section).",
             ]} />
           ),
         },

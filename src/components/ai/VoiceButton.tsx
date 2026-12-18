@@ -196,8 +196,8 @@ export default function VoiceButton({ onText, onError, onActiveChange }: {
             <span className="hidden sm:inline" style={{ color: T.mut }}>· Esc to cancel</span>
           </span>
           <button onClick={stop} title="Stop and turn it into text" aria-label="Stop recording and turn it into text"
-            className="ai-send w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0"
-            style={{ background: T.bad, color: "#fff" }}>
+            className="ai-send w-8 h-8 rounded-control flex items-center justify-center flex-shrink-0"
+            style={{ background: T.bad, color: T.surface }}>
             <TbPlayerStopFilled size={12} />
           </button>
         </span>
@@ -213,7 +213,7 @@ export default function VoiceButton({ onText, onError, onActiveChange }: {
         title={sending ? "Turning your question into text…" : "Speak your question (up to a minute). The words appear here for you to check before sending."}
         aria-label={sending ? "Turning your question into text" : "Speak your question"}
         className="ai-c-icon w-8 h-8 flex items-center justify-center flex-shrink-0 disabled:opacity-60"
-        style={{ borderRadius: 999, color: T.ink2 }}>
+        style={{ borderRadius: T.r, color: T.ink2 }}>
         {sending ? <TbLoader2 size={16} className="animate-spin" /> : <TbMicrophone size={16} />}
       </button>
     </>

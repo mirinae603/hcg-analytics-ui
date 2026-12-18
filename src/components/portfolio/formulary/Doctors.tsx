@@ -5,7 +5,7 @@
 // On the quantity view every amount (and so the order and the shares) counts units sold; the
 // item drill keeps both Value and Units.
 import React, { useCallback, useState } from "react";
-import dynamic from "next/dynamic";
+import KpiTable from "@/components/portfolio/LazyKpiTable";
 import type { Col } from "@/lib/kpiRegistry";
 import { Card, Head, SUB } from "@/components/portfolio/ledger/kit";
 import { Pills, SlideOver } from "./parts";
@@ -13,7 +13,6 @@ import { measureFor, perBasis } from "./measure";
 import { effectiveMethod, filterParams, type Filters } from "./api";
 import { SHARES_NOTE } from "../table/query";
 
-const KpiTable = dynamic(() => import("../KpiTable"), { ssr: false, loading: () => <div className="p-6">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-10 rounded-lg bg-gray-50 animate-pulse mb-2" />)}</div> });
 
 // Every amount is on the basis, so on quantity the columns say "units sold" (in the CSV too).
 const DOCTOR_COLS = perBasis((m): Col[] => {
@@ -42,7 +41,7 @@ const DOCTOR_ITEM_COLS: Col[] = [
   { field: "generic_name", label: "Generic" },
   { field: "manufacturer", label: "Manufacturer" },
   { field: "formulary_class", label: "Class" },
-  { field: "cost", label: "Value", kind: "inr" },
+  { field: "cost", label: "Value", kind: "lakhs" },
   { field: "qty", label: "Units", kind: "num" },
   { field: "lines", label: "Lines", kind: "num" },
 ];
@@ -64,9 +63,10 @@ export default function Doctors({ filters, plant }: { filters: Filters; plant: s
 
   return (
     <>
-      <Card delay={80}>
+      <Card>
         <Head label={`Doctors by out-of-formulary ${m.noun}`}
-          note={`${m.units ? "Units sold (tablets, vials and bottles added together)" : "Drug spend"} per treating doctor for the selected filters, most out-of-formulary ${m.noun} first. Compliance = Formulary ÷ (Formulary + Out of formulary) for that doctor (${effectiveMethod(filters) === "mean" ? "mean of onco & non-onco" : "pooled"}${m.units ? ", on quantity" : ""}); non formulary is outside the ratio but inside ${m.units ? "Total units sold" : "Total consumption"}. The Total row adds every matching doctor, not just this page. ${SHARES_NOTE} Click a doctor to see the items behind it.`}
+          note="Open a doctor to see the items behind the figures."
+          about={`${m.units ? "Units sold (tablets, vials and bottles added together)" : "Drug spend"} per treating doctor for the selected filters, most out-of-formulary ${m.noun} first. Compliance = Formulary ÷ (Formulary + Out of formulary) for that doctor (${effectiveMethod(filters) === "mean" ? "mean of onco & non-onco" : "pooled"}${m.units ? ", on quantity" : ""}); non formulary is outside the ratio but inside ${m.units ? "Total units sold" : "Total consumption"}. The Total row adds every matching doctor, not just this page. ${SHARES_NOTE}`}
           badge="drugs only · consumables excluded" />
         <KpiTable key={basis} kpiKey="formulary-doctors" endpoint="/formulary/doctors" plant={plant} columns={DOCTOR_COLS[basis]} extraParams={params}
           onRowClick={(r: DoctorRow) => { setDoc(r); setGroup("B"); setOpen(true); }} />
@@ -80,7 +80,7 @@ export default function Doctors({ filters, plant }: { filters: Filters; plant: s
             <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
               <Pills value={group} onChange={setGroup}
                 options={[{ key: "B", label: "Out of formulary" }, { key: "C", label: "Non formulary" }]} />
-              <span className="text-[11.5px]" style={{ color: SUB }}>
+              <span className="text-meta" style={{ color: SUB }}>
                 same month, material type and payer as the page{filters.type !== "ALL" ? " · IP + OP together (this list is not split by patient type)" : ""}
               </span>
             </div>

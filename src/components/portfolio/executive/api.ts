@@ -10,10 +10,9 @@
 // is what its figures follow. A section without the month asked for, or not built, sends null (and a note says
 // why): a null prints "—", never 0. Insights and actions are the server's fixed rules over the
 // same figures, with exact numbers, so they read the same with or without the AI key.
-import { useEffect, useState } from "react";
-import { ApiError } from "@/utils/api";
+import { useCallback, useEffect, useState } from "react";
 import { basisParam, type Basis } from "@/context/BasisContext";
-import { cachedFetch, toQuery } from "@/components/portfolio/formulary/api";
+import { cachedFetch, loadErrorOf, toQuery, type LoadError } from "@/components/portfolio/formulary/api";
 
 export type PatientType = "ALL" | "IP" | "OP";
 /** Material type. Consumables have no formulary compliance: those figures come back null. */
@@ -176,33 +175,34 @@ export function overviewParams(plant: string, f: Filters, basis: Basis): Record<
 // ─────────────────────────────────────────────────────────────────────────────
 // Fetching
 // ─────────────────────────────────────────────────────────────────────────────
-/** Why a request failed: the HTTP status when there was one (503 = a table is not built, 404 =
- *  a hospital the server does not know, 400 = a filter value it refuses) and the reason. */
-export type LoadError = { status: number | null; message: string };
-export type Loaded<T> = { data: T | null; error: LoadError | null; loading: boolean };
-
-const loadError = (e: unknown): LoadError => ({
-  status: e instanceof ApiError ? e.status : null,
-  message: e instanceof Error && e.message ? e.message : "The request failed.",
-});
+/** Why a request failed (formulary/api LoadError, the dashboards' one shape): the HTTP status
+ *  when there was one (503 = a table is not built, 404 = a hospital the server does not know, 400 =
+ *  a filter value it refuses) and the reason. */
+export type { LoadError };
+export type Loaded<T> = { data: T | null; error: LoadError | null; loading: boolean; retry: () => void };
 
 // Answers are cached per request for the life of the page: switching a filter back is instant.
 // A failure is dropped from the cache (cachedFetch), so a retry asks again.
 const cache = new Map<string, Promise<ExecOverview>>();
-const getOverview = (query: string) => cachedFetch(cache, `/executive/overview?${query}`);
+/** The overview for a query, from the page's cache: Home reads its four cards' figures through it,
+ *  so opening the Executive overview after Home asks nothing new. */
+export const getOverview = (query: string) => cachedFetch(cache, `/executive/overview?${query}`);
 
 /** The overview for `params`. Keeps the previous answer on screen while the next one loads, and
- *  keeps a failure's status so the page can say which failure it is. */
+ *  keeps a failure's status so the page can say which failure it is; `retry` asks again (a failure
+ *  is not cached). */
 export function useExecOverview(params: Record<string, string>): Loaded<ExecOverview> {
   const query = toQuery(params);
-  const [state, setState] = useState<Loaded<ExecOverview>>({ data: null, error: null, loading: true });
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<Omit<Loaded<ExecOverview>, "retry">>({ data: null, error: null, loading: true });
   useEffect(() => {
     let dead = false;
     setState((s) => ({ ...s, loading: true, error: null }));
     getOverview(query)
       .then((d) => { if (!dead) setState({ data: d, error: null, loading: false }); })
-      .catch((e) => { if (!dead) setState({ data: null, error: loadError(e), loading: false }); });
+      .catch((e) => { if (!dead) setState({ data: null, error: loadErrorOf(e), loading: false }); });
     return () => { dead = true; };
-  }, [query]);
-  return state;
+  }, [query, attempt]);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  return { ...state, retry };
 }

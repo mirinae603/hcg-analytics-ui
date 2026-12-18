@@ -53,7 +53,7 @@ export function DoctorsTile({ d, meta, filters, plant, scope, place, onOpen }: {
 
   return (
     <>
-      <ChartPanel id="doctors" title={title} context={page ? `of ${num(page.total)} doctors · ${scope.when}` : scope.context}
+      <ChartPanel id="doctors" title={title} context={page ? `of ${num(page.total)} doctors` : undefined}
         accent={DOCTOR_COL} place={place} label={label} onOpen={() => dr.show("top")} onInfo={() => dr.show("method")}>
         <RankBars rows={rows} format={lakhs} color={DOCTOR_COL} ariaLabel={`${title}, ${scope.context}`}
           empty={error ? `Couldn't load the doctors: ${error}` : page ? none : "Loading the doctors…"} />

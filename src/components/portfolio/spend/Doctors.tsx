@@ -6,16 +6,16 @@
 // The table's footer carries the column totals (the API's `sums`), and the header states the
 // total the "Share of total" column divides by.
 import React, { useCallback, useState } from "react";
-import dynamic from "next/dynamic";
+import KpiTable from "@/components/portfolio/LazyKpiTable";
 import type { Col } from "@/lib/kpiRegistry";
 import { Card, Head } from "@/components/portfolio/ledger/kit";
-import { inr } from "@/lib/kpiFormat";
+import { lakhs } from "@/components/portfolio/ledger/format";
 import { SlideOver } from "../formulary/parts";
-import { sectionParams, useTableSums, type Filters, type PatientSection } from "./api";
+import { sectionParams, type Filters, type PatientSection } from "./api";
+import { useTableSums } from "../formulary/api";
 import { brandCols } from "./Items";
 import { SHARES_NOTE } from "../table/query";
 
-const KpiTable = dynamic(() => import("../KpiTable"), { ssr: false, loading: () => <div className="p-6">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-10 rounded-lg bg-gray-50 animate-pulse mb-2" />)}</div> });
 
 const schemeCols = (suggested: string): Col[] => [
   { field: "doctor_name", label: "Doctor" },
@@ -23,9 +23,9 @@ const schemeCols = (suggested: string): Col[] => [
   { field: "hospital_name", label: "Hospital" },
   { field: "brands", label: "Brands", kind: "num" },
   { field: "qty", label: "Qty", kind: "num" },
-  { field: "used_value", label: "Spent", kind: "inr" },
-  { field: "suggested_value", label: `With ${suggested}`, kind: "inr" },
-  { field: "saving_missed", label: "Saving missed", kind: "inr" },
+  { field: "used_value", label: "Spent", kind: "lakhs" },
+  { field: "suggested_value", label: `With ${suggested}`, kind: "lakhs" },
+  { field: "saving_missed", label: "Saving missed", kind: "lakhs" },
   { field: "saving_pct", label: "% missed", kind: "pct2" },
   { field: "share_pct", label: "Share of total", kind: "pct2" },
   { field: "lines", label: "Lines", kind: "num" },
@@ -38,9 +38,9 @@ const CASH_COLS: Col[] = [
   { field: "brands", label: "Brands", kind: "num" },
   { field: "cash_qty", label: "Cash + TPA qty", kind: "num" },
   { field: "qty", label: "Qty counted", kind: "num" },
-  { field: "actual_margin", label: "Margin earned", kind: "inr" },
-  { field: "potential_margin", label: "Margin possible", kind: "inr" },
-  { field: "margin_loss", label: "Margin missed", kind: "inr" },
+  { field: "actual_margin", label: "Margin earned", kind: "lakhs" },
+  { field: "potential_margin", label: "Margin possible", kind: "lakhs" },
+  { field: "margin_loss", label: "Margin missed", kind: "lakhs" },
   { field: "loss_pct", label: "% missed", kind: "pct2" },
   { field: "share_pct", label: "Share of total", kind: "pct2" },
   { field: "lines", label: "Lines", kind: "num" },
@@ -67,10 +67,11 @@ export default function Doctors({ section, filters, plant }: { section: PatientS
 
   return (
     <>
-      <Card delay={80}>
+      <Card>
         <Head label={section === "cash" ? "Doctors by margin missed" : "Doctors by saving missed on scheme patients"}
-          note={`${NOTE[section]} ${SHARES_NOTE}`}
-          badge={`${section === "cash" ? "cash + TPA" : "scheme patients"} · list prices${total != null ? ` · ${inr(total)} ${section === "cash" ? "margin" : "saving"} missed in total` : ""}`} />
+          note="Open a doctor to see the brands behind the figures."
+          about={`${NOTE[section]} ${SHARES_NOTE}`}
+          badge={`${section === "cash" ? "cash + TPA" : "scheme patients"} · list prices${total != null ? ` · ${lakhs(total)} ${section === "cash" ? "margin" : "saving"} missed in total` : ""}`} />
         <KpiTable key={section} kpiKey={`spend-${section}-doctors`} endpoint={`${base}/doctors`} plant={plant}
           columns={doctorCols(section)} extraParams={params}
           onRowClick={(r: DoctorRow) => { setDoc(r); setOpen(true); }} />

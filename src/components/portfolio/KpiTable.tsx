@@ -4,12 +4,25 @@
 // (Month, Hospital, Category, Class, Manufacturer, Payer …, each value with its row count) —
 // and an export of exactly the rows those filters and the search match, all of them, in a file
 // named after them. The request and answer shapes live in table/query.ts.
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+//
+// It wears HCG's table look (lib/muiTheme, DESIGN.md "Table"): Figtree, a sentence-case head on
+// the ledger well, 40px rows, tabular figures, a total row on the selected wash; its own frame
+// unless it sits inside a Card. A money column names its unit once in its header and prints every
+// figure in it: "(₹ L)" on the Compliance Dashboard (kind "lakhs"), else from its largest value on
+// the page ("Spend (₹ Cr)"). Only rows that open
+// something look clickable, and their first cell is a real button, so the keyboard reaches them.
+// A failed load is the app's error Notice with Try again; no rows is a Notice that says what to do.
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { MaterialReactTable, useMaterialReactTable, type MRT_ColumnDef, type MRT_PaginationState, type MRT_SortingState } from "material-react-table";
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, IconButton, InputAdornment, Snackbar, TextField } from "@mui/material";
 import { Close, Download, Search } from "@mui/icons-material";
+import { TbArrowUpRight } from "react-icons/tb";
 import { Col } from "@/lib/kpiRegistry";
 import { fmt, num } from "@/lib/kpiFormat";
+import { LAKH_SCALE, columnScale, fmtInScale, headerWithUnit, lakhFigure, type Scale } from "@/lib/money";
+import { MRT_THEME, TABLE_SX } from "@/lib/muiTheme";
+import { EmptyState, ErrorState } from "@/components/hcg/Notice";
+import { InCardContext } from "./ledger/kit";
 import FacetBar from "./table/FacetBar";
 import { CONFIRM_ROWS, EXCEL_MAX_ROWS, ExportError, estimateBytes, exportAll } from "./table/exportCsv";
 import {
@@ -34,15 +47,28 @@ function scopeParams(plant?: string, category?: string, extra?: Record<string, s
   return p;
 }
 
-export default function KpiTable({ kpiKey, plant, columns, endpoint, category, extraParams, onRowClick }: {
+/** The text a cell prints: a lakhs column as its chart prints the figure, another money column in
+ *  its scale, anything else in its kind's format. */
+const cellText = (v: unknown, c: Col, scale: Scale | undefined) =>
+  (c.kind === "lakhs" ? lakhFigure(Number(v)) : scale ? fmtInScale(Number(v), scale) : fmt(v, c.kind));
+
+export default function KpiTable({ kpiKey, plant, columns, endpoint, category, extraParams, csvNote, onRowClick, isRowClickable }: {
   kpiKey: string;
   plant?: string;
   columns: Col[];
   endpoint?: string;
   category?: string;
   extraParams?: Record<string, string>;
+  /** A line the Export writes above the header row (what one row is); none when absent. */
+  csvNote?: string | null;
   onRowClick?(row: Row): void;
+  /** Which rows open something (every row when onRowClick is set and this is not). */
+  isRowClickable?(row: Row): boolean;
 }) {
+  const inCard = useContext(InCardContext);
+  const clickable = (row: Row) => !!onRowClick && (isRowClickable ? isRowClickable(row) : true);
+  // Try again asks once more for the same page.
+  const [attempt, setAttempt] = useState(0);
   // `endpoint` overrides the default `/kpi/{kpiKey}/table` URL — needed for KPIs whose
   // backend route doesn't follow the generic nested-table naming convention (e.g.
   // /kpi/vendor-volume-vs-margin-table is a flat route, not /kpi/vendor-volume-vs-margin/table).
@@ -54,7 +80,7 @@ export default function KpiTable({ kpiKey, plant, columns, endpoint, category, e
   // endpoint sends no `sums` gets no footer, exactly as before.
   const [sums, setSums] = useState<Record<string, number> | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ status: number | null; message: string | null } | null>(null);
   const [pagination, setPagination] = useState<MRT_PaginationState>({ pageIndex: 0, pageSize: 15 });
   const [sorting, setSorting] = useState<MRT_SortingState>([]);
   const [globalFilter, setGlobalFilter] = useState("");
@@ -114,14 +140,14 @@ export default function KpiTable({ kpiKey, plant, columns, endpoint, category, e
       .catch((e: unknown) => {
         if (isAbort(e)) return;
         // A 4xx says what was wrong with the request (an unknown filter names the ones offered).
-        setError(e instanceof TableError && e.status < 500 ? `Error loading data: ${e.message}` : "Error loading data");
+        setError({ status: e instanceof TableError ? e.status : null, message: e instanceof Error ? e.message : null });
         setRows([]); setSums(null); setIsLoading(false);
       });
     return () => ctrl.abort();
     // `filterSig` carries every filter param (plant, category, extraParams, facets, search):
     // leaving any of them out let the chart and gauge above the table move to a new filter
     // while the table underneath silently kept showing the old one.
-  }, [filterSig, pagination.pageIndex, pagination.pageSize, sorting]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [filterSig, pagination.pageIndex, pagination.pageSize, sorting, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The values of one facet narrowed to `text`, for a facet with more values than it lists.
   const searchValues = useCallback(async (field: string, text: string, signal: AbortSignal) => {
@@ -144,7 +170,7 @@ export default function KpiTable({ kpiKey, plant, columns, endpoint, category, e
     setExporting({ done: 0, total: rowCount });
     try {
       await exportAll({
-        base, params: [...filters, ...sortParams], columns, signal: ctrl.signal,
+        base, params: [...filters, ...sortParams], columns, note: csvNote, signal: ctrl.signal,
         fileName: exportFileName(kpiKey, namedScope(opts?.scope ?? null, scope), opts?.facets ?? [], selection, globalFilter, localDate()),
         onProgress: (done, total) => setExporting({ done, total }),
       });
@@ -169,35 +195,49 @@ export default function KpiTable({ kpiKey, plant, columns, endpoint, category, e
   // column's format. Columns the server did not sum (rates, names) stay blank: a total is
   // never made up here.
   const footer = !!sums && rowCount > 0 && columns.some((c) => isNum(sums?.[c.field]));
+  // One unit per money column: lakhs on the dashboards, else from its largest figure on the page.
+  const scales = useMemo(() => Object.fromEntries(columns.filter((c) => c.kind === "inr" || c.kind === "lakhs")
+    .map((c) => [c.field, c.kind === "lakhs" ? LAKH_SCALE : columnScale(rows.map((r) => r[c.field]))])) as Record<string, Scale>, [columns, rows]);
   const cols = useMemo<MRT_ColumnDef<Row>[]>(
     () => columns.map((c, i) => {
       const align = c.kind && c.kind !== "text" && c.kind !== "date" ? "right" : "left";
       const v = sums?.[c.field];
+      const scale = scales[c.field];
       return {
-        accessorKey: c.field, header: c.label,
+        accessorKey: c.field, header: scale ? headerWithUnit(c.label, scale) : c.label,
         muiTableHeadCellProps: { align },
         muiTableBodyCellProps: { align },
-        Cell: ({ cell }) => fmt(cell.getValue(), c.kind),
+        Cell: ({ cell, row }) => {
+          const text = cellText(cell.getValue(), c, scale);
+          // The first cell of a row that opens something is its button.
+          if (i !== 0 || !onRowClick || !clickable(row.original)) return text;
+          return (
+            <button type="button" onClick={(e) => { e.stopPropagation(); onRowClick(row.original); }} aria-label={`${text}. Opens details`}
+              className="inline-flex items-center gap-1 rounded-mark text-left font-semibold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+              {text}<TbArrowUpRight size={14} aria-hidden="true" className="flex-shrink-0 text-sub" />
+            </button>
+          );
+        },
         ...(footer ? {
-          muiTableFooterCellProps: { align, sx: { fontWeight: 700, whiteSpace: "nowrap" } },
+          muiTableFooterCellProps: { align },
           Footer: () => (i === 0
             ? <span title={`Sum over all ${num(rowCount)} matching rows, not just this page`}>
-                Total · {num(rowCount)} rows{isNum(v) ? ` · ${fmt(v, c.kind)}` : ""}
+                Total · {num(rowCount)} rows{isNum(v) ? ` · ${cellText(v, c, scale)}` : ""}
               </span>
-            : isNum(v) ? fmt(v, c.kind) : ""),
+            : isNum(v) ? cellText(v, c, scale) : ""),
         } : {}),
       };
-    }), [columns, sums, footer, rowCount]);
+    }), [columns, sums, footer, rowCount, scales, onRowClick, isRowClickable]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const table = useMaterialReactTable<Row>({
     columns: cols, data: rows,
     manualPagination: true, manualSorting: true, manualFiltering: true,
     rowCount,
-    state: { pagination, sorting, globalFilter, isLoading, showAlertBanner: !!error },
+    state: { pagination, sorting, globalFilter, isLoading },
     onPaginationChange: setPagination, onSortingChange: setSorting, onGlobalFilterChange: setGlobalFilter,
     enableColumnFilters: false, enableDensityToggle: false, enableHiding: false, enableFullScreenToggle: false,
-    muiToolbarAlertBannerProps: error ? { color: "error", children: error } : undefined,
     initialState: { showGlobalFilter: true },
+    mrtTheme: MRT_THEME,
     // material-react-table 3.2 builds its search box with `inputProps`/`InputProps`, which
     // MUI 9's TextField no longer accepts: they fell through to a <div> (the React console
     // error) and the search icon and clear button never showed. We hide the built-in box and
@@ -226,11 +266,11 @@ export default function KpiTable({ kpiKey, plant, columns, endpoint, category, e
         {exporting ? (
           <Box role="status" sx={{ display: "flex", alignItems: "center", gap: 0.5, fontSize: 13, color: "text.secondary", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
             Exporting {num(exporting.done)} / {num(exporting.total)}
-            <Button size="small" onClick={() => exportCtrl.current?.abort()} sx={{ textTransform: "none", minWidth: 0 }}>Cancel</Button>
+            <Button size="small" variant="text" onClick={() => exportCtrl.current?.abort()}>Cancel</Button>
           </Box>
         ) : (
           <Button onClick={startExport} disabled={isLoading || !!error || rowCount === 0} startIcon={<Download />}
-            variant="outlined" size="small" sx={{ textTransform: "none", whiteSpace: "nowrap" }}
+            variant="outlined" size="small" sx={{ whiteSpace: "nowrap" }}
             title="A CSV of every row the filters and search match, with the columns on screen">
             Export {num(rowCount)} {rowCount === 1 ? "row" : "rows"}
           </Button>
@@ -240,10 +280,20 @@ export default function KpiTable({ kpiKey, plant, columns, endpoint, category, e
     renderTopToolbarCustomActions: () => (opts?.facets.length
       ? <FacetBar facets={opts.facets} selected={selection} onChange={setSelection} searchValues={searchValues} />
       : null),
-    muiTableBodyRowProps: onRowClick
-      ? ({ row }) => ({ onClick: () => onRowClick(row.original), sx: { cursor: "pointer" } })
-      : undefined,
-    muiTablePaperProps: { elevation: 0, sx: { borderRadius: "14px", border: "1px solid #eaecf2" } },
+    renderEmptyRowsFallback: () => (
+      <div className="p-3 text-left">
+        {error
+          ? <ErrorState what="this table" status={error.status} message={error.message} onRetry={() => setAttempt((n) => n + 1)} />
+          : <EmptyState title="No rows match">Clear the table&apos;s filters or the search to see more.</EmptyState>}
+      </div>
+    ),
+    muiTableHeadCellProps: { sx: TABLE_SX.head },
+    muiTableBodyCellProps: { sx: TABLE_SX.body },
+    muiTableFooterCellProps: { sx: TABLE_SX.footer },
+    muiTableBodyRowProps: ({ row }) => (clickable(row.original)
+      ? { onClick: () => onRowClick?.(row.original), sx: TABLE_SX.clickableRow }
+      : {}),
+    muiTablePaperProps: { elevation: 0, sx: inCard ? TABLE_SX.bare : TABLE_SX.frame },
   });
 
   return (
@@ -260,8 +310,8 @@ export default function KpiTable({ kpiKey, plant, columns, endpoint, category, e
           </DialogContentText>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setConfirmBig(false)} sx={{ textTransform: "none" }}>Cancel</Button>
-          <Button onClick={() => void runExport()} variant="contained" disableElevation sx={{ textTransform: "none" }}>Export</Button>
+          <Button onClick={() => setConfirmBig(false)} variant="text">Cancel</Button>
+          <Button onClick={() => void runExport()} variant="contained">Export</Button>
         </DialogActions>
       </Dialog>
       <Snackbar open={!!notice} autoHideDuration={8000} onClose={() => setNotice(null)} anchorOrigin={{ vertical: "bottom", horizontal: "left" }}>

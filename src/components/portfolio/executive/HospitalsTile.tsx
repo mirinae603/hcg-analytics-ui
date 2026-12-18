@@ -27,8 +27,9 @@ import DetailDrawer, { DrawerSection, useDrawer, type DrawerCtl } from "@/compon
 import { SUB } from "@/components/portfolio/ledger/kit";
 import { WITHIN_PTS } from "@/components/portfolio/ledger/status";
 import { pct, rupeesExact } from "@/components/portfolio/ledger/format";
-import { HOSPITAL_COL, HowBuilt, ITEM_COL, MISSED_PARTS, MethodText, QUANTITY, QUANTITY_LC, RUPEES_ONLY, Segmented, filterChips, inLakhs, missedNote, missedOf, pctBare, type ExecCtx } from "./shared";
-import { STATUS_MARK, STATUS_KEY, UnitsMethod, UnitsView, field, unitRows, type UnitCol } from "./UnitsView";
+import Segmented from "@/components/hcg/Segmented";
+import { HOSPITAL_COL, HowBuilt, ITEM_COL, MISSED_PARTS, MethodText, QUANTITY, QUANTITY_LC, RUPEES_ONLY, filterChips, inLakhs, missedNote, missedOf, pctBare, type ExecCtx } from "./shared";
+import { STATUS_MARK, UnitsMethod, UnitsView, field, unitRows, type UnitCol } from "./UnitsView";
 import { MIX_PARTS, MixMethod, MixView } from "./MixView";
 import { BudgetMethod, BudgetView } from "./BudgetView";
 import { ENDS, END_WORD, TopMethod, TopView, listEmpty, listFormat, listName, onOf, signedOf, topRows, type End } from "./TopView";
@@ -39,38 +40,35 @@ const TITLE = "Hospitals side by side";
 type View = "units" | "items";
 const VIEWS: { key: View; label: string }[] = [{ key: "units", label: "Hospitals" }, { key: "items", label: "Items" }];
 
-/** The face's columns: the split's three shares (each keyed to its part of the bar under the
- *  names), compliance in its status, margin % and the total missed. Each header gives its unit
- *  on a second line, so the figures print bare and the header sets the width: six columns in
- *  ~240px at 11px, which leaves the names ~105px on a 1280px screen and ~160px at 1440px. */
+/** The face's columns: compliance in its status, margin % and the total missed. The mix is the
+ *  split bar under each name (formulary, out of formulary, non-formulary), so its three shares are
+ *  not printed again beside it (The Say It Once Rule, 14-12-2026); the Every unit tab and the
+ *  drawer's table have them as figures. Each header gives its unit on a second line, so the figures
+ *  print bare and the header sets the width. */
 function faceColumns(c: ExecCtx): UnitCol[] {
-  const of = c.units ? "of units sold" : "of drug cost";
   const statuses = c.d.units.some((u) => u.status != null);
-  const share = (p: (typeof MIX_PARTS)[number], label: string, width: number): UnitCol => ({
-    key: p.key, get: field(p.key), label, sub: "%", title: `${p.label}'s share ${of}, %`, format: (v) => pctBare(v), exact: (v) => pct(v), unit: "%",
-    good: null, width, swatch: { color: p.color, hatched: "hatched" in p ? p.hatched : undefined },
-  });
   return [
-    share(MIX_PARTS[0], "Form.", 40),
-    share(MIX_PARTS[1], "OOF", 30),
-    share(MIX_PARTS[2], "Non-F.", 40),
     {
-      key: "compliance_pct", get: field("compliance_pct"), label: "Compl.", sub: "%", format: (v) => pctBare(v), exact: (v) => pct(v), unit: "%", good: null, toneOnly: true, width: 44,
+      key: "compliance_pct", get: field("compliance_pct"), label: "Compl.", sub: "%", format: (v) => pctBare(v), exact: (v) => pct(v), unit: "%", good: null, toneOnly: true, width: 50,
       title: `Formulary compliance, ${c.units ? "on quantity (units sold)" : "on drug cost"}, %${statuses ? `: ✓ met budget, ~ within ${WITHIN_PTS} pts, ✕ below, tinted in its status colour` : ""}`,
     },
-    { key: "margin_pct", get: field("margin_pct"), label: "Margin", sub: "%", title: "Margin % (margin ÷ MRP)", format: (v) => pctBare(v), exact: (v) => pct(v), unit: "%", good: null, width: 43 },
+    { key: "margin_pct", get: field("margin_pct"), label: "Margin", sub: "%", title: "Margin % (margin ÷ MRP)", format: (v) => pctBare(v), exact: (v) => pct(v), unit: "%", good: null, width: 50 },
     {
-      key: "missed", get: missedOf, note: missedNote, label: "Missed", sub: "₹ L", format: inLakhs, exact: rupeesExact, unit: "₹", good: null, width: 44,
+      key: "missed", get: missedOf, note: missedNote, label: "Missed", sub: "₹ L", format: inLakhs, exact: rupeesExact, unit: "₹", good: null, width: 50,
       title: `Total missed, ₹ in lakhs: ${MISSED_PARTS.map((p) => p.label.toLowerCase()).join(" + ")}, as the Total missed tile${c.units ? ` (${RUPEES_ONLY})` : ""}`,
     },
   ];
 }
 
+/** A status in one word, for the key beside the switch ("✓ met · ~ within · ✕ below"): the (i) and
+ *  the drawer say against what. */
+const STATUS_WORD = { met: "met", within: "within", below: "below" } as const;
+
 /** What the compliance tints mean, in words beside the switch: the statuses this selection has,
  *  or why compliance is not judged against a budget. */
 function statusNote(c: ExecCtx): string | null {
   const seen = (["met", "within", "below"] as const).filter((st) => c.d.units.some((u) => u.status === st));
-  if (seen.length) return seen.map((st) => `${STATUS_MARK[st]} ${STATUS_KEY[st].toLowerCase()}`).join(" · ");
+  if (seen.length) return seen.map((st) => `${STATUS_MARK[st]} ${STATUS_WORD[st]}`).join(" · ");
   if (c.units) return `No budget on ${QUANTITY_LC}`;
   if (!c.judged) return "No budget under these filters";
   return null;
@@ -85,7 +83,8 @@ export function HospitalsTile({ c, place }: { c: ExecCtx; place: Place }) {
   const items = topRows(c, end, "items");
   const note = statusNote(c);
   const title = units ? TITLE : `${END_WORD[end]} 10 items`;
-  const context = units ? `every unit · ${c.when}` : `by ${onOf(c, end)}${end === "bottom" && c.units ? ` · ${RUPEES_ONLY}` : ""} · ${c.where}`;
+  // The filter strip already names the hospital and the month (The Say It Once Rule).
+  const context = units ? undefined : `by ${onOf(c, end)}${end === "bottom" && c.units ? ` · ${RUPEES_ONLY}` : ""}`;
   const label = units
     ? `${TITLE}, every unit, ${c.when}: ${c.d.units.length} units, each with its formulary, out-of-formulary and non-formulary shares, compliance, margin % and total missed. Select a row to show that hospital.`
     : `${listName(c, end, "items")}, ${c.context}: ${items.map((r) => `${r.label} ${r.valueLabel}`).join(", ")}`;
@@ -94,10 +93,11 @@ export function HospitalsTile({ c, place }: { c: ExecCtx; place: Place }) {
       <ChartPanel id="hospitals" title={title} context={context} accent={units ? HOSPITAL_COL : ITEM_COL} place={place}
         label={label} interactive onOpen={() => dr.show(units ? "units" : "top")} onInfo={() => dr.show("method")}>
         <div className="flex flex-col h-full min-h-0">
-          <div className="flex items-center gap-1.5 mb-1 flex-shrink-0 min-w-0">
-            <Segmented label="Show" value={view} options={VIEWS} onChange={setView} />
-            {!units && <Segmented label="Top or bottom 10 items" value={end} options={ENDS} onChange={setEnd} />}
-            {units && note && <span className="ml-auto min-w-0 truncate text-[11px]" style={{ color: SUB }} title={note}>{note}</span>}
+          {/* The status key wraps under the switch when the panel is too narrow for both: never cut. */}
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 mb-1 flex-shrink-0 min-w-0">
+            <Segmented size="sm" label="Show" value={view} options={VIEWS} onChange={setView} />
+            {!units && <Segmented size="sm" label="Top or bottom 10 items" value={end} options={ENDS} onChange={setEnd} />}
+            {units && note && <span className="ml-auto whitespace-nowrap text-meta" style={{ color: SUB }}>{note}</span>}
           </div>
           <PanelPart>
             {units ? (

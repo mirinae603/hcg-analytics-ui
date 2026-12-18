@@ -1,6 +1,7 @@
 // src/context/RegionContext.tsx
 'use client'
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react'
+import { useDashboardUnits } from '@/context/DashboardUnitsContext'
 
 export interface Region {
   id: number
@@ -60,11 +61,16 @@ export const useRegion = () => {
   return context
 }
 
-/** What a hospital row on a card does: selects that hospital in the header selector, or goes
- *  back to all hospitals when the row is the one already selected. By SAP plant code + SAP
- *  name, the pair the backend resolves (an HIS name there would mean "all"). */
+/** What a hospital row on a card does. On a dashboard (DashboardUnitsContext) it adds that unit to
+ *  the page's own Unit filter, or takes it out when it is picked already (the last one out is
+ *  every unit again). Elsewhere it selects that hospital in the header selector, or goes back to
+ *  all hospitals when the row is the one already selected: by SAP plant code + SAP name, the pair
+ *  the backend resolves (an HIS name there would mean "all"). */
 export const useSelectHospital = () => {
   const { setSelectedRegion } = useRegion()
-  return (h: { plant: string; name: string; selected?: boolean }) =>
-    setSelectedRegion(h.selected ? defaultRegion : { id: 0, name: h.name, code: h.plant, avatar: '' })
+  const units = useDashboardUnits()
+  return (h: { plant: string; name: string; selected?: boolean }) => {
+    if (units) units.toggle(h.plant)
+    else setSelectedRegion(h.selected ? defaultRegion : { id: 0, name: h.name, code: h.plant, avatar: '' })
+  }
 }

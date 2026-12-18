@@ -35,7 +35,7 @@ export async function openMic(ctx: AudioContext, { onFrame, onTrackEnded, isCurr
   onFrame: (frame: Float32Array) => void;
   /** The mic went away (unplugged, or the permission was withdrawn). */
   onTrackEnded: () => void;
-  /** Whether the conversation that asked for the mic is still on. */
+  /** Whether the conversation that asked for the mic still wants it (it has not ended). */
   isCurrent: () => boolean;
 }): Promise<MicHandle> {
   const stream = await navigator.mediaDevices.getUserMedia({
@@ -53,12 +53,20 @@ export async function openMic(ctx: AudioContext, { onFrame, onTrackEnded, isCurr
   }
   if (!isCurrent()) { stopTracks(); throw new StaleMic(); }
 
-  const source = ctx.createMediaStreamSource(stream);
-  const lowpass = new BiquadFilterNode(ctx, { type: "lowpass", frequency: LOWPASS_HZ, Q: 0.707 });
-  const capture = new AudioWorkletNode(ctx, WORKLET_NAME, { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1 });
-  // A worklet only runs while connected to the output; at zero gain nothing is heard.
-  const mute = new GainNode(ctx, { gain: 0 });
-  source.connect(lowpass).connect(capture).connect(mute).connect(ctx.destination);
+  let source: MediaStreamAudioSourceNode, lowpass: BiquadFilterNode, capture: AudioWorkletNode, mute: GainNode;
+  try {
+    source = ctx.createMediaStreamSource(stream);
+    lowpass = new BiquadFilterNode(ctx, { type: "lowpass", frequency: LOWPASS_HZ, Q: 0.707 });
+    capture = new AudioWorkletNode(ctx, WORKLET_NAME, { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1 });
+    // A worklet only runs while connected to the output; at zero gain nothing is heard.
+    mute = new GainNode(ctx, { gain: 0 });
+    source.connect(lowpass).connect(capture).connect(mute).connect(ctx.destination);
+  } catch {
+    // The context was closed meanwhile (the conversation ended), or a node is missing in this
+    // browser: either way nobody will close this mic, so its tracks stop here.
+    stopTracks();
+    throw isCurrent() ? new WorkletError() : new StaleMic();
+  }
   capture.port.onmessage = (ev: MessageEvent<Float32Array>) => onFrame(ev.data);
 
   const tracks = stream.getAudioTracks();

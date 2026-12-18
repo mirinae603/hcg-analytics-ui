@@ -1,50 +1,62 @@
 "use client";
-// ONE TURN of the conversation, laid out the way ChatGPT and Claude lay one out:
+// ONE TURN of the conversation, laid out the way ChatGPT and Claude lay one out, in HCG's look
+// (DESIGN.md "AI chat: thread and answer blocks"):
 //
-//   the question, in a soft grey bubble on the right;
-//   the answer, as plain prose on white — no card, no avatar — with its key figures above
-//   and the charts and tables it rests on inside it;
-//   a small action row under it: the trust badge, "How I got this", and copy / regenerate /
-//   export;
-//   follow-up suggestions as quiet chips, under the latest answer only.
+//   the question, in a neutral bubble on the right;
+//   the answer as prose: its lead sentence a touch darker, key figures above it for a one-row
+//   result, real bullets and numbers, headings a clear step up;
+//   ONE evidence card under it: what it shows and covers, a Chart | Table switch and the tools
+//   in its head; the chart, or the table's first 8 rows, in its body; the sources line in its
+//   foot ("Figures checked · 2 queries · Top 50 of 214 rows · Sources"). Without evidence, the
+//   sources line sits under the prose;
+//   a small action row: Copy answer, Regenerate, Export;
+//   the follow-up questions as a short list, under the latest answer only.
 //
 // The pieces are declared here at module scope, never inside AiChat's render: a component
 // defined inside a render is a new component every frame, and React would remount it —
-// throwing away an open "How I got this" panel and an Export menu mid-click.
+// throwing away an open Sources panel and an Export menu mid-click.
 //
 // Loaded only with AiChat, which the pop-up and the /ai page both load on demand: this file
 // brings react-markdown and, through PlotlyChart, Plotly.
 import React, { useEffect, useId, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
-  TbShieldCheck, TbDatabase, TbChevronDown, TbDownload, TbCopy, TbCheck, TbRefresh, TbAlertTriangle,
-  TbX, TbShare, TbCornerDownRight,
+  TbShieldCheck, TbChevronDown, TbDownload, TbCopy, TbCheck, TbRefresh, TbAlertTriangle,
+  TbX, TbShare, TbCornerDownRight, TbPhoto,
 } from "react-icons/tb";
 import type { AiMsg, AiPageContext } from "@/context/AiChatContext";
-// Formatting, labelling and the Plant→Hospital rule live in ONE place, shared with the
-// PDF/Excel export — they were implemented in the chat only, so the export shipped raw
-// values ("2,025", "total_qty", "plant") long after the screen was correct.
-import { fmtValue as fmt, hospitalise, humanLabel, humanLabels, kindOf } from "@/lib/aiFormat";
-import { tableLayout, copyTable, downloadTableCsv, shareTable, canShareFiles } from "@/lib/aiExport";
+// Formatting, labelling, units and the Plant→Hospital rule live in ONE place, shared with the
+// copies and the PDF/Excel export, so the screen and a pasted or exported table agree.
+import { cellText, codeColumn, hospitalise, humanLabel, tableLayout } from "@/lib/aiFormat";
+import { copyAnswer, copyTable, downloadTableCsv, shareTable, canShareFiles } from "@/lib/aiExport";
+import Segmented from "@/components/hcg/Segmented";
+import Notice from "@/components/hcg/Notice";
 import ExportMenu from "./ExportMenu";
-import { ctxLine, showFollowUps, stamp, trustBadge, type TrustBadge } from "./chatLayout";
+import { inlineCode, rehypeNumericCells } from "./answerMarkdown";
+import { hatchFill } from "@/components/portfolio/ledger/kit";
+import { FAMILY } from "@/styles/tokens";
+import { dataBars, figureSlotCh, keyFigureColours, keyFigures, leadMeasure, LEFT_KINDS, type KeyFigure } from "./answerColours";
+import {
+  coversLine, ctxLine, evidenceViews, narrowColumns, partialNotice, rowsShown, showFollowUps, sourcesLine, stamp,
+  TABLE_PREVIEW_ROWS,
+} from "./chatLayout";
 import { T, EASE } from "./theme";
 
 const PlotlyChart = dynamic(() => import("./PlotlyChart"), { ssr: false });
 
 type AiTable = NonNullable<AiMsg["table"]>;
 type AiFigure = NonNullable<AiMsg["figure"]>;
-/** A result table's column as the backend sends it. */
-type AiColumn = { key: string; label?: string; kind?: string };
-type AiRow = Record<string, unknown>;
 
-/** How long "Copied" / "Not copied" shows before the button goes back to itself. */
-const COPIED_MS = 1500;
-const TABLE_FLASH_MS = 1600;
-/** A table scrolls inside its card past this height; its header stays put. */
+/** How long "Copied" / "Not copied" shows before a button goes back to itself. */
+const FLASH_MS = 1500;
+/** An opened table scrolls inside the card past this height; its header stays put. */
 const TABLE_MAX_H = 440;
+/** A data bar's end cap in its family's edge (px), as the dashboards' horizontal bars. */
+const BAR_CAP = 2;
+/** Below this card width a table puts its name and code in one pinned column, the figure next. */
+const NARROW_TABLE_PX = 600;
 
 /** A turn: the question and everything the assistant produced for it. The transcript arrives
  *  as separate messages (question, answer text, chart, table) and used to render as separate
@@ -63,215 +75,357 @@ export type TurnBlock = {
   figures: AiMsg[]; tables: AiMsg[];
 };
 
-/** Pull headline figures out of a ONE-ROW result table.
- *
- *  A single-row table is not really a table — it is the answer's key figures wearing a
- *  grid. "How much is expiring in 90 days" returns exactly one row of value/qty/items,
- *  and rendering that as a header and one lonely line of cells buries the three numbers
- *  the reader actually came for. Multi-row results are genuinely tabular and are left
- *  alone; the chart leads those. */
-export function headlineStats(t?: AiTable): { label: string; value: string }[] | null {
-  if (!t || !t.rows || t.rows.length !== 1) return null;
-  const all = (t.columns || []) as AiColumn[];
-  const row = (t.rows[0] || {}) as AiRow;
-  // The same unit rules as the table. This used to format with the backend's raw kind,
-  // which has no year branch here, so a year printed as "2,026" in the largest type on screen.
-  const kinds = all.map((c) => kindOf(c.key || c.label || "", row[c.key], c.kind));
-  const labels = humanLabels(all.map((c) => c.label || c.key));
-  const idx = all.map((_, i) => i).filter((i) => !["text", "id", "bool"].includes(kinds[i]));
-  if (idx.length < 2 || idx.length > 4) return null;
-  return idx.map((i) => ({ label: labels[i], value: fmt(row[all[i].key], kinds[i]) }));
+/** Whether `ref`'s box is narrower than `px`, kept current as it is resized. */
+function useNarrowBox(ref: React.RefObject<HTMLElement | null>, px: number): boolean {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // Measured at once, so the first paint is already the right layout, then kept current.
+    setNarrow(el.getBoundingClientRect().width < px);
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => setNarrow(e.contentRect.width < px));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref, px]);
+  return narrow;
 }
 
-/** Pick the column a reader is actually comparing across rows.
- *
- *  A result table here is nearly always a ranking — vendors by spend, SKUs by days on hand —
- *  and a column of right-aligned numbers makes you do the comparison arithmetic yourself:
- *  is ₹12.88 Cr close to ₹13.41 Cr? A bar behind the figure answers that at a glance, the
- *  way a spreadsheet's data bars do. Money wins over counts when both are present, because
- *  money is what the question was about. */
-export function measureColumn(cols: AiColumn[], rows: AiRow[], kinds: string[]): { key: string; max: number } | null {
-  if (rows.length < 3) return null;                 // two rows compare fine unaided
-  // The RESOLVED kinds, not the declared ones: the bar used to sit behind a column the
-  // cells formatted differently (or behind a 1-12 month number).
-  const candidates = cols.map((c, i) => ({ c, k: kinds[i] })).filter((x) => x.k === "inr" || x.k === "num");
-  const col = (candidates.find((x) => x.k === "inr") || candidates[0])?.c;
-  if (!col) return null;
-  let max = 0;
-  for (const r of rows) {
-    const n = Number(r[col.key]);
-    if (!Number.isFinite(n)) return null;
-    if (n < 0) return null;                          // a signed column is a change, not a magnitude
-    if (n > max) max = n;
-  }
-  return max > 0 ? { key: col.key, max } : null;
+/** A button's short-lived "done" state: set it, and it clears itself after FLASH_MS. */
+function useFlash<S>(): [S | null, (s: S) => void] {
+  const [state, setState] = useState<S | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  const flash = (s: S) => {
+    setState(s);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setState(null), FLASH_MS);
+  };
+  return [state, flash];
 }
 
-// Memoised, like ChartCard and BotProse: while an answer streams the thread re-renders every
-// animation frame, and every earlier turn's 50-row table was re-formatted cell by cell each
-// time. Unchanged messages keep their object identity, so these skip cheaply.
-export const LEFT_KINDS = ["text", "id", "bool"];
-export const TableView = React.memo(function TableView({ table, question }: { table: AiTable; question?: string }) {
-  // The code column first, as the Excel and PDF exports and the shared copies have it
-  // (aiFormat.codeFirst): a brand is looked up, and told apart from a namesake, by its code.
-  // No .slice(0, 12). The backend sends up to 50 rows AND a caption that says so
-  // ("Showing top 50 of N rows") — truncating to 12 here made the table contradict its
-  // own footnote, and quietly hid 38 rows of evidence the answer was resting on. Scroll
-  // instead of truncate; the caption is now true.
-  const layout = tableLayout(table);
-  const cols = layout.cols as AiColumn[];
-  const rows = layout.rows as AiRow[];
-  const { labels, kinds } = layout;
-  const measure = measureColumn(cols, rows, kinds);
+/** A 32px round tool in the evidence card's head or the action row. */
+const TOOL = "ai-c-icon w-8 h-8 inline-flex items-center justify-center flex-shrink-0";
+
+// ── The table ──────────────────────────────────────────────────────────────────
+
+// Memoised: while an answer streams the thread re-renders every animation frame, and every
+// earlier turn's 50-row table was re-formatted cell by cell each time. Unchanged messages keep
+// their object identity, so this skips cheaply.
+const TableView = React.memo(function TableView({ table, narrow }: { table: AiTable; narrow: boolean }) {
+  const [all, setAll] = useState(false);
+  const [more, setMore] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  // The code column first, as the copies and exports have it (aiFormat.codeFirst), one unit per
+  // money column, named in its header (aiFormat.tableLayout).
+  const l = tableLayout(table);
+  // A data bar behind every money or count column, each in its own family (answerColours).
+  const bars = dataBars(l.cols, l.rows, l.kinds);
+  // Each barred column's figure slot, from all its rows, so "Show all" never moves the bars.
+  const slots = bars.map((b, i) => (b ? figureSlotCh(l.rows.map((r) => cellText(l, r, i))) : 0));
+  const measureAt = leadMeasure(bars, l.kinds);
+  // On a narrow card: the name with its code under it, pinned, then the figure asked for.
+  const order = narrow ? narrowColumns({ kinds: l.kinds, hasCode: codeColumn(l.cols) === 0, measure: measureAt }) : null;
+  const columns = order ? [order.lead, ...order.rest] : l.cols.map((_, i) => i);
+  const rows = all ? l.rows : l.rows.slice(0, TABLE_PREVIEW_ROWS);
+  const left = (i: number) => LEFT_KINDS.includes(l.kinds[i]);
+
+  // A fade at the right edge while columns are hidden there.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const check = () => setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+    check();
+    el.addEventListener("scroll", check, { passive: true });
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(check) : null;
+    ro?.observe(el);
+    return () => { el.removeEventListener("scroll", check); ro?.disconnect(); };
+  }, [narrow, all]);
 
   return (
-    <div className="overflow-hidden group" style={{ border: `1px solid ${T.line}`, borderRadius: T.r2, background: T.surface }}>
-      <TableTools table={table} question={question} />
-      <div className="overflow-x-auto overflow-y-auto" style={{ maxHeight: TABLE_MAX_H }}>
-        <table className="w-full text-[13px]" style={{ borderCollapse: "collapse" }}>
-          <thead className="sticky top-0 z-10"><tr style={{ background: T.sunk, color: T.mut }}>
-            {cols.map((c, ci) => (
-              <th key={c.key}
-                  className={`text-[12px] font-medium px-3.5 py-2.5 whitespace-nowrap ${LEFT_KINDS.includes(kinds[ci]) ? "text-left" : "text-right"}`}
-                  style={{ borderBottom: `1px solid ${T.line}` }}>{labels[ci]}</th>
-            ))}
-          </tr></thead>
-          <tbody>
-            {rows.map((r, i) => (
-              <tr key={i} className="ai-tr" style={{ borderTop: i ? `1px solid ${T.hair}` : undefined }}>
-                {cols.map((c, ci) => {
-                  const isMeasure = measure?.key === c.key;
-                  const pct = isMeasure ? Math.max(2, (Number(r[c.key]) / measure!.max) * 100) : 0;
+    <>
+      <div className="relative">
+        <div ref={scrollRef} className="overflow-auto scroll-inner" style={{ maxHeight: all ? TABLE_MAX_H : undefined }}>
+          <table className="ai-rt">
+            <thead>
+              <tr>
+                {columns.map((i, ci) => {
+                  const pin = !!order && ci === 0;
                   return (
-                    <td key={c.key}
-                        className={`relative px-3.5 py-2.5 whitespace-nowrap ${LEFT_KINDS.includes(kinds[ci]) ? "" : "text-right tabular-nums"}`}
-                        style={{ color: kinds[ci] === "text" ? T.ink : T.ink2, fontWeight: kinds[ci] === "inr" ? 600 : 400 }}>
-                      {isMeasure ? (
-                        <span aria-hidden className="absolute left-0 top-[3px] bottom-[3px] pointer-events-none"
-                              style={{ width: `${pct}%`, background: T.darkSoft, borderRadius: "0 3px 3px 0" }} />
-                      ) : null}
-                      <span className="relative">{fmt(r[c.key], kinds[ci])}</span>
-                    </td>
+                    <th key={l.cols[i].key} scope="col" className={`${left(i) ? "text-left" : "num"}${pin ? " ai-rt-pin" : ""}`}>
+                      {l.labels[i]}
+                      {pin && order.sub != null ? <span className="ai-rt-code block">{l.labels[order.sub]}</span> : null}
+                    </th>
                   );
                 })}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map((r, ri) => (
+                <tr key={ri} className="ai-tr">
+                  {columns.map((i, ci) => {
+                    const pin = !!order && ci === 0;
+                    const bar = bars[i];
+                    const pct = bar ? Math.max(2, (Number(r[l.cols[i].key]) / bar.max) * 100) : 0;
+                    const cls = [
+                      left(i) ? "" : "num", l.kinds[i] === "text" ? "ai-rt-text" : "", l.kinds[i] === "inr" ? "ai-rt-money" : "",
+                      pin ? "ai-rt-pin" : "", bar ? "ai-rt-barred" : "",
+                    ].filter(Boolean).join(" ");
+                    return (
+                      <td key={l.cols[i].key} className={cls}>
+                        {/* The data bar, square, in the column's family (never the accent; coral only for
+                            money missed), hatched for non-formulary as on the dashboards, ending in a
+                            2px cap of the family's edge (a pastel never stands alone: DESIGN.md "The
+                            Edge Rule"). It runs in its own track left of the figure's slot, so the cap
+                            never strikes through a digit. */}
+                        {bar ? (
+                          <span className="flex items-center gap-2">
+                            <span aria-hidden="true" className="ai-rt-track relative flex-auto self-stretch">
+                              <span className="absolute inset-y-0 left-0 pointer-events-none" style={{
+                                width: `${pct}%`,
+                                background: bar.hatched ? hatchFill(FAMILY[bar.family].fill) : FAMILY[bar.family].fill,
+                                borderRight: `${BAR_CAP}px solid ${FAMILY[bar.family].edge}`,
+                              }} />
+                            </span>
+                            <span className="flex-none text-right" style={{ minWidth: `${slots[i]}ch` }}>{cellText(l, r, i)}</span>
+                          </span>
+                        ) : <span>{cellText(l, r, i)}</span>}
+                        {pin && order.sub != null ? <span className="ai-rt-code block">{cellText(l, r, order.sub)}</span> : null}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {more ? <span aria-hidden="true" className="ai-fade-r absolute right-0 top-0 bottom-0 w-10 pointer-events-none" /> : null}
       </div>
-      {table.note ? <div className="px-3.5 py-2 text-[11px]" style={{ color: T.mut, background: T.sunk, borderTop: `1px solid ${T.line}` }}>{table.note}</div> : null}
-    </div>
+      {l.rows.length > TABLE_PREVIEW_ROWS ? (
+        <div className="px-2 py-1.5" style={{ borderTop: `1px solid ${T.hair}` }}>
+          <button type="button" onClick={() => setAll((v) => !v)} aria-expanded={all}
+            className="ai-ghost inline-flex items-center gap-1 h-8 px-2.5 text-[13px] font-semibold" style={{ borderRadius: T.r, color: T.ink }}>
+            {all ? "Show the first 8 rows" : `Show all ${l.rows.length} rows`}
+            <TbChevronDown size={14} aria-hidden="true" style={{ transform: all ? "rotate(180deg)" : "none", transition: `transform .18s ${EASE}` }} />
+          </button>
+        </div>
+      ) : null}
+      {/* "Showing top 50 of N rows" moves to the sources line; any other note stays here. */}
+      {table.note && !rowsShown(table.note) ? <p className="ai-rt-note px-3 py-2" style={{ borderTop: `1px solid ${T.hair}` }}>{table.note}</p> : null}
+    </>
   );
 });
-
-/** A table's own bar: its title, and copy / CSV / share for passing it on as it is shown. */
-function TableTools({ table, question }: { table: AiTable; question?: string }) {
-  const [done, setDone] = useState<"copied" | "failed" | null>(null);
-  const [share, setShare] = useState(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Read after mount: the static export prerenders without a navigator.
-  useEffect(() => { setShare(canShareFiles()); }, []);
-  useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
-  const flash = (s: "copied" | "failed") => {
-    setDone(s);
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => setDone(null), TABLE_FLASH_MS);
-  };
-  const btn = "ai-ghost inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 flex-shrink-0";
-  return (
-    <div className="flex items-center justify-between gap-2 px-3 py-1.5" style={{ borderBottom: `1px solid ${T.line}`, background: T.surface }}>
-      <span className="text-[12.5px] font-semibold truncate min-w-0" style={{ color: T.ink }} title={table.title}>{table.title ? hospitalise(table.title) : "Table"}</span>
-      <span className="flex items-center gap-0.5">
-        <button type="button" onClick={async () => flash((await copyTable(table)) ? "copied" : "failed")}
-          title="Copy the table, ready to paste into an email, chat or sheet" className={btn}
-          style={{ borderRadius: T.r, color: done === "copied" ? T.good : done === "failed" ? T.bad : T.mut }}>
-          {done === "copied" ? <><TbCheck size={12} /> Copied</> : done === "failed" ? <><TbX size={12} /> Not copied</> : <><TbCopy size={12} /> Copy</>}
-        </button>
-        <button type="button" onClick={() => downloadTableCsv(table)} title="Download the table as a CSV file" className={btn} style={{ borderRadius: T.r, color: T.mut }}>
-          <TbDownload size={12} /> CSV
-        </button>
-        {share && (
-          <button type="button" onClick={() => { void shareTable(table, question); }} title="Share the table as a CSV file (mail, Teams, WhatsApp…)" className={btn} style={{ borderRadius: T.r, color: T.mut }}>
-            <TbShare size={12} /> Share
-          </button>
-        )}
-      </span>
-    </div>
-  );
-}
 
 /** What the PNG download needs from Plotly (src/types/plotly.d.ts types the module as any). */
 type PlotlyImage = { downloadImage: (gd: Element, opts: Record<string, unknown>) => Promise<unknown> };
 
-export const ChartCard = React.memo(function ChartCard({ figure }: { figure: AiFigure }) {
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const rawTitle = figure?.layout?.title?.text || "Chart";
-  // "Spend by vendor name" is the SQL alias talking, not the product
-  const title = humanLabel(String(rawTitle).replace(/_/g, " "));
-  const downloadPng = async () => {
-    try {
-      // Loaded on click. A synchronous require here was resolved at build time and put
-      // Plotly (1.5 MB gzipped) into this component's chunk, and through the floater onto
-      // every dashboard page, whether or not anyone opened the chat.
-      const mod: { default?: PlotlyImage } = await import("plotly.js-dist-min");
-      const Plotly = mod.default ?? (mod as unknown as PlotlyImage);
-      const gd = wrapRef.current?.querySelector(".js-plotly-plot");
-      if (gd) await Plotly.downloadImage(gd, { format: "png", height: 720, width: 1280, scale: 2, filename: `hcg-${String(title).replace(/[^a-z0-9]+/gi, "-").toLowerCase().slice(0, 40)}` });
-    } catch { /* noop */ }
-  };
-  return (
-    // The chart's own title carries the heading, rather than a generic "CHART" eyebrow.
-    <div ref={wrapRef} className="w-full overflow-hidden group" style={{ border: `1px solid ${T.line}`, borderRadius: T.r2, background: T.surface }}>
-      <div className="flex items-start justify-between gap-3 px-4 pt-3.5 pb-1">
-        <span className="text-[13.5px] font-semibold leading-snug" style={{ color: T.ink }}>{title}</span>
-        <button type="button" onClick={downloadPng} title="Download as PNG" aria-label="Download chart as PNG"
-          className="ai-ghost inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 opacity-0 group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100 flex-shrink-0"
-          style={{ borderRadius: T.r, color: T.mut }}>
-          <TbDownload size={12} /> PNG
-        </button>
-      </div>
-      <div className="px-2 pb-2"><PlotlyChart figure={figure} title={title} /></div>
-    </div>
-  );
-});
+/** A chart's title in words: "Spend by vendor name" is the SQL alias talking. */
+const chartTitle = (f: AiFigure) => humanLabel(String(f?.layout?.title?.text || "Chart").replace(/_/g, " "));
 
-/** Copy the answer's written text. An icon on the action row; a tick for a moment after. */
-export function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(text); }
-    catch {
-      // Clipboard API needs a secure context; fall back to the old execCommand path
-      // rather than silently doing nothing on an http:// dev box.
-      const ta = document.createElement("textarea");
-      ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
-      document.body.appendChild(ta); ta.select();
-      try { document.execCommand("copy"); } catch { /* give up quietly */ }
-      document.body.removeChild(ta);
-    }
-    setCopied(true);
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => setCopied(false), COPIED_MS);
-  };
-  const label = copied ? "Copied" : "Copy response";
+/** The table's tools: copy (formatted for email, plain numbers for a sheet), CSV, share. */
+function TableTools({ table, question }: { table: AiTable; question?: string }) {
+  const [done, flash] = useFlash<"copied" | "failed">();
+  const [share, setShare] = useState(false);
+  // Read after mount: the static export prerenders without a navigator.
+  useEffect(() => { setShare(canShareFiles()); }, []);
+  const copyLabel = done === "copied" ? "Table copied" : done === "failed" ? "Table not copied" : "Copy table, for Excel and email";
   return (
-    <button type="button" onClick={copy} title={label} aria-label={label}
-      className="ai-c-icon w-8 h-8 inline-flex items-center justify-center flex-shrink-0"
-      style={copied ? { color: T.good } : undefined}>
-      {copied ? <TbCheck size={16} aria-hidden="true" /> : <TbCopy size={16} aria-hidden="true" />}
-    </button>
+    <>
+      <button type="button" onClick={async () => flash((await copyTable(table)) ? "copied" : "failed")}
+        aria-label={copyLabel} title={copyLabel} className={TOOL}
+        style={done ? { color: done === "copied" ? T.good : T.bad } : undefined}>
+        {done === "copied" ? <TbCheck size={16} aria-hidden="true" /> : done === "failed" ? <TbX size={16} aria-hidden="true" /> : <TbCopy size={16} aria-hidden="true" />}
+      </button>
+      <button type="button" onClick={() => downloadTableCsv(table)} aria-label="Download the table as CSV" title="Download the table as CSV" className={TOOL}>
+        <TbDownload size={16} aria-hidden="true" />
+      </button>
+      {share ? (
+        <button type="button" onClick={() => { void shareTable(table, question); }} aria-label="Share the table as a CSV file" title="Share the table as a CSV file (mail, Teams, WhatsApp…)" className={TOOL}>
+          <TbShare size={16} aria-hidden="true" />
+        </button>
+      ) : null}
+    </>
   );
 }
+
+/** A turn that failed after its answer was written: what is missing, in plain words; the
+ *  reference for the data team under Details. */
+function PartialNotice({ raw, hasTable, className }: { raw: string; hasTable: boolean; className?: string }) {
+  const n = partialNotice(raw, { hasTable });
+  return (
+    <Notice kind="watch" title={n.title} details={n.ref ? `Reference ${n.ref}` : undefined} className={className}>
+      {n.body}
+    </Notice>
+  );
+}
+
+/** ONE evidence card per answer: the chart or the table behind it, switched in its head, with
+ *  the sources line in its foot. */
+function EvidenceCard({ turn, tables, scope: rawScope, notice, sources }: {
+  turn: TurnBlock;
+  tables: AiTable[];
+  /** The filters the answer applied (the backend's `scope`). */
+  scope?: string;
+  notice?: string;
+  sources: React.ReactNode;
+}) {
+  const cardRef = useRef<HTMLElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const narrow = useNarrowBox(cardRef, NARROW_TABLE_PX);
+  const figures = turn.figures.map((f) => f.figure).filter((f): f is AiFigure => !!f);
+  const views = evidenceViews(figures.map((f) => (f.data || []).map((t: { type?: string }) => String(t?.type ?? ""))), tables.length);
+  // Chart first; a choice the reader made stays, and until then a chart arriving after the
+  // table still leads.
+  const [picked, setPicked] = useState<string | null>(null);
+  const view = views.find((v) => v.key === picked) ?? views[0];
+  const scope = coversLine(rawScope);
+  const figure = view?.kind === "chart" ? figures[view.index] : null;
+  const table = view?.kind === "table" ? tables[view.index] : tables[0];
+  const title = figure ? chartTitle(figure) : table?.title ? hospitalise(table.title) : "Table";
+
+  const downloadPng = async () => {
+    try {
+      // Loaded on click: a static import put Plotly (1.5 MB gzipped) into this chunk, and
+      // through the pop-up onto every dashboard page.
+      const mod: { default?: PlotlyImage } = await import("plotly.js-dist-min");
+      const Plotly = mod.default ?? (mod as unknown as PlotlyImage);
+      const gd = bodyRef.current?.querySelector(".js-plotly-plot");
+      if (gd) await Plotly.downloadImage(gd, { format: "png", height: 720, width: 1280, scale: 2, filename: `hcg-${title.replace(/[^a-z0-9]+/gi, "-").toLowerCase().slice(0, 40)}` });
+    } catch { /* noop */ }
+  };
+
+  return (
+    <section ref={cardRef} className="ai-ev" aria-label={title}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pl-4 pr-2 py-2">
+        <div className="min-w-0 flex-1 basis-48">
+          <h3 className="ai-ev-title truncate" title={title}>{title}</h3>
+          {scope ? <p className="ai-src truncate" title={scope}>Covers: {scope}</p> : null}
+        </div>
+        {views.length > 1 ? (
+          <Segmented label="Show the evidence as" value={view.key} options={views.map((v) => ({ key: v.key, label: v.label }))} onChange={setPicked} />
+        ) : null}
+        <div className="flex items-center gap-0.5">
+          {figure ? (
+            <button type="button" onClick={downloadPng} aria-label="Download the chart as PNG" title="Download the chart as PNG" className={TOOL}>
+              <TbPhoto size={16} aria-hidden="true" />
+            </button>
+          ) : null}
+          {table ? <TableTools table={table} question={turn.question} /> : null}
+        </div>
+      </div>
+      <div ref={bodyRef}>
+        {notice ? <PartialNotice raw={notice} hasTable={tables.length > 0} className="m-3" /> : null}
+        {figure ? <div className="px-2 pt-2 pb-1"><PlotlyChart figure={figure} /></div> : null}
+        {!figure && table ? <TableView table={table} narrow={narrow} /> : null}
+      </div>
+      <div className="ai-ev-foot px-4 py-1">{sources}</div>
+    </section>
+  );
+}
+
+// ── Sources ────────────────────────────────────────────────────────────────────
+
+/** One query the answer rests on: its plain purpose and row count, its SQL on request. */
+function QueryItem({ q }: { q: NonNullable<AiMsg["queries"]>[number] }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <li className="pl-1">
+      <div className="flex flex-wrap items-center gap-x-2">
+        <span>{hospitalise(q.purpose || "Query")}</span>
+        <span className="ai-src" style={q.error ? { color: T.bad } : undefined}>
+          · {q.error ? "failed" : q.rows != null ? `${q.rows.toLocaleString("en-IN")} row${q.rows === 1 ? "" : "s"}` : ""}
+        </span>
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-controls={id}
+          className="ai-ghost ai-src inline-flex items-center gap-0.5 h-8 px-1.5" style={{ borderRadius: T.r, color: T.ink }}>
+          {open ? "Hide SQL" : "Show SQL"}
+        </button>
+      </div>
+      {open ? <pre id={id} className="ai-sql ai-pop mt-1 px-3 py-2.5 overflow-x-auto whitespace-pre-wrap break-words">{q.error || q.sql}</pre> : null}
+    </li>
+  );
+}
+
+/** The sources line, and the panel it opens: what the trust state means, what the answer
+ *  covers, the steps the assistant took and each query it ran. */
+function Sources({ m, note, scope }: { m: AiMsg; note?: string; scope?: string }) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  const queries = m.queries || [];
+  const steps = m.trace || [];
+  const covers = coversLine(scope);
+  const { trust, parts } = sourcesLine({ verified: m.verified, error: m.error, queries: queries.length, note });
+  const hasPanel = queries.length > 0 || steps.length > 0;
+  const items: React.ReactNode[] = [
+    trust ? (
+      <span key="trust" className={`inline-flex items-center gap-1 ai-src-${trust.tone}`}>
+        {trust.tone === "good" ? <TbShieldCheck size={14} aria-hidden="true" /> : <TbAlertTriangle size={14} aria-hidden="true" />}
+        {trust.text}
+      </span>
+    ) : null,
+    ...parts.map((p) => <span key={p}>{p}</span>),
+    hasPanel ? (
+      <button key="btn" type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-controls={panelId}
+        className="ai-ghost inline-flex items-center gap-0.5 h-8 px-1.5 -mx-1.5 font-semibold" style={{ borderRadius: T.r, color: T.ink }}>
+        Sources
+        <TbChevronDown size={13} aria-hidden="true" style={{ transform: open ? "rotate(180deg)" : "none", transition: `transform .18s ${EASE}` }} />
+      </button>
+    ) : null,
+  ].filter(Boolean);
+  if (!items.length) return null;
+  return (
+    <div>
+      <div className="ai-src flex flex-wrap items-center gap-x-1.5 min-h-8">
+        {items.map((it, i) => (
+          <React.Fragment key={i}>{i ? <span aria-hidden="true">·</span> : null}{it}</React.Fragment>
+        ))}
+      </div>
+      {open ? (
+        <div id={panelId} className="ai-sources ai-pop pt-1 pb-3 space-y-3">
+          {trust ? <p>{trust.detail}</p> : null}
+          {covers ? <p><span className="font-semibold" style={{ color: T.ink }}>Covers:</span> {covers}</p> : null}
+          {steps.length ? (
+            <section>
+              <h3>What I did</h3>
+              <ol className="mt-1 space-y-0.5">{steps.map((s, i) => <li key={i} className="pl-1">{hospitalise(s)}</li>)}</ol>
+            </section>
+          ) : null}
+          {queries.length ? (
+            <section>
+              <h3>{queries.length === 1 ? "The query" : `The ${queries.length} queries`}</h3>
+              <ol className="mt-1">{queries.map((q, i) => <QueryItem key={i} q={q} />)}</ol>
+            </section>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+// ── The prose ──────────────────────────────────────────────────────────────────
+
+/** How the answer's markdown renders: a table in the result table's frame, inline code as
+ *  words unless it is an identifier (answerMarkdown). */
+const MARKDOWN: Components = {
+  table: ({ node: _node, ...props }) => <div className="ai-md-table"><table {...props} /></div>, // eslint-disable-line @typescript-eslint/no-unused-vars -- react-markdown's AST node must not reach the DOM
+  code: ({ node: _node, className, children, ...props }) => { // eslint-disable-line @typescript-eslint/no-unused-vars -- as above
+    const raw = String(children ?? "");
+    // A fenced block (a language class, or the newline it ends in) stays code.
+    if (className || raw.includes("\n")) return <code className={className} {...props}>{children}</code>;
+    const c = inlineCode(raw);
+    return c.id ? <code className="ai-id">{c.text}</code> : <>{c.text}</>;
+  },
+};
+const REMARK = [remarkGfm];
+const REHYPE = [rehypeNumericCells];
 
 /** The backend bakes an unverified-figures caveat into the answer TEXT (rather than
  *  relying on a badge alone) so that copying or exporting the answer carries the warning
  *  with it. On screen that string would render as a yellow emoji and a line of italics on
  *  top of the answer. Split it out here: the words stay in `m.text` for copy and export,
  *  and the reader gets one notice, styled like a notice. */
-export const CAVEAT_RE = /^\s*⚠️\s*_?(.+?)_?\s*(?:\n\n|$)/;
-export function splitCaveat(text: string): { caveat: string | null; body: string } {
+const CAVEAT_RE = /^\s*⚠️\s*_?(.+?)_?\s*(?:\n\n|$)/;
+function splitCaveat(text: string): { caveat: string | null; body: string } {
   const t = text || "";
   if (!t.trimStart().startsWith("⚠️")) return { caveat: null, body: t };
   const m = t.match(CAVEAT_RE);
@@ -279,46 +433,42 @@ export function splitCaveat(text: string): { caveat: string | null; body: string
   return { caveat: m[1].replace(/_/g, "").trim(), body: t.slice(m[0].length) };
 }
 
-export const BotProse = React.memo(function BotProse({ m }: { m: AiMsg }) {
+/** One written message. `lead`: the answer's first, whose first paragraph is its lead. */
+const BotProse = React.memo(function BotProse({ m, lead }: { m: AiMsg; lead: boolean }) {
   const { caveat, body } = splitCaveat(m.text || "");
   return (
     <div className="w-full">
       {caveat ? (
         // A failed turn's own message reads as an error; a flagged answer's as a caution.
-        <div className="flex items-start gap-2 mb-4 px-3 py-2.5 text-[13px] leading-[1.55]"
-             style={m.error ? { background: T.badBg, color: T.bad, borderRadius: T.r } : { background: T.warnBg, color: T.warn, borderRadius: T.r }}>
-          <TbAlertTriangle size={15} className="flex-shrink-0 mt-[2px]" aria-hidden="true" />
+        <div className="flex items-start gap-2 mb-4 px-3 py-2.5 text-[14px] leading-[20px]"
+             style={{ maxWidth: T.measure, borderRadius: T.r, ...(m.error ? { background: T.badBg, color: T.bad } : { background: T.warnBg, color: T.warn }) }}>
+          <TbAlertTriangle size={16} className="flex-shrink-0 mt-[2px]" aria-hidden="true" />
           <span>{caveat}</span>
         </div>
       ) : null}
-      <div className="ai-prose">
-        <div className={m.streaming ? "ai-caret" : undefined}>
-          <ReactMarkdown remarkPlugins={[remarkGfm]}>{body}</ReactMarkdown>
-        </div>
+      <div className={["ai-prose", lead ? "ai-lead" : "", m.streaming ? "ai-caret" : ""].filter(Boolean).join(" ")}>
+        <ReactMarkdown remarkPlugins={REMARK} rehypePlugins={REHYPE} components={MARKDOWN}>{body}</ReactMarkdown>
       </div>
     </div>
   );
 });
 
-export function QueriesPanel({ id, queries }: { id?: string; queries: NonNullable<AiMsg["queries"]> }) {
+/** Copy the answer: the rendered prose for an email, clean text (no **) everywhere else. */
+function CopyButton({ text, proseRef }: { text: string; proseRef: React.RefObject<HTMLDivElement | null> }) {
+  const [done, flash] = useFlash<"copied" | "failed">();
+  const label = done === "copied" ? "Answer copied" : done === "failed" ? "Answer not copied" : "Copy answer";
   return (
-    <div id={id} className="mt-2.5 space-y-2 ai-pop">
-      {queries.map((q, i) => (
-        <div key={i} className="overflow-hidden" style={{ border: `1px solid ${T.line}`, borderRadius: T.r2 }}>
-          <div className="px-3 py-2 text-[11px] font-medium flex items-center justify-between" style={{ background: T.sunk, color: T.mut, borderBottom: `1px solid ${T.line}` }}>
-            <span className="truncate pr-2">{q.purpose}</span>
-            <span style={{ color: q.error ? T.bad : T.mut }}>{q.error ? "error" : `${q.rows} rows`}</span>
-          </div>
-          <pre className="px-3 py-2.5 text-[11px] leading-[1.6] overflow-x-auto whitespace-pre-wrap break-words" style={{ background: T.surface, color: T.ink2, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", margin: 0 }}>{q.error ? q.error : q.sql}</pre>
-        </div>
-      ))}
-    </div>
+    <button type="button" onClick={async () => flash((await copyAnswer(proseRef.current, text)) ? "copied" : "failed")}
+      title={label} aria-label={label} className={TOOL}
+      style={done ? { color: done === "copied" ? T.good : T.bad } : undefined}>
+      {done === "copied" ? <TbCheck size={16} aria-hidden="true" /> : done === "failed" ? <TbX size={16} aria-hidden="true" /> : <TbCopy size={16} aria-hidden="true" />}
+    </button>
   );
 }
 
-/** The question, in a soft grey bubble on the right, with when it was asked and the page it
- *  was asked from under it. An <h2>, so a screen reader still moves question to question. */
-export function UserBubble({ question, at, ctx }: { question: string; at?: number; ctx?: AiPageContext }) {
+/** The question, in a neutral bubble on the right, with when it was asked and the page it was
+ *  asked from under it. An <h2>, so a screen reader still moves question to question. */
+function UserBubble({ question, at, ctx }: { question: string; at?: number; ctx?: AiPageContext }) {
   if (!question) return null;
   const when = stamp(at, Date.now());
   const page = ctx ? ctxLine(ctx) : "";
@@ -342,125 +492,105 @@ export function UserBubble({ question, at, ctx }: { question: string; at?: numbe
   );
 }
 
-/** The answer: key figures, prose, then the charts and tables it rests on, then a notice
- *  when part of the turn failed. Plain prose on white — no card, no avatar. */
-export function AssistantAnswer({ turn, spoken, stats, streaming, notice }: {
-  turn: TurnBlock;
-  spoken: AiMsg[];
-  stats: { label: string; value: string }[] | null;
-  streaming: boolean;
-  notice?: string;
-}) {
-  const showEvidence = turn.figures.length > 0 || (turn.tables.length > 0 && !stats);
+/** A one-row answer's key figures: a card each in its family's wash (answerColours), framed in the
+ *  family's fill, the label in its ink above the figure. As many to a row as fit at 148px: four in
+ *  the page's column, two in the pop-up and on a phone. */
+function KeyFigures({ figures }: { figures: KeyFigure[] }) {
   return (
-    <div className="ai-answer">
-      {/* Key figures: numbers on one baseline separated by hairlines, no box. Two to a row
-          on a phone, where a hairline cannot be dropped at each line's end. */}
-      {stats && !streaming ? (
-        <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:flex sm:flex-wrap sm:gap-0 mb-4">
-          {stats.map((st, i) => (
-            <div key={st.label} className={i < stats.length - 1 ? "sm:pr-6 sm:mr-6 sm:border-r" : undefined} style={{ borderColor: T.line }}>
-              <div className="ai-c-kv">{st.value}</div>
-              <div className="ai-c-kl mt-2">{st.label}</div>
-            </div>
-          ))}
-        </div>
-      ) : null}
-
-      {spoken.map((t) => <BotProse key={t.id} m={t} />)}
-
-      {showEvidence ? (
-        <div className="mt-5 space-y-3">
-          {turn.figures.map((f) => f.figure ? <div key={f.id} className="ai-wide"><ChartCard figure={f.figure} /></div> : null)}
-          {turn.tables.map((t) => t.table && !stats ? <div key={t.id} className="ai-wide"><TableView table={t.table} question={turn.question} /></div> : null)}
-        </div>
-      ) : null}
-
-      {notice ? (
-        <p className="mt-3 text-[12.5px] leading-relaxed" style={{ color: T.mut }}>{notice}</p>
-      ) : null}
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(148px,1fr))] gap-2 mb-5">
+      {figures.map((f) => {
+        const c = keyFigureColours(f);
+        return (
+          <div key={f.label} className="ai-kf" style={{ background: c.background, borderColor: c.border }}>
+            <div className="ai-c-kl" style={{ color: c.label }}>{f.label}</div>
+            <div className="ai-c-kv mt-1">{f.value}</div>
+          </div>
+        );
+      })}
     </div>
   );
 }
 
-/** The trust badge's words and its explanation, per state (chatLayout.trustBadge). */
-const BADGE: Record<TrustBadge, { text: string; title: string }> = {
-  dashboard: { text: "Same as your dashboard", title: "This figure comes from the same calculation the dashboard card uses — not re-derived by the assistant." },
-  checked: { text: "Figures checked", title: "Every figure in this answer was checked back against the query results it came from." },
-  "checked-corrected": { text: "Figures checked · auto-corrected", title: "Every figure in this answer was checked back against the query results it came from." },
-};
-
-/** The row under an answer: Try again on a failed turn, the trust badge, "How I got this",
- *  and the tools. Waits until the answer has finished writing. */
-export function ActionRow({ m, isLast, onExport, onRegenerate }: {
-  /** The turn's metadata message, with the turn's whole written text and `streaming`. */
-  m: AiMsg;
-  isLast: boolean;
-  onExport?: (kind: "excel" | "pdf") => void;
-  onRegenerate?: () => void;
+/** The answer: key figures, prose, then the evidence card (or, without evidence, the sources
+ *  line), and a notice when part of the turn failed. Plain prose on white — no card, no avatar. */
+function AssistantAnswer({ turn, meta, spoken, stats, streaming, notice, proseRef }: {
+  turn: TurnBlock;
+  /** The turn's metadata (verification, queries, steps, scope), once there is any. */
+  meta: AiMsg | null;
+  spoken: AiMsg[];
+  stats: KeyFigure[] | null;
+  streaming: boolean;
+  notice?: string;
+  proseRef: React.RefObject<HTMLDivElement | null>;
 }) {
-  const [showSql, setShowSql] = useState(false);
-  const panelId = useId();
-  if (m.streaming) return null;
-  const badge = trustBadge({ verified: m.verified, error: m.error });
-  const nq = m.queries?.length || 0;
+  const tables = turn.tables.map((t) => t.table).filter((t): t is AiTable => !!t);
+  const evidenceTables = stats ? [] : tables;
+  const hasEvidence = turn.figures.some((f) => f.figure) || evidenceTables.length > 0;
+  const sources = meta && !streaming ? <Sources m={meta} note={evidenceTables[0]?.note} scope={meta.scope} /> : null;
   return (
-    <>
-      <div className="mt-3 flex items-center gap-1 flex-wrap min-h-[32px]">
-        {/* A failed turn gets a retry you can see, on every screen. */}
-        {m.error && onRegenerate ? (
-          <button type="button" onClick={onRegenerate}
-            className="ai-tool inline-flex items-center gap-1.5 h-[28px] px-2.5 text-[12px] font-medium mr-1"
-            style={{ border: `1px solid ${T.line}`, borderRadius: 999, color: T.ink2 }}>
-            <TbRefresh size={13} aria-hidden="true" /> Try again
-          </button>
-        ) : null}
-        {/* The badge never hides behind hover: it is a statement about how far the figures
-            were checked. A flagged answer has none; its caution is the notice at its top. */}
-        {badge ? (
-          <span className="inline-flex items-center gap-1.5 px-2 h-[24px] text-[12px] font-medium mr-1" title={BADGE[badge].title}
-                style={{ background: T.goodBg, color: T.good, borderRadius: T.r }}>
-            <TbShieldCheck size={13} aria-hidden="true" /> {BADGE[badge].text}
-          </span>
-        ) : null}
-        {nq ? (
-          <button type="button" onClick={() => setShowSql((v) => !v)}
-            title={`${nq} quer${nq > 1 ? "ies" : "y"} run`} aria-expanded={showSql} aria-controls={panelId}
-            className="ai-ghost inline-flex items-center gap-1 h-7 px-2 text-[12px] font-medium"
-            style={{ borderRadius: T.r, color: T.ink2 }}>
-            <TbDatabase size={13} aria-hidden="true" /> How I got this
-            <TbChevronDown size={12} aria-hidden="true" style={{ transform: showSql ? "rotate(180deg)" : "none", transition: `transform .18s ${EASE}` }} />
-          </button>
-        ) : null}
+    <div className="ai-answer">
+      {stats && !streaming ? <KeyFigures figures={stats} /> : null}
 
-        {/* Tools, not claims: on older answers they fade in on hover or focus, so they stop
-            competing with the reading. The latest answer's stay, and so do they all on a
-            touch screen, which has no hover. */}
-        <span className={`ai-c-actions ml-auto inline-flex items-center gap-0.5${isLast ? "" : " opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 [@media(hover:none)]:opacity-100"}`}>
-          {m.text ? <CopyButton text={m.text} /> : null}
-          {onRegenerate && !m.error ? (
-            <button type="button" onClick={onRegenerate} title="Regenerate response" aria-label="Regenerate response"
-              className="ai-c-icon w-8 h-8 inline-flex items-center justify-center flex-shrink-0">
-              <TbRefresh size={16} aria-hidden="true" />
-            </button>
-          ) : null}
-          {onExport ? <ExportMenu label="Export this answer" trigger="icon" placement="up-end" onExcel={() => onExport("excel")} onPdf={() => onExport("pdf")} /> : null}
-        </span>
-      </div>
+      <div ref={proseRef}>{spoken.map((t, i) => <BotProse key={t.id} m={t} lead={i === 0} />)}</div>
 
-      {showSql && m.queries ? <QueriesPanel id={panelId} queries={m.queries} /> : null}
-    </>
+      {hasEvidence ? (
+        <div className="ai-wide mt-5"><EvidenceCard turn={turn} tables={evidenceTables} scope={meta?.scope} notice={notice} sources={sources} /></div>
+      ) : (
+        <>
+          {notice ? <div className="mt-5" style={{ maxWidth: T.measure }}><PartialNotice raw={notice} hasTable={tables.length > 0} /></div> : null}
+          {sources ? <div className="mt-3">{sources}</div> : null}
+        </>
+      )}
+    </div>
   );
 }
 
-/** Follow-up suggestions: quiet chips that ask the question when pressed. */
-export function FollowUps({ options, onOption }: { options: string[]; onOption: (o: string) => void }) {
+/** The row under an answer: Try again on a failed turn, then Copy answer, Regenerate and
+ *  Export. Waits until the answer has finished writing. */
+function ActionRow({ m, isLast, proseRef, onExport, onRegenerate }: {
+  /** The turn's metadata message, with the turn's whole written text and `streaming`. */
+  m: AiMsg;
+  isLast: boolean;
+  proseRef: React.RefObject<HTMLDivElement | null>;
+  onExport?: (kind: "excel" | "pdf") => void;
+  onRegenerate?: () => void;
+}) {
+  if (m.streaming) return null;
   return (
-    <div className="mt-4 flex flex-wrap gap-2">
+    <div className="mt-2 flex items-center gap-1 flex-wrap min-h-[32px]">
+      {/* A failed turn gets a retry you can see, on every screen. */}
+      {m.error && onRegenerate ? (
+        <button type="button" onClick={onRegenerate}
+          className="ai-tool inline-flex items-center gap-1.5 h-8 px-3 text-[13px] font-semibold mr-1"
+          style={{ border: `1px solid ${T.field}`, borderRadius: T.r, color: T.ink }}>
+          <TbRefresh size={14} aria-hidden="true" /> Try again
+        </button>
+      ) : null}
+
+      {/* Tools, not claims: on older answers they fade in on hover or focus, so they stop
+          competing with the reading. The latest answer's stay, and so do they all on a
+          touch screen, which has no hover. */}
+      <span className={`ai-c-actions ml-auto inline-flex items-center gap-0.5${isLast ? "" : " opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 [@media(hover:none)]:opacity-100"}`}>
+        {m.text ? <CopyButton text={m.text} proseRef={proseRef} /> : null}
+        {onRegenerate && !m.error ? (
+          <button type="button" onClick={onRegenerate} title="Regenerate response" aria-label="Regenerate response" className={TOOL}>
+            <TbRefresh size={16} aria-hidden="true" />
+          </button>
+        ) : null}
+        {onExport ? <ExportMenu label="Export this answer" trigger="icon" placement="up-end" onExcel={() => onExport("excel")} onPdf={() => onExport("pdf")} /> : null}
+      </span>
+    </div>
+  );
+}
+
+/** Follow-up questions: a short list of rows that ask the question when pressed. */
+function FollowUps({ options, onOption }: { options: string[]; onOption: (o: string) => void }) {
+  return (
+    <div role="group" aria-label="Suggested next questions" className="ai-c-follow mt-4 flex flex-col" style={{ maxWidth: T.measure }}>
       {options.map((o) => (
         <button key={o} type="button" onClick={() => onOption(o)}
-          className="ai-c-chip inline-flex items-start gap-1.5 px-3 py-1.5 text-left max-w-full">
-          <TbCornerDownRight size={13} className="flex-shrink-0 mt-[2px]" style={{ color: T.faint }} aria-hidden="true" />
+          className="ai-c-chip flex items-center gap-2.5 min-h-9 px-2 py-2 text-left w-full">
+          <TbCornerDownRight size={15} className="flex-shrink-0" style={{ color: T.mut }} aria-hidden="true" />
           <span>{o}</span>
         </button>
       ))}
@@ -469,7 +599,7 @@ export function FollowUps({ options, onOption }: { options: string[]; onOption: 
 }
 
 /** One turn: the question, the answer, the action row and, under the latest answer once it
- *  is done, the follow-up chips. */
+ *  is done, the follow-up questions. */
 export function ChatTurn({ turn, isLast, busy, onOption, onExport, onRegenerate }: {
   turn: TurnBlock;
   isLast: boolean;
@@ -479,13 +609,14 @@ export function ChatTurn({ turn, isLast, busy, onOption, onExport, onRegenerate 
   onExport?: (kind: "excel" | "pdf") => void;
   onRegenerate?: () => void;
 }) {
+  const proseRef = useRef<HTMLDivElement>(null);
   // Everything the assistant actually wrote, and separately the message that carries the
-  // turn's metadata (verification, follow-ups, the queries it ran) — which is the last one
-  // whether or not it happens to hold any prose.
+  // turn's metadata (verification, follow-ups, the queries it ran, its steps and scope) —
+  // which is the last one whether or not it happens to hold any prose.
   const spoken = turn.texts.filter((t) => (t.text || "").trim() || t.streaming);
   const meta = turn.texts[turn.texts.length - 1];
   const m = spoken[spoken.length - 1] || meta;
-  const stats = headlineStats(turn.tables[0]?.table);
+  const stats = keyFigures(turn.tables[0]?.table);
   const streaming = turn.texts.some((t) => t.streaming);
   // Set when part of the turn failed after its answer was written: the answer stands, and
   // this says a chart or table may be missing from under it.
@@ -497,6 +628,8 @@ export function ChatTurn({ turn, isLast, busy, onOption, onExport, onRegenerate 
     options: meta.options?.length ? meta.options : m?.options,
     verified: meta.verified ?? m?.verified,
     queries: meta.queries?.length ? meta.queries : m?.queries,
+    trace: meta.trace?.length ? meta.trace : m?.trace,
+    scope: meta.scope || m?.scope,
     streaming,
   } : null;
   const options = merged?.options || [];
@@ -504,8 +637,8 @@ export function ChatTurn({ turn, isLast, busy, onOption, onExport, onRegenerate 
   return (
     <article className="ai-turn group">
       <UserBubble question={turn.question} at={turn.at} ctx={turn.ctx} />
-      <AssistantAnswer turn={turn} spoken={spoken} stats={stats} streaming={streaming} notice={notice} />
-      {merged ? <ActionRow m={merged} isLast={isLast} onExport={onExport} onRegenerate={onRegenerate} /> : null}
+      <AssistantAnswer turn={turn} meta={merged} spoken={spoken} stats={stats} streaming={streaming} notice={notice} proseRef={proseRef} />
+      {merged ? <ActionRow m={merged} isLast={isLast} proseRef={proseRef} onExport={onExport} onRegenerate={onRegenerate} /> : null}
       {showFollowUps({ isLast, streaming, busy, hasOptions: options.length > 0 }) ? <FollowUps options={options} onOption={onOption} /> : null}
     </article>
   );

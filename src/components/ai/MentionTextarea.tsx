@@ -18,12 +18,13 @@ import GlobalStyle from "./GlobalStyle";
 type Mention = { type: string; label: string };
 // One neutral tile for every type: the five hues this had were the only colour on the
 // surface that meant nothing (theme.ts keeps colour for meaning).
-const TYPE_META: Record<string, { Icon: IconType; label: string; hint: string }> = {
-  item: { Icon: TbPill, label: "Items", hint: "products & SKUs" },
-  category: { Icon: TbCategory2, label: "Categories", hint: "material groups" },
-  manufacturer: { Icon: TbBuildingFactory2, label: "Manufacturers", hint: "brands" },
-  vendor: { Icon: TbTruck, label: "Vendors", hint: "suppliers" },
-  hospital: { Icon: TbBuildingHospital, label: "Hospitals", hint: "billing units" },
+/** Each reference type: its icon, its name as a list ("Categories") and as one match's tag ("Category"). */
+const TYPE_META: Record<string, { Icon: IconType; label: string; one: string; hint: string }> = {
+  item: { Icon: TbPill, label: "Items", one: "Item", hint: "products & SKUs" },
+  category: { Icon: TbCategory2, label: "Categories", one: "Category", hint: "material groups" },
+  manufacturer: { Icon: TbBuildingFactory2, label: "Manufacturers", one: "Manufacturer", hint: "brands" },
+  vendor: { Icon: TbTruck, label: "Vendors", one: "Vendor", hint: "suppliers" },
+  hospital: { Icon: TbBuildingHospital, label: "Hospitals", one: "Hospital", hint: "billing units" },
 };
 const TYPES = ["item", "category", "manufacturer", "vendor", "hospital"];
 
@@ -129,31 +130,31 @@ export default function MentionTextarea({ value, onChange, onSubmit, disabled, p
         <div onMouseMove={() => { kbRef.current = false; }} className="absolute left-0 bottom-full mb-2 z-30 overflow-hidden" style={{ width: "min(460px, 84vw)", background: T.surface, border: `1px solid ${T.line}`, borderRadius: T.r2, boxShadow: T.pop }}>
           {phase === "types" ? (
             <>
-              <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] border-b" style={{ color: T.mut, borderColor: T.hair }}>What do you want to reference?</div>
+              <div className="px-3 py-1.5 text-[12px] font-semibold border-b" style={{ color: T.mut, borderColor: T.hair }}>What do you want to reference?</div>
               <div ref={optsRef} id={listId} role="listbox" aria-label="Reference type" className="py-1">
                 {TYPES.map((t, i) => {
                   const meta = TYPE_META[t]; const Icon = meta.Icon;
                   return (
                     <button key={t} id={`${listId}-${i}`} role="option" aria-selected={i === idx} tabIndex={-1} data-idx={i} type="button" onMouseDown={(e) => { e.preventDefault(); pickType(t); }} onMouseEnter={() => { if (!kbRef.current) setIdx(i); }}
                       className="w-full flex items-center gap-3 px-3 py-2 text-left transition-colors" style={{ background: i === idx ? T.sunk : "transparent" }}>
-                      <span className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: T.tile, color: T.ink2 }}><Icon size={15} aria-hidden="true" /></span>
-                      <span className="flex-1 min-w-0"><span className="text-[13px] font-medium" style={{ color: T.ink }}>{meta.label}</span><span className="text-[11px] ml-2" style={{ color: T.mut }}>{meta.hint}</span></span>
+                      <span className="w-7 h-7 rounded-control flex items-center justify-center flex-shrink-0" style={{ background: T.tile, color: T.ink2 }}><Icon size={15} aria-hidden="true" /></span>
+                      <span className="flex-1 min-w-0"><span className="text-[13px] font-medium" style={{ color: T.ink }}>{meta.label}</span><span className="text-[12px] ml-2" style={{ color: T.mut }}>{meta.hint}</span></span>
                       <TbChevronRight size={14} style={{ color: T.faint }} aria-hidden="true" />
                     </button>
                   );
                 })}
               </div>
-              <div className="px-3 py-1.5 text-[10.5px] border-t" style={{ color: T.mut, borderColor: T.hair }}>…or just keep typing to search everything</div>
+              <div className="px-3 py-1.5 text-[12px] border-t" style={{ color: T.mut, borderColor: T.hair }}>…or just keep typing to search everything</div>
             </>
           ) : (
             <>
               <div className="flex items-center gap-2 px-2.5 py-1.5 border-b" style={{ borderColor: T.hair }}>
                 {activeType ? (
-                  <button type="button" aria-label="Back to reference types" onMouseDown={(e) => { e.preventDefault(); backToTypes(); }} className="w-6 h-6 rounded-md flex items-center justify-center" style={{ color: T.mut }}><TbChevronLeft size={15} /></button>
+                  <button type="button" aria-label="Back to reference types" onMouseDown={(e) => { e.preventDefault(); backToTypes(); }} className="w-6 h-6 rounded-control flex items-center justify-center" style={{ color: T.mut }}><TbChevronLeft size={15} /></button>
                 ) : <TbSearch size={14} style={{ color: T.faint, marginLeft: 4 }} aria-hidden="true" />}
-                <span className="text-[11px] font-semibold" style={{ color: T.ink2 }}>{activeType ? TYPE_META[activeType].label : "Search results"}</span>
-                {query ? <span className="text-[11px]" style={{ color: T.mut }}>· “{query}”</span> : null}
-                {loading ? <span className="ml-auto text-[10.5px]" style={{ color: T.mut }}>…</span> : items.length ? <span className="ml-auto text-[10.5px]" style={{ color: T.mut }}>{items.length}</span> : null}
+                <span className="text-[12px] font-semibold" style={{ color: T.ink2 }}>{activeType ? TYPE_META[activeType].label : "Search results"}</span>
+                {query ? <span className="text-[12px]" style={{ color: T.mut }}>· “{query}”</span> : null}
+                {loading ? <span className="ml-auto text-[12px]" style={{ color: T.mut }}>…</span> : items.length ? <span className="ml-auto text-[12px] tabular-nums" style={{ color: T.mut }}>{items.length}</span> : null}
               </div>
               <div ref={optsRef} id={listId} role="listbox" aria-label="Matches" className="max-h-[300px] overflow-y-auto py-1">
                 {loading && !items.length ? (
@@ -165,9 +166,9 @@ export default function MentionTextarea({ value, onChange, onSubmit, disabled, p
                   return (
                     <button key={`${m.type}-${m.label}`} id={`${listId}-${i}`} role="option" aria-selected={i === idx} tabIndex={-1} data-idx={i} type="button" onMouseDown={(e) => { e.preventDefault(); pickValue(m); }} onMouseEnter={() => { if (!kbRef.current) setIdx(i); }}
                       className="w-full flex items-center gap-2.5 px-3 py-1.5 text-left transition-colors" style={{ background: i === idx ? T.sunk : "transparent" }}>
-                      <span className="w-6 h-6 rounded-md flex items-center justify-center flex-shrink-0" style={{ background: T.tile, color: T.ink2 }}><Icon size={13} aria-hidden="true" /></span>
-                      <span className="flex-1 min-w-0 truncate text-[12.5px]" style={{ color: T.ink }} title={m.label}>{m.label}</span>
-                      {!activeType ? <span className="text-[9.5px] font-semibold uppercase tracking-wide flex-shrink-0" style={{ color: T.mut }}>{TYPE_META[m.type]?.label?.replace(/s$/, "") || m.type}</span> : null}
+                      <span className="w-6 h-6 rounded-control flex items-center justify-center flex-shrink-0" style={{ background: T.tile, color: T.ink2 }}><Icon size={13} aria-hidden="true" /></span>
+                      <span className="flex-1 min-w-0 truncate text-[13px]" style={{ color: T.ink }} title={m.label}>{m.label}</span>
+                      {!activeType ? <span className="text-[12px] flex-shrink-0" style={{ color: T.mut }}>{TYPE_META[m.type]?.one ?? m.type}</span> : null}
                     </button>
                   );
                 })}
@@ -184,7 +185,7 @@ export default function MentionTextarea({ value, onChange, onSubmit, disabled, p
         aria-activedescendant={open && listLen ? `${listId}-${Math.min(idx, listLen - 1)}` : undefined}
         className={`ai-ta block w-full resize-none bg-transparent px-3.5 pt-2.5 pb-1 text-[16px] ${variant === "page" ? "sm:text-[15px]" : "sm:text-[14.5px]"} outline-none leading-[1.55]`}
         style={{ color: T.ink, maxHeight: maxH }} />
-      <GlobalStyle rules={`.ai-ta::placeholder { color: ${T.faint}; }`} />
+      <GlobalStyle rules={`.ai-ta::placeholder { color: ${T.placeholder}; }`} />
     </div>
   );
 }

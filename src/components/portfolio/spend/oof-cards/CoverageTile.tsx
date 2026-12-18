@@ -31,7 +31,7 @@ function CoverageDrawer({ c, dr, title }: { c: Ctx; dr: DrawerCtl; title: string
       label: "Brand bought", align: "left", wrap: true, render: (u) => (
         <span className="block" title={`${nameOf(u)} (${u.material})`}>
           <span className="block font-semibold" style={{ color: INK }}>{nameOf(u)}</span>
-          <span className="block text-[11px]" style={{ color: SUB }}>{[u.minor_group, u.manufacturer].filter(Boolean).join(" · ")}</span>
+          <span className="block text-meta" style={{ color: SUB }}>{[u.minor_group, u.manufacturer].filter(Boolean).join(" · ")}</span>
         </span>
       ),
       raw: (u) => [`${nameOf(u)} (${u.material})`, u.minor_group, u.manufacturer].filter(Boolean).join(" · "),
@@ -85,10 +85,10 @@ export function CoverageTile({ c, place }: { c: Ctx; place: Place }) {
   const h = c.d.headline;
   const parts = coverageParts(h.coverage);
   const none = c.d.no_alternative || [];
-  const title = "Where the suggested brands came from";
+  const title = "Source of suggestions";
   return (
     <>
-      <ChartPanel id="coverage" title={title} context={c.context} accent={SUGGESTED.hcg_sheet.color} place={place} source={c.source}
+      <ChartPanel id="coverage" title={title} accent={SUGGESTED.hcg_sheet.color} place={place} source={c.source}
         label={[
           title, c.context, `${lakhs(h.purchase_value)} spent`,
           ...parts.map(([, b]) => `${b.label} ${pct(b.share_pct, 1)}, ${lakhs(b.value)}`),
@@ -104,7 +104,7 @@ export function CoverageTile({ c, place }: { c: Ctx; place: Place }) {
             </div>
             {none.length > 0 && (
               <>
-                <p className="flex-shrink-0 mt-2 text-[10px] font-semibold uppercase" style={{ color: SUB, letterSpacing: ".08em" }}>Largest with no alternative</p>
+                <p className="flex-shrink-0 mt-2 text-meta font-semibold" style={{ color: SUB }}>Largest with no alternative</p>
                 <PanelPart>
                   <RankBars format={lakhs} color={NONE_COL} ariaLabel="The biggest out-of-formulary brands bought with no alternative, by money spent"
                     rows={none.map((u) => ({ key: `${u.material}|${u.status}`, label: nameOf(u), sub: u.minor_group ?? undefined, value: u.purchase_value, valueLabel: lakhs(u.purchase_value) }))} />

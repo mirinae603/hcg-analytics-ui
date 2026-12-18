@@ -31,7 +31,7 @@ function TopDrawer({ c, dr, title }: { c: Ctx; dr: DrawerCtl; title: string }) {
       label: "Branded product", align: "left", wrap: true, render: ({ t }) => (
         <span className="block min-w-0">
           <span className="block font-semibold" style={{ color: INK }}>{brandsOf(t)}</span>
-          <span className="block text-[11px]" style={{ color: SUB }}>{productName(t)} · {t.companies.join(", ") || "company not named"}</span>
+          <span className="block text-meta" style={{ color: SUB }}>{productName(t)} · {t.companies.join(", ") || "company not named"}</span>
         </span>
       ),
       raw: ({ t }) => `${brandsOf(t)} · ${productName(t)} · ${t.companies.join(", ") || "company not named"}`,
@@ -46,7 +46,7 @@ function TopDrawer({ c, dr, title }: { c: Ctx; dr: DrawerCtl; title: string }) {
         t.generic_desc ? (
           <span className="block min-w-0">
             <span className="block" style={{ color: INK }}>{t.generic_desc}</span>
-            <span className="block text-[11px]" style={{ color: SUB }}>{unitPrice(t.generic_price)} a unit{t.generic_period ? ` · ${purchaseMonthLabel(c.months, t.generic_period)}` : ""}</span>
+            <span className="block text-meta" style={{ color: SUB }}>{unitPrice(t.generic_price)} a unit{t.generic_period ? ` · ${purchaseMonthLabel(c.months, t.generic_period)}` : ""}</span>
           </span>
         ) : "—"
       ),
@@ -87,7 +87,7 @@ export function TopBrandedTile({ c, place }: { c: Ctx; place: Place }) {
   const title = topTitle(all.length, "branded products with a cheaper generic");
   return (
     <>
-      <ChartPanel id="top" title={title} context={c.context} accent={BRANDED_COL} place={place} source={GENERIC_SOURCE}
+      <ChartPanel id="top" title={title} accent={BRANDED_COL} place={place} source={GENERIC_SOURCE}
         label={[title, c.context, ...all.slice(0, 5).map((t, i) => `${i + 1}. ${brandsOf(t)}: ${lakhs(t.extra_vs_generic)} above the usual cheapest generic, ${versus(t)}`)].join(". ")}
         onOpen={() => dr.show("top")} onInfo={() => dr.show("method")}>
         <RankBars format={lakhs} color={BRANDED_COL} ariaLabel={`${title}, ${c.context}`} empty="No branded product had a cheaper generic in this selection."

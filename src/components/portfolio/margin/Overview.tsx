@@ -48,6 +48,10 @@ const ONE_UNIT = {
   items: { col: 5, span: 4, row: 3 },
 } satisfies Record<string, Place>;
 
+/** One unit's rows: the middle row a little taller, for the position strip's dots under its
+ *  legend and the measure switch (whole at 1280×760), the top-five row a little shorter. */
+const ONE_UNIT_ROWS = "minmax(0,1fr) minmax(0,1.1fr) minmax(0,0.9fr)";
+
 const placesOf = (network: boolean): Place[] => Object.values(network ? NETWORK : ONE_UNIT);
 
 /** The hospital ranking's height when the page stacks: a 22px row per hospital under the
@@ -56,7 +60,7 @@ const unitsMinH = (units: number) => Math.max(NETWORK.hospitals.minH, 80 + units
 
 /** The grid's panels as placeholders, in their places, while the first answer loads. */
 export function OverviewSkeleton({ network }: { network: boolean }) {
-  return <OneScreenGrid ariaLabel="Revenue and margin, loading" loading skeleton={placesOf(network)}>{null}</OneScreenGrid>;
+  return <OneScreenGrid ariaLabel="Revenue and margin, loading" loading skeleton={placesOf(network)} rows={network ? undefined : ONE_UNIT_ROWS}>{null}</OneScreenGrid>;
 }
 
 export default function Overview({ d, plant, basis, stale, onOpen }: {
@@ -84,7 +88,7 @@ export default function Overview({ d, plant, basis, stale, onOpen }: {
   }
   const P = ONE_UNIT;
   return (
-    <OneScreenGrid ariaLabel={ariaLabel} stale={stale}>
+    <OneScreenGrid ariaLabel={ariaLabel} stale={stale} rows={ONE_UNIT_ROWS}>
       <HeadlineTile s={s} place={P.headline} />
       <PositionTile s={s} place={P.position} />
       <TrendTile s={s} place={P.trend} />

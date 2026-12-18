@@ -2,45 +2,61 @@
 // Spend Analysis — what the Summary and every section's tiles share, defined once so a figure
 // reads the same wherever it is drawn: the colour each measure and each topic keeps, the words
 // each section's loss is worked out by, and the small helpers the tile folders print with.
-import { SAGE, CORAL_SOFT, CORAL_MARK, TEAL, MAUVE, INK, NEUTRAL } from "@/components/portfolio/ledger/kit";
+import { INK, CORAL_WASH, FILL, edgeOf } from "@/components/portfolio/ledger/kit";
+import type React from "react";
 import { pct, rupeesExact } from "@/components/portfolio/ledger/format";
 import { num } from "@/lib/kpiFormat";
 import type { Source, SourceSpec } from "@/components/portfolio/ledger/status";
 import { OOF_COL } from "../formulary/parts";
-import type { OofBucket, OofCoverage, SuggestedBy } from "./api";
+import type { Filters, Meta, OofBucket, OofCoverage, SuggestedBy } from "./api";
 
 export { payerLabel } from "../formulary/api";
 
-// COLOUR LAW on every Spend view, on the kit's WARM hues (ledger/kit.tsx) — one job per hue.
+/** The material types a figure covers, in words: their labels joined, or `all` for every type. */
+export const materialOf = (meta: Meta, f: Filters, all: string) =>
+  f.segments.length ? f.segments.map((k) => meta.categories?.find((c) => c.key === k)?.label ?? k).join(" + ") : all;
+
+// COLOUR LAW on every Spend view, on the kit's pastel families (DESIGN.md "Semantic jobs") — one
+// job per hue. Each is a FILL: the chart components draw its edge (caps, outlines, rings), and
+// words stay in ink.
 // MEASURES, the same on every tile, chart and drawer:
-//   USED_COL     = the brand that was used: the margin it earned, or the spend on it (SAGE).
+//   USED_COL     = the brand that was used: the margin it earned, or the spend on it (FILL.sage).
 //   (LOSS_COL is the missed part where a chart sets it against what was earned or possible: a
 //   bridge's step, a bullet's gap. A chart of the missed rupees alone takes the colour of what it
 //   is broken down by, below.)
-//   PROPOSED_COL = the same quantity at the suggested brand (CORAL_SOFT: the pale whole behind
+//   PROPOSED_COL = the same quantity at the suggested brand (CORAL_WASH: the pale whole behind
 //                  what was earned, so the gap between them is the missed part).
-//   LOSS_COL     = the margin missed or the extra spent, in rupees (CORAL_MARK).
+//   LOSS_COL     = the margin missed or the extra spent, in rupees (FILL.coral).
 //   RATE_COL     = the % missed, and only ever a rate (INK).
-//   COUNT_COL    = quantities and brand counts, never rupees (NEUTRAL).
+//   COUNT_COL    = quantities and brand counts, never rupees (FILL.stone).
 // TOPICS, the dot before a tile's title and the colour of a part wherever parts are compared:
-//   CASH_COL = cash & insurance (TPA, TEAL); OOF_COL = out of formulary (CORAL_MARK, as on the
-//   Formulary page); SCHEME_COL = scheme (MAUVE); ACROSS_COL = across sections (INK).
-export const USED_COL = SAGE;
-export const PROPOSED_COL = CORAL_SOFT;
-export const LOSS_COL = CORAL_MARK;
+//   CASH_COL = Spend's one payer bucket for cash and insurance (TPA) (FILL.aqua; cash and TPA are
+//   never split by colour); OOF_COL = out of formulary (FILL.coral, as on the Formulary page);
+//   SCHEME_COL = scheme (GOV) (FILL.rose); ACROSS_COL = across sections (INK).
+export const USED_COL = FILL.sage;
+export const PROPOSED_COL = CORAL_WASH;
+export const LOSS_COL = FILL.coral;
 export const RATE_COL = INK;
-export const COUNT_COL = NEUTRAL;
-export const CASH_COL = TEAL;
+export const COUNT_COL = FILL.stone;
+export const CASH_COL = FILL.aqua;
 export { OOF_COL };
-export const SCHEME_COL = MAUVE;
+export const SCHEME_COL = FILL.rose;
 export const ACROSS_COL = INK;
 // BREAKDOWNS: a one-measure chart by month takes its section's colour (sectionCol); a one-measure
-// ranking by hospital, brand or doctor is drawn in the coral, as the stock-value page draws its
-// breakdown, on every Spend and Formulary page; vendors, which have no hue of their own, each take
+// ranking by hospital, brand or doctor is drawn in the chart coral, as the Stock Value KPI page draws
+// its breakdown, on every Spend and Formulary page; vendors, which have no hue of their own, each take
 // the next hue of the kit's SERIES.
-export const HOSPITAL_COL = CORAL_MARK;
-export const BRAND_COL = CORAL_MARK;
-export const DOCTOR_COL = CORAL_MARK;
+export const HOSPITAL_COL = FILL.coral;
+export const BRAND_COL = FILL.coral;
+export const DOCTOR_COL = FILL.coral;
+
+/** The key before a line of words naming what a bar colour stands for: a square of the pastel fill
+ *  with a 1px inset edge, as the chart legends draw a bar's key (DESIGN.md, the Edge Rule; round 3:
+ *  bar keys are square, a round dot is a status or a line point). */
+export function KeySwatch({ color, size = 10, className = "" }: { color: string; size?: 8 | 10; className?: string }) {
+  return <span aria-hidden="true" className={`inline-block flex-shrink-0 align-[-1px] ${className}`}
+    style={{ width: size, height: size, background: color, boxShadow: `inset 0 0 0 1px ${edgeOf(color)}` } satisfies React.CSSProperties} />;
+}
 
 /** The sections with a loss of their own. */
 export type LossKind = "cash" | "oof" | "scheme";

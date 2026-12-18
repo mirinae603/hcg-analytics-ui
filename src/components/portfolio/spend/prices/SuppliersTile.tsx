@@ -90,7 +90,7 @@ export function SuppliersTile({ c, place }: { c: Ctx; place: Place }) {
   const title = "Suppliers: price paid vs the usual cheapest";
   return (
     <>
-      <ChartPanel id="vendors" title={title} context={c.context} accent={PRODUCT_COL} place={place}
+      <ChartPanel id="vendors" title={title} accent={PRODUCT_COL} place={place}
         legend={[{ key: "cheapest", label: "1.00× = the usual cheapest", color: INK, shape: "tick" }]}
         label={[`${title}, ${c.context}`,
           ...all.slice(0, 5).map((v) => `${v.vendor_name}: ${times(v.price_index)}${below(v) ? " (paid less than the usual cheapest overall)" : ""}, ${lakhs(v.extra_paid)} above the usual cheapest on ${lakhs(v.value)} paid`),

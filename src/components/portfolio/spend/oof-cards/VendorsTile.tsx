@@ -37,7 +37,7 @@ function VendorsDrawer({ c, dr, title }: { c: Ctx; dr: DrawerCtl; title: string 
       label: "Vendor", align: "left", wrap: true, render: ({ v }) => (
         <span className="block min-w-0">
           <span className="block font-semibold" style={{ color: INK }}>{vendorOf(v)}</span>
-          <span className="block text-[11px]" style={{ color: SUB }}>{codesText(v.vendor_codes)} · {plural(v.brands, "brand")} · {plural(v.hospitals, "hospital")}</span>
+          <span className="block text-meta" style={{ color: SUB }}>{codesText(v.vendor_codes)} · {plural(v.brands, "brand")} · {plural(v.hospitals, "hospital")}</span>
         </span>
       ),
       raw: ({ v }) => `${vendorOf(v)} (${codesText(v.vendor_codes)})`,
@@ -85,12 +85,12 @@ function VendorsDrawer({ c, dr, title }: { c: Ctx; dr: DrawerCtl; title: string 
 export function VendorsTile({ c, place }: { c: Ctx; place: Place }) {
   const dr = useDrawer();
   const all = c.d.top_vendors || [];
-  const title = topTitle(all.length, "vendors by margin missed");
+  const title = topTitle(all.length, "vendors");
   return (
     <>
-      <ChartPanel id="vendors" title={title} context={c.context} accent={OOF_COL} place={place} source={c.source}
+      <ChartPanel id="vendors" title={title} context="by margin missed" accent={OOF_COL} place={place} source={c.source}
         label={[
-          title, c.context,
+          `${title} by margin missed`, c.context,
           ...all.slice(0, SAID).map((v, i) => `${i + 1}. ${vendorOf(v)} (${codesText(v.vendor_codes)}): ${lakhs(v.margin_loss)} missed${shareText(v) ? `, ${shareText(v)}` : ""}`),
           `${plural(c.d.headline.vendors, "vendor")} in all`,
         ].join(". ")}

@@ -5,31 +5,39 @@
 // SCH-OPD); HCG's emails say which letters are wrong for which patients. brand_rules.csv (backend)
 // turns that into MEASURES — e.g. restricted brands for scheme patients — each with a verdict:
 //   breach = against HCG's guidelines · watch = a figure HCG reports · info = shown for information.
-// Two views: "Rule breaches" (the measures, then one measure's trend, hospitals, brands and
-// doctors) and "Rule book" (every formulary brand of the month: its letter, what each payer may
+// Two views: "Rule breaches" (a band of panels: the measures, which pick one, beside that
+// measure's trend, with its share riding the bars, over its hospitals; each opens the exact figures; then
+// HCG's guidelines and the measure's brands and doctors) and "Rule book" (every formulary brand of the month: its letter, what each payer may
 // get, its block of interchangeable brands and P1/P2 rank from HCG's Main Sheet SHARING).
 // Measures can overlap, so they are shown side by side and never added up.
+import { ErrorState } from "@/components/hcg/Notice";
 import React, { useCallback, useEffect, useState } from "react";
-import dynamic from "next/dynamic";
-import type { Col } from "@/lib/kpiRegistry";
-import { Card, Head, HeroShell, Skeleton, useArmed, INK, SUB, RULE, EASE, SEL_BG, TRACK } from "@/components/portfolio/ledger/kit";
-import { inr, num, pct } from "@/lib/kpiFormat";
-import { dayLabel } from "@/components/portfolio/ledger/format";
+import KpiTable from "@/components/portfolio/LazyKpiTable";
+import type { Col as KpiCol } from "@/lib/kpiRegistry";
+import { Card, Head, Skeleton } from "@/components/portfolio/ledger/kit";
+import { num } from "@/lib/kpiFormat";
+import { lakhs, pct, rupeesExact } from "@/components/portfolio/ledger/format";
+import { MonthCombo } from "@/components/portfolio/ledger/charts";
+import { RankBars } from "@/components/portfolio/ledger/bars";
+import { ChartPanel } from "@/components/portfolio/ledger/panel";
+import { ChartBand, type Place } from "@/components/portfolio/ledger/onescreen";
+import DetailDrawer, { DrawerSection, useDrawer } from "@/components/portfolio/ledger/DetailDrawer";
+import { DataTable, type Col } from "@/components/portfolio/spend/DataTable";
 import { useSelectHospital } from "@/context/RegionContext";
-import { Notice, Pills, SlideOver, F_COL, OOF_COL, NF_COL, VERDICT } from "./parts";
+import { LIST_SEP, oneSegment, scopeWhere } from "@/lib/dashboardFilters";
+import { FORMULARY_PAGE, Pills, SlideOver, VERDICT } from "./parts";
 import Guidelines from "./Guidelines";
 import { SHARES_NOTE } from "../table/query";
-import { filterParams, monthLabel, monthsLabel, niceMax, useRulesOverview, valueOnly, type Filters, type Meta, type RuleMeasure, type RulesOverview } from "./api";
+import { filterParams, monthLabel, monthsLabel, useRulesOverview, valueOnly, type Filters, type Meta, type RuleMeasure, type RulesOverview, type Verdict } from "./api";
 
-const KpiTable = dynamic(() => import("../KpiTable"), { ssr: false, loading: () => <div className="p-6">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-10 rounded-lg bg-gray-50 animate-pulse mb-2" />)}</div> });
 
-const ITEM_COLS: Col[] = [
+const ITEM_COLS: KpiCol[] = [
   { field: "material_desc", label: "Brand" },
   { field: "material", label: "Material" },
   { field: "letter", label: "Letter" },
   { field: "generic_name", label: "Molecule" },
   { field: "manufacturer", label: "Manufacturer" },
-  { field: "cost", label: "Value", kind: "inr" },
+  { field: "cost", label: "Value", kind: "lakhs" },
   { field: "share_pct", label: "Share of measure", kind: "pct2" },
   { field: "qty", label: "Qty", kind: "num" },
   { field: "alternative", label: "Alternative in block" },
@@ -39,17 +47,17 @@ const ITEM_COLS: Col[] = [
   { field: "block_brands", label: "Block (letter, SHARING)" },
   { field: "hospitals", label: "Hospitals", kind: "num" },
 ];
-const DOCTOR_COLS: Col[] = [
+const DOCTOR_COLS: KpiCol[] = [
   { field: "doctor_name", label: "Doctor" },
   { field: "doctor_id", label: "Doctor ID" },
   { field: "hospital_name", label: "Hospital" },
-  { field: "cost", label: "Value", kind: "inr" },
+  { field: "cost", label: "Value", kind: "lakhs" },
   { field: "share_pct", label: "Share of measure", kind: "pct2" },
   { field: "brands", label: "Brands", kind: "num" },
   { field: "qty", label: "Qty", kind: "num" },
   { field: "lines", label: "Lines", kind: "num" },
 ];
-const BOOK_COLS: Col[] = [
+const BOOK_COLS: KpiCol[] = [
   { field: "molecule", label: "Molecule" },
   { field: "material_desc", label: "Brand" },
   { field: "material", label: "Material" },
@@ -78,7 +86,7 @@ export default function Rules({ meta, filters, plant }: { meta: Meta; filters: F
     <div className="grid grid-cols-1 gap-5 md:gap-6">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <Pills value={sub} onChange={setSub} options={[{ key: "breaches", label: "Rule breaches" }, { key: "book", label: "Rule book" }]} />
-        <span className="text-[11.5px]" style={{ color: SUB }}>HCG&apos;s brand letters per payer · rules in brand_rules.csv</span>
+        <span className="text-meta text-sub">HCG&apos;s brand letters per payer · rules in brand_rules.csv</span>
       </div>
       {sub === "breaches" ? <Breaches meta={meta} filters={filters} plant={plant} /> : <Book meta={meta} filters={filters} />}
     </div>
@@ -88,169 +96,182 @@ export default function Rules({ meta, filters, plant }: { meta: Meta; filters: F
 // ─────────────────────────────────────────────────────────────────────────────
 // RULE BREACHES
 // ─────────────────────────────────────────────────────────────────────────────
+/** The band of panels over the tables, on one desktop screen: the measures (the picker, half the
+ *  width and both rows, so their names read whole) beside the picked one's trend over its
+ *  hospitals (6 + 6). */
+const BAND_H = 260;
+const PLACES = {
+  measures: { col: 1, span: 6, row: 1, rows: 2, minH: BAND_H * 2 },
+  trend: { col: 7, span: 6, row: 1, minH: BAND_H },
+  hospitals: { col: 7, span: 6, row: 2, minH: BAND_H },
+} satisfies Record<string, Place>;
+/** The verdicts in the order their measures are listed. */
+const VERDICT_ORDER: Verdict[] = ["breach", "watch", "info"];
+
+const verdictOf = (m: RuleMeasure) => VERDICT[m.verdict] ?? VERDICT.info;
+/** "R, R-OPD → GOV (IP)": the letters a measure counts and the payers it counts them for. */
+const ruleWords = (m: RuleMeasure) => `${m.letters.join(", ")} → ${m.payers.join(", ")}${m.patient_types[0] !== "*" ? ` (${m.patient_types.join("/")})` : ""}`;
+
 function Breaches({ meta, filters, plant }: { meta: Meta; filters: Filters; plant: string }) {
   const [measure, setMeasure] = useState<string>("");
-  // Brand rules are rupee measures: asked in value whatever the header's Value ↔ Quantity says.
+  const drawer = useDrawer();
+  const selectHospital = useSelectHospital();
+  // Brand rules are rupee measures: asked in value whatever the strip's Value ↔ Quantity says.
   const params = filterParams(valueOnly(filters), { payer: false });
-  const { data, error, loading } = useRulesOverview({ Plant: plant, ...params, ...(measure ? { Measure: measure } : {}) });
+  const { data, error, loading, retry } = useRulesOverview({ Plant: plant, ...params, ...(measure ? { Measure: measure } : {}) });
   useEffect(() => { if (data && !measure) setMeasure(data.selected); }, [data, measure]);
-  if (error) return <Notice title="Brand rules aren't available">{error}</Notice>;
+  if (error) return <ErrorState what="brand rules" status={error.status} message={error.message} onRetry={retry} />;
   if (!data) return <Skeleton />;
   const sel = data.measures.find((m) => m.measure === (measure || data.selected)) ?? data.measures[0];
-  const where = !data.scope?.plant || data.scope.plant === "ALL" ? "All hospitals" : (data.scope.his_name || data.scope.plant_name || data.scope.plant);
+  const where = scopeWhere(data.scope);
+  const when = monthsLabel(meta, data.scope?.months || []);
+  const spend = data.drug_spend;
+  const v = verdictOf(sel);
+  const months = new Set(data.scope?.months || []);
+  const measures = VERDICT_ORDER.flatMap((k) => data.measures.filter((m) => (VERDICT[m.verdict] ? m.verdict : "info") === k));
+  const hospitals = data.by_hospital || [];
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 md:gap-6" style={{ opacity: loading ? 0.6 : 1, transition: "opacity .2s ease" }}>
-      <div className="xl:col-span-12">
-        <HeroShell>
-          <div className="text-[10px] font-semibold uppercase" style={{ color: SUB, letterSpacing: ".14em" }}>
-            Brand rules · {where} · {monthsLabel(meta, data.scope?.months || [])} · drug spend {inr(data.drug_spend.total)} (onco {inr(data.drug_spend.onco)} · non-onco {inr(data.drug_spend.non_onco)})
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mt-4">
-            {data.measures.map((m) => <MeasureCard key={m.measure} m={m} spend={data.drug_spend} active={m.measure === sel.measure} onClick={() => setMeasure(m.measure)} />)}
-          </div>
-          <p className="text-[11px] mt-4 leading-relaxed max-w-4xl" style={{ color: SUB }}>
-            Each share is the measure&apos;s value ÷ all drug spend in the selection (every payer), as HCG&apos;s report divides it.
-            A sale can count in more than one measure, so they are never added up. Click a measure for its trend, hospitals, brands and doctors.
-          </p>
-        </HeroShell>
-      </div>
+    <div className="grid grid-cols-1 gap-5 md:gap-6">
+      <p className="text-meta text-sub">
+        {where} · {when} · drug spend {lakhs(spend.total)} (onco {lakhs(spend.onco)} · non-onco {lakhs(spend.non_onco)}), the base of every share
+      </p>
 
-      <div className="xl:col-span-12"><Guidelines d={data} filters={filters} plant={plant} selected={sel.measure} onPick={setMeasure} /></div>
+      <ChartBand ariaLabel={`Brand rules, ${where}, ${when}`} height={BAND_H} rows={2} stale={loading}>
+        <ChartPanel id="measures" title="HCG's brand-rule measures" context="share of drug spend" accent={v.color} place={PLACES.measures}
+          label={`HCG's brand-rule measures, ${when}: ${measures.map((m) => `${m.label} ${lakhs(m.cost)}, ${pct(m.share_pct, 2)} of drug spend`).join("; ")}`}
+          interactive onOpen={() => drawer.show("measures")} onInfo={() => drawer.show("method")}>
+          <RankBars ariaLabel="Brand-rule measures, by verdict" format={lakhs} color={v.color} onMore={() => drawer.show("measures")}
+            rows={measures.map((m) => ({
+              key: m.measure, label: m.label, sub: ruleWords(m), value: m.cost, valueLabel: lakhs(m.cost),
+              aside: `${pct(m.share_pct, 2)} of drug spend`, color: verdictOf(m).color, group: `${verdictOf(m).label}: ${verdictOf(m).note}`,
+              selected: m.measure === sel.measure, onClick: () => setMeasure(m.measure),
+            }))} />
+        </ChartPanel>
 
-      <div className="xl:col-span-5"><Trend d={data} m={sel} meta={meta} /></div>
-      <div className="xl:col-span-7"><Hospitals d={data} m={sel} /></div>
+        <ChartPanel id="trend" title={`${sel.label}, every month`} accent={v.color} place={PLACES.trend}
+          label={`${sel.label} by month: ${(data.trend || []).map((r) => `${r.label || monthLabel(meta, r.period)} ${lakhs(r.cost)}, ${pct(r.share_pct, 2)}`).join("; ")}`}
+          onOpen={() => drawer.show("trend")} onInfo={() => drawer.show("method")}>
+          <MonthCombo ariaLabel={`${sel.label} by month, with each month's share of drug spend on its bar`}
+            series={[{ key: "cost", label: sel.label, color: v.color }]} format={lakhs} line={{ label: "Share of drug spend", decimals: 2 }}
+            months={(data.trend || []).map((r) => ({
+              key: r.period, label: r.label || monthLabel(meta, r.period), selected: months.has(r.period), values: { cost: r.cost }, pct: r.share_pct,
+              detail: r.drug_spend != null ? <>of drug spend {lakhs(r.drug_spend)}</> : undefined,
+            }))} />
+        </ChartPanel>
 
-      <div className="xl:col-span-12"><Brands m={sel} params={{ ...params, Measure: sel.measure }} plant={plant} /></div>
-      {sel.by_doctor && <div className="xl:col-span-12"><Doctors m={sel} params={{ ...params, Measure: sel.measure }} plant={plant} /></div>}
+        <ChartPanel id="hospitals" title={`${sel.label}, by hospital`} context="share of own drug spend" accent={v.color} place={PLACES.hospitals}
+          label={`${sel.label} by hospital: ${hospitals.map((h) => `${h.his_name || h.name} ${lakhs(h.cost)}`).join("; ")}`}
+          interactive onOpen={() => drawer.show("hospitals")} onInfo={() => drawer.show("method")}>
+          <RankBars ariaLabel={`${sel.label} by hospital; a hospital picks it in the Unit filter`} format={lakhs} color={v.color}
+            onMore={() => drawer.show("hospitals")} empty="Nothing in this selection."
+            rows={hospitals.map((h) => ({
+              key: h.plant, label: h.his_name || h.name, value: h.cost, valueLabel: lakhs(h.cost), aside: pct(h.share_pct, 2),
+              selected: h.selected, onClick: () => selectHospital(h),
+            }))} />
+        </ChartPanel>
+      </ChartBand>
 
-      <div className="xl:col-span-12">
-        <Card delay={300}>
-          <Head label="How these figures are built" badge={data.data_as_of ? `data as of ${dayLabel(data.data_as_of)}` : undefined} />
-          <ul className="space-y-1.5 text-[12px] leading-relaxed list-disc pl-5" style={{ color: SUB }}>
-            <li>Every sale carries its brand&apos;s letter from that month&apos;s Item Master (the same tag as HCG&apos;s own sales sheets) and its payer bucket.</li>
-            <li>{sel.label}: letters {sel.letters.join(", ")} · payers {sel.payers.join(", ")}{sel.patient_types[0] !== "*" ? ` · ${sel.patient_types.join("/")} only` : ""} · {VERDICT[sel.verdict].label.toLowerCase()} ({VERDICT[sel.verdict].note}){sel.rule_ref ? ` · ${sel.rule_ref}` : ""}.{sel.note ? ` ${sel.note}` : ""}</li>
-            {(data.notes || []).map((t, i) => <li key={i}>{t}</li>)}
-          </ul>
-        </Card>
-      </div>
+      <Guidelines d={data} filters={filters} plant={plant} selected={sel.measure} onPick={setMeasure} />
+
+      <Brands m={sel} params={{ ...params, Measure: sel.measure }} plant={plant} />
+      {sel.by_doctor && <Doctors m={sel} params={{ ...params, Measure: sel.measure }} plant={plant} />}
+
+      <RulesDrawer d={data} sel={sel} measures={measures} meta={meta} where={where} when={when}
+        open={drawer.open} first={drawer.tab} onClose={drawer.close} />
     </div>
   );
 }
 
-function MeasureCard({ m, spend, active, onClick }: { m: RuleMeasure; spend: RulesOverview["drug_spend"]; active: boolean; onClick: () => void }) {
-  const v = VERDICT[m.verdict] ?? VERDICT.info;
-  const on = useArmed();
-  const alt = m.alternative;
-  const altTotal = alt ? alt.yes + alt.no + alt["not in list"] : 0;
+/** The band's exact figures: every measure, the picked one's months and hospitals, and how they
+ *  are built. */
+function RulesDrawer({ d, sel, measures, meta, where, when, open, first, onClose }: {
+  d: RulesOverview; sel: RuleMeasure; measures: RuleMeasure[]; meta: Meta; where: string; when: string;
+  open: boolean; first?: string; onClose: () => void;
+}) {
+  const spend = d.drug_spend;
+  const context = `${where} · ${when}`;
+  // drug_spend (the month's or hospital's base) arrives from a newer API; without it the column is left out.
+  const monthBase = (d.trend || []).some((r) => r.drug_spend != null);
+  const hospitalBase = (d.by_hospital || []).some((r) => r.drug_spend != null);
+  type Trend = RulesOverview["trend"][number];
+  type Hospital = RulesOverview["by_hospital"][number] | { plant: "__all"; name: string; his_name: null; cost: number; lines: number; rank: null; share_pct: null; drug_spend?: undefined; selected: false };
+  const hospitals = d.by_hospital || [];
+  const allHospitals: Hospital = {
+    plant: "__all", name: "All hospitals listed", his_name: null, rank: null, share_pct: null, selected: false,
+    cost: hospitals.reduce((t, r) => t + (Number(r.cost) || 0), 0), lines: hospitals.reduce((t, r) => t + (Number(r.lines) || 0), 0),
+  };
+  const measureCols: Col<RuleMeasure>[] = [
+    { label: "Measure", render: (m) => m.label, align: "left", wrap: true },
+    { label: "Verdict", render: (m) => verdictOf(m).label, align: "left" },
+    { label: "Letters → payers", render: ruleWords, align: "left" },
+    { label: "Value", render: (m) => rupeesExact(m.cost), raw: (m) => m.cost, unit: "₹" },
+    { label: "Share of drug spend", render: (m) => pct(m.share_pct, 2), raw: (m) => m.share_pct, unit: "%" },
+    { label: "Lines", render: (m) => num(m.lines), raw: (m) => m.lines },
+    { label: "Onco", render: (m) => rupeesExact(m.onco.cost), raw: (m) => m.onco.cost, unit: "₹" },
+    { label: "Share of onco", render: (m) => pct(m.onco.share_pct, 2), raw: (m) => m.onco.share_pct, unit: "%" },
+    { label: "Non-onco", render: (m) => rupeesExact(m.non_onco.cost), raw: (m) => m.non_onco.cost, unit: "₹" },
+    { label: "Share of non-onco", render: (m) => pct(m.non_onco.share_pct, 2), raw: (m) => m.non_onco.share_pct, unit: "%" },
+    { label: "Alternative listed", render: (m) => (m.alternative ? rupeesExact(m.alternative.yes) : "—"), raw: (m) => m.alternative?.yes, unit: "₹" },
+    { label: "No alternative", render: (m) => (m.alternative ? rupeesExact(m.alternative.no) : "—"), raw: (m) => m.alternative?.no, unit: "₹" },
+    { label: "Not in list", render: (m) => (m.alternative ? rupeesExact(m.alternative["not in list"]) : "—"), raw: (m) => m.alternative?.["not in list"], unit: "₹" },
+  ];
+  const trendCols: Col<Trend>[] = [
+    { label: "Month", render: (r) => r.label || monthLabel(meta, r.period), align: "left" },
+    { label: "Value", render: (r) => rupeesExact(r.cost), raw: (r) => r.cost, unit: "₹" },
+    { label: "Share", render: (r) => pct(r.share_pct, 2), raw: (r) => r.share_pct, unit: "%" },
+    ...(monthBase ? [{ label: "Drug spend", render: (r: Trend) => rupeesExact(r.drug_spend), raw: (r: Trend) => r.drug_spend, unit: "₹" as const }] : []),
+  ];
+  const hospitalCols: Col<Hospital>[] = [
+    { label: "#", render: (r) => (r.rank == null ? "" : String(r.rank)), raw: (r) => r.rank },
+    { label: "Hospital", render: (r) => r.his_name || r.name, align: "left" },
+    { label: "Value", render: (r) => rupeesExact(r.cost), raw: (r) => r.cost, unit: "₹" },
+    { label: "Share", render: (r) => pct(r.share_pct, 2), raw: (r) => r.share_pct, unit: "%" },
+    ...(hospitalBase ? [{ label: "Drug spend", render: (r: Hospital) => rupeesExact(r.drug_spend), raw: (r: Hospital) => r.drug_spend, unit: "₹" as const }] : []),
+    { label: "Lines", render: (r) => num(r.lines), raw: (r) => r.lines },
+  ];
   return (
-    <button type="button" onClick={onClick} className="text-left rounded-[14px] p-4 transition-colors min-w-0"
-      style={{ border: `1px solid ${active ? INK : RULE}`, background: active ? "#FFFFFF" : "rgba(255,255,255,.55)" }}>
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full" style={{ color: v.ink, background: `${v.color}26`, letterSpacing: ".08em" }}>{v.label}</span>
-        <span className="text-[10.5px]" style={{ color: SUB }}>{m.letters.join(" · ")} → {m.payers.join(", ")}{m.patient_types[0] !== "*" ? ` (${m.patient_types.join("/")})` : ""}</span>
-      </div>
-      <div className="text-[12.5px] font-semibold mt-2" style={{ color: INK }}>{m.label}</div>
-      <div className="flex items-baseline gap-2 mt-2 flex-wrap">
-        <span className="text-[24px] font-light tabular-nums leading-none" style={{ color: INK }}>{inr(m.cost)}</span>
-        <span className="text-[12px] font-semibold tabular-nums" style={{ color: v.ink }}>{pct(m.share_pct, 2)}</span>
-        <span className="text-[11px] tabular-nums" style={{ color: SUB }}>of {inr(spend.total)} · {num(m.lines)} lines</span>
-      </div>
-      <div className="text-[11px] mt-1.5 tabular-nums" style={{ color: SUB }}>
-        onco {inr(m.onco.cost)} ({pct(m.onco.share_pct, 2)} of {inr(spend.onco)}) · non-onco {inr(m.non_onco.cost)} ({pct(m.non_onco.share_pct, 2)} of {inr(spend.non_onco)})
-      </div>
-      {alt && altTotal > 0 && (
-        <div className="mt-3">
-          <div className="flex h-[6px] rounded-full overflow-hidden" style={{ background: TRACK }}>
-            {([["yes", F_COL], ["no", OOF_COL], ["not in list", NF_COL]] as const).map(([k, c]) => (
-              <span key={k} style={{ width: on ? `${(alt[k] / altTotal) * 100}%` : "0%", background: c, transition: `width 600ms ${EASE}` }} />
-            ))}
-          </div>
-          <div className="text-[10.5px] mt-1 tabular-nums" style={{ color: SUB }}>
-            alternative listed {inr(alt.yes)} · no alternative {inr(alt.no)}{alt["not in list"] ? ` · not in list ${inr(alt["not in list"])}` : ""}
-          </div>
-        </div>
-      )}
-    </button>
-  );
-}
-
-function Trend({ d, m, meta }: { d: RulesOverview; m: RuleMeasure; meta: Meta }) {
-  const on = useArmed();
-  const rows = d.trend || [];
-  const max = niceMax(Math.max(1, ...rows.map((r) => r.cost)));
-  const sel = new Set(d.scope?.months || []);
-  // drug_spend (the month's base) arrives from a newer API; without it the column is left out.
-  const base = rows.some((r) => r.drug_spend != null);
-  const grid = base ? "50px minmax(0,1fr) 78px 54px 78px" : "54px minmax(0,1fr) 84px 58px";
-  return (
-    <Card delay={160}>
-      <Head label={`${m.label}, every month`} note={`Ignores the Month filter; months in your selection are bold. Share = the month's value ÷ that month's drug spend (every payer)${base ? ", shown on the right" : ""}.`} />
-      <div className="flex flex-col gap-3">
-        {base && (
-          <div className="grid gap-3 text-[10px] font-semibold uppercase" style={{ gridTemplateColumns: grid, color: SUB, letterSpacing: ".08em" }}>
-            <span>Month</span><span /><span className="text-right">Value</span><span className="text-right">Share</span><span className="text-right">Drug spend</span>
-          </div>
-        )}
-        {rows.map((r, i) => (
-          <div key={r.period} className="grid items-center gap-3" style={{ gridTemplateColumns: grid }}>
-            <span className="text-[12px]" style={{ color: sel.has(r.period) ? INK : SUB, fontWeight: sel.has(r.period) ? 700 : 500 }}>{r.label || monthLabel(meta, r.period)}</span>
-            <span className="relative h-[8px] rounded-full overflow-hidden" style={{ background: TRACK }}>
-              <span className="absolute left-0 top-0 bottom-0 rounded-full" style={{ width: on ? `${(r.cost / max) * 100}%` : "0%", background: (VERDICT[m.verdict] ?? VERDICT.info).color, transition: `width 600ms ${EASE} ${100 + i * 60}ms` }} />
-            </span>
-            <span className="text-[12px] font-semibold tabular-nums text-right" style={{ color: INK }}>{inr(r.cost)}</span>
-            <span className="text-[11px] tabular-nums text-right" style={{ color: SUB }}>{pct(r.share_pct, 2)}</span>
-            {base && <span className="text-[11px] tabular-nums text-right" style={{ color: SUB }}>{inr(r.drug_spend)}</span>}
-          </div>
-        ))}
-      </div>
-    </Card>
-  );
-}
-
-function Hospitals({ d, m }: { d: RulesOverview; m: RuleMeasure }) {
-  const selectHospital = useSelectHospital();
-  const on = useArmed();
-  const rows = d.by_hospital || [];
-  const max = niceMax(Math.max(1, ...rows.map((r) => r.cost)));
-  const base = rows.some((r) => r.drug_spend != null);
-  const cols = base ? "24px minmax(0,1.4fr) minmax(0,.8fr) 76px 54px 76px 50px" : "28px minmax(0,1.5fr) minmax(0,1fr) 84px 58px 50px";
-  const sumCost = rows.reduce((t, r) => t + (Number(r.cost) || 0), 0);
-  const sumLines = rows.reduce((t, r) => t + (Number(r.lines) || 0), 0);
-  return (
-    <Card delay={200}>
-      <Head label={`Hospitals · ${m.label}`} note={`Every hospital for the same months and filters — ignores the hospital selector. Share = of that hospital's drug spend (every payer)${base ? ", shown beside it" : ""}. Click a hospital to select it.`} badge={`${rows.length} hospitals`} />
-      {!rows.length ? <p className="text-[12px]" style={{ color: SUB }}>Nothing in this selection.</p> : (
-        <div className="flex flex-col max-h-[380px] overflow-y-auto">
-          <div className="grid gap-3 px-2 pb-2 text-[10px] font-semibold uppercase" style={{ gridTemplateColumns: cols, color: SUB, letterSpacing: ".08em" }}>
-            <span>#</span><span>Hospital</span><span /><span className="text-right">Value</span><span className="text-right">Share</span>
-            {base && <span className="text-right">Drug spend</span>}<span className="text-right">Lines</span>
-          </div>
-          {rows.map((r, i) => (
-            <button key={r.plant} type="button" title={`${r.name} (${r.plant})`}
-              onClick={() => selectHospital(r)}
-              className="grid items-center gap-3 px-2 py-[6px] rounded-lg text-left transition-colors hover:bg-[#F4EFE8]"
-              style={{ gridTemplateColumns: cols, background: r.selected ? SEL_BG : undefined }}>
-              <span className="text-[11px] tabular-nums" style={{ color: SUB }}>{r.rank}</span>
-              <span className="text-[12.5px] truncate" style={{ color: INK, fontWeight: r.selected ? 700 : 500 }}>{r.his_name || r.name}</span>
-              <span className="relative h-[7px] rounded-full overflow-hidden" style={{ background: TRACK }}>
-                <span className="absolute left-0 top-0 bottom-0 rounded-full" style={{ width: on ? `${(r.cost / max) * 100}%` : "0%", background: (VERDICT[m.verdict] ?? VERDICT.info).color, transition: `width 600ms ${EASE} ${100 + Math.min(i, 20) * 25}ms` }} />
-              </span>
-              <span className="text-[12px] font-bold tabular-nums text-right" style={{ color: INK }}>{inr(r.cost)}</span>
-              <span className="text-[11px] tabular-nums text-right" style={{ color: SUB }}>{pct(r.share_pct, 2)}</span>
-              {base && <span className="text-[11px] tabular-nums text-right" style={{ color: SUB }}>{inr(r.drug_spend)}</span>}
-              <span className="text-[11px] tabular-nums text-right" style={{ color: SUB }}>{num(r.lines)}</span>
-            </button>
-          ))}
-          <div className="grid items-center gap-3 px-2 py-[6px] mt-1" style={{ gridTemplateColumns: cols, borderTop: `1px solid ${RULE}` }}>
-            <span /><span className="text-[12px] font-semibold" style={{ color: INK }}>All hospitals listed</span><span />
-            <span className="text-[12px] font-bold tabular-nums text-right" style={{ color: INK }}>{inr(sumCost)}</span>
-            <span />{base && <span />}
-            <span className="text-[11px] font-semibold tabular-nums text-right" style={{ color: SUB }}>{num(sumLines)}</span>
-          </div>
-        </div>
-      )}
-    </Card>
+    <DetailDrawer open={open} onClose={onClose} initialTab={first} size="wide" eyebrow="Formulary compliance · Brand rules"
+      title={sel.label} sub={`${verdictOf(sel).label} (${verdictOf(sel).note}) · ${ruleWords(sel)}`} source="computed" asOf={d.data_as_of}
+      filters={[{ label: "Selection", value: context }, { label: "Drug spend", value: rupeesExact(spend.total) }]}
+      tabs={[
+        {
+          key: "measures", label: "Measures", render: () => (
+            <DrawerSection title="Every measure, exact rupees" note={`Shares of all drug spend in the selection, every payer: ${rupeesExact(spend.total)} (onco ${rupeesExact(spend.onco)} · non-onco ${rupeesExact(spend.non_onco)}).`}>
+              <DataTable rows={measures} rowKey={(m) => m.measure} cols={measureCols} caption="Brand-rule measures" context={context} page={FORMULARY_PAGE}
+                strong={(m) => m.measure === sel.measure} minWidth={1100} />
+            </DrawerSection>
+          ),
+        },
+        {
+          key: "trend", label: "Trend", render: () => (
+            <DrawerSection title={`${sel.label}, every month`} note="Every month, whatever the Month filter; share = the month's value ÷ that month's drug spend, every payer.">
+              <DataTable rows={d.trend || []} rowKey={(r) => r.period} cols={trendCols} caption={`${sel.label} by month`} context={where} page={FORMULARY_PAGE}
+                strong={(r) => (d.scope?.months || []).includes(r.period)} minWidth={420} />
+            </DrawerSection>
+          ),
+        },
+        {
+          key: "hospitals", label: "Hospitals", render: () => (
+            <DrawerSection title={`${sel.label}, every hospital`} note="Every hospital for the same months and filters, whatever the Unit filter; share = of that hospital's drug spend, every payer.">
+              <DataTable rows={[allHospitals, ...hospitals]} rowKey={(r) => r.plant} cols={hospitalCols} caption={`${sel.label} by hospital`} context={when} page={FORMULARY_PAGE}
+                strong={(r) => r.plant === "__all" || r.selected} minWidth={560} />
+            </DrawerSection>
+          ),
+        },
+        {
+          key: "method", label: "Method", render: () => (
+            <DrawerSection title="How these figures are built">
+              <ul className="list-disc space-y-1.5 pl-5 text-body text-ink-2">
+                <li>Every sale carries its brand&apos;s letter from that month&apos;s Item Master (the same tag as HCG&apos;s own sales sheets) and its payer bucket.</li>
+                <li>Each share is the measure&apos;s value ÷ all drug spend in the selection (every payer), as HCG&apos;s report divides it. A sale can count in more than one measure, so the measures are never added up.</li>
+                <li>{sel.label}: letters {sel.letters.join(", ")} · payers {sel.payers.join(", ")}{sel.patient_types[0] !== "*" ? ` · ${sel.patient_types.join("/")} only` : ""} · {verdictOf(sel).label.toLowerCase()} ({verdictOf(sel).note}){sel.rule_ref ? ` · ${sel.rule_ref}` : ""}.{sel.note ? ` ${sel.note}` : ""}</li>
+                {(d.notes || []).map((t, i) => <li key={i}>{t}</li>)}
+              </ul>
+            </DrawerSection>
+          ),
+        },
+      ]} />
   );
 }
 
@@ -263,10 +284,11 @@ function Brands({ m, params, plant }: { m: RuleMeasure; params: Record<string, s
   const close = useCallback(() => setOpen(false), []);
   return (
     <>
-      <Card delay={240}>
+      <Card>
         <Head label={`Brands · ${m.label}`}
-          note={`Brands this measure counts, most value first, with their block of interchangeable brands from HCG's Main Sheet (letter and SHARING) and its P1 brand — P1/P2 are a proposed ranking. "Share of measure" = the brand's value ÷ the measure total. ${SHARES_NOTE}${m.by_doctor ? " Click a brand to see the doctors who prescribed it." : ""}`}
-          badge={`measure total ${inr(m.cost)}`} />
+          note={`Most value first, each with its block of interchangeable brands and its P1 brand.${m.by_doctor ? " A brand opens the doctors who prescribed it." : ""}`}
+          about={`The block of interchangeable brands comes from HCG's Main Sheet (letter and SHARING); P1/P2 are a proposed ranking. "Share of measure" = the brand's value ÷ the measure total. ${SHARES_NOTE}`}
+          badge={`measure total ${lakhs(m.cost)}`} />
         <KpiTable key={m.measure} kpiKey="rules-items" endpoint="/formulary/rules/items" plant={plant} columns={ITEM_COLS}
           extraParams={params} onRowClick={m.by_doctor ? (r: ItemRow) => { setItem(r); setOpen(true); } : undefined} />
       </Card>
@@ -285,8 +307,9 @@ function Doctors({ m, params, plant }: { m: RuleMeasure; params: Record<string, 
   const close = useCallback(() => setOpen(false), []);
   return (
     <>
-      <Card delay={280}>
-        <Head label={`Doctors · ${m.label}`} note={`HCG's guideline 6: monitor consultants who prescribe these brands to scheme patients. "Share of measure" = the doctor's value ÷ the measure total. ${SHARES_NOTE} Click a doctor to see the brands.`} badge={`per treating doctor · measure total ${inr(m.cost)}`} />
+      <Card>
+        <Head label={`Doctors · ${m.label}`} note="HCG's guideline 6: monitor consultants who prescribe these brands to scheme patients. A doctor opens the brands."
+          about={`"Share of measure" = the doctor's value ÷ the measure total. ${SHARES_NOTE}`} badge={`per treating doctor · measure total ${lakhs(m.cost)}`} />
         <KpiTable key={m.measure} kpiKey="rules-doctors" endpoint="/formulary/rules/doctors" plant={plant} columns={DOCTOR_COLS}
           extraParams={params} onRowClick={(r: DoctorRow) => { setDoc(r); setOpen(true); }} />
       </Card>
@@ -304,20 +327,24 @@ function Doctors({ m, params, plant }: { m: RuleMeasure; params: Record<string, 
 // ─────────────────────────────────────────────────────────────────────────────
 function Book({ meta, filters }: { meta: Meta; filters: Filters }) {
   const [letter, setLetter] = useState<(typeof LETTERS)[number]>("ALL");
-  const month = filters.month && filters.month !== "ALL" ? filters.month : (meta.latest || meta.months[meta.months.length - 1]);
+  // The rule book is one month's Item Master: the month picked, or the latest of several.
+  const picked = filters.month && filters.month !== "ALL" ? filters.month.split(LIST_SEP) : [];
+  const month = picked[picked.length - 1] ?? (meta.latest || meta.months[meta.months.length - 1]);
+  const segment = oneSegment(filters);
   const params: Record<string, string> = { Month: month };
-  if (filters.segment !== "ALL") params.Segment = filters.segment;
+  if (segment) params.Segment = segment;
   if (letter !== "ALL") params.Letter = letter;
   return (
-    <Card delay={80}>
+    <Card>
       <div className="flex items-center justify-between gap-3 flex-wrap mb-4">
         <Pills value={letter} onChange={setLetter} options={LETTERS.map((l) => ({ key: l, label: l === "ALL" ? "All letters" : l }))} />
-        <span className="text-[11.5px]" style={{ color: SUB }}>{monthLabel(meta, month)} Item Master{filters.month === "ALL" ? " (latest month — the rule book is per month)" : ""} · all hospitals</span>
+        <span className="text-meta text-sub">{monthLabel(meta, month)} Item Master{picked.length === 1 ? "" : " (latest month — the rule book is per month)"} · all hospitals</span>
       </div>
       <Head label="Rule book"
-        note="Every formulary brand in the month's Item Master: its letter, what the rules say for each payer (breach / watch / info / ok), and its block of interchangeable brands in HCG's FY Main Sheet with SHARING and rank — rank 1 is the proposed P1. 'Main Sheet differs' flags the few brands whose Main Sheet letter disagrees with the month's Item Master. Search by molecule or brand." />
-      <KpiTable key={`${month}|${letter}|${filters.segment}`} kpiKey="rules-book" endpoint="/formulary/rules/book" columns={BOOK_COLS} extraParams={params} />
-      <p className="text-[11px] mt-3" style={{ color: SUB }}>
+        note="Every formulary brand in the month's Item Master, with what the rules say for each payer. Search by molecule or brand."
+        about="Each brand's letter, what the rules say for each payer (breach / watch / info / ok), and its block of interchangeable brands in HCG's FY Main Sheet with SHARING and rank; rank 1 is the proposed P1. 'Main Sheet differs' flags the few brands whose Main Sheet letter disagrees with the month's Item Master." />
+      <KpiTable key={`${month}|${letter}|${segment}`} kpiKey="rules-book" endpoint="/formulary/rules/book" columns={BOOK_COLS} extraParams={params} />
+      <p className="mt-3 text-meta text-sub">
         Verdicts come from brand_rules.csv (backend). Letters: P = preferred for cash &amp; TPA · P-SCH = preferred for everyone · SCH = scheme brand · R / R-OPD = restricted · -OPD = outpatient.
       </p>
     </Card>

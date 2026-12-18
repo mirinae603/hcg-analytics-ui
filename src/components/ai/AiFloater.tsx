@@ -1,5 +1,5 @@
 "use client";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { TbX, TbArrowsDiagonal, TbMessage2, TbPlus, TbHistory, TbChevronLeft } from "react-icons/tb";
@@ -9,6 +9,7 @@ import ExportMenu from "./ExportMenu";
 import GlobalStyle from "./GlobalStyle";
 import { BASE_CSS } from "./baseStyles";
 import { exportConversation } from "./exportConversation";
+import { launcherUnread } from "./chatLayout";
 import { T } from "./theme";
 
 // Loaded when the panel first opens, not with the page. The floater is mounted on every
@@ -21,9 +22,34 @@ const AiChat = dynamic(() => import("./AiChat"), { ssr: false });
 const AiSessions = dynamic(() => import("./AiSessions"), { ssr: false });
 const warm = () => { void import("./AiChat"); };
 
+/** The pop-up's launcher: a 48px square (4px corners) in HCG magenta's accent-deep with a white
+ *  icon (6.12:1; DESIGN.md "Launcher"), the app's one magenta fill, and an 8px ink dot ringed in
+ *  white when an answer finished while the pop-up was closed. While a one-screen overview fills the
+ *  viewport (OneScreenShell, fit mode) it docks at 32px at the right end of the page bar, off the
+ *  bottom-right chart it would cover. */
+export function AiLauncher({ open, unread, onToggle, onWarm }: { open: boolean; unread: boolean; onToggle: () => void; onWarm?: () => void }) {
+  const label = open ? "Close AI Analyst" : unread ? "Open AI Analyst, a new answer is ready" : "Open AI Analyst";
+  return (
+    <button type="button" onClick={onToggle} onMouseEnter={onWarm} onFocus={onWarm} aria-label={label} title={label}
+      className="fixed z-[60] bottom-6 right-4 sm:right-6 w-12 h-12 rounded-control flex items-center justify-center bg-accent-deep text-surface shadow-overlay transition-colors duration-[120ms] ease-hcg hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent fit:onescreen:top-[calc(var(--app-header-h)+10px)] fit:onescreen:bottom-auto fit:onescreen:w-8 fit:onescreen:h-8 fit:onescreen:[&_svg]:size-4">
+      {open ? <TbX size={22} aria-hidden="true" /> : <TbMessage2 size={23} strokeWidth={2} aria-hidden="true" />}
+      {unread && !open ? (
+        <span aria-hidden="true" className="absolute -top-1 -right-1 w-2 h-2 box-content rounded-full bg-ink ring-2 ring-surface" />
+      ) : null}
+    </button>
+  );
+}
+
 export default function AiFloater() {
-  const { open, setOpen, newChat, messages } = useAiChat();
+  const { open, setOpen, newChat, messages, busy } = useAiChat();
   const [showHistory, setShowHistory] = useState(false);
+  // An answer that finishes while the pop-up is closed lights the launcher's dot until it opens.
+  const [unread, setUnread] = useState(false);
+  const wasBusyRef = useRef(busy);
+  useEffect(() => {
+    setUnread((u) => launcherUnread({ unread: u, wasBusy: wasBusyRef.current, busy, open }));
+    wasBusyRef.current = busy;
+  }, [busy, open]);
   const pathname = usePathname() || "";
   const router = useRouter();
 
@@ -32,26 +58,14 @@ export default function AiFloater() {
 
   return (
     <>
-      {/* Launcher. While a one-screen overview fills the viewport (OneScreenShell, fit mode) it
-          docks small at the right end of the page bar, off the bottom-right chart it would cover. */}
-      {!onAiPage && (
-        <button
-          onClick={() => setOpen(!open)}
-          onMouseEnter={warm} onFocus={warm}
-          aria-label={open ? "Close AI Analyst" : "Open AI Analyst"}
-          className="fixed z-[60] bottom-6 right-4 sm:right-6 w-14 h-14 rounded-[18px] flex items-center justify-center transition-transform hover:scale-105 active:scale-95 fit:onescreen:top-[calc(var(--app-header-h)+16px)] fit:onescreen:bottom-auto fit:onescreen:w-8 fit:onescreen:h-8 fit:onescreen:rounded-[10px] fit:onescreen:[&_svg]:size-4"
-          style={{ background: "#1a1f36", boxShadow: "0 14px 34px -10px rgba(26,31,54,0.5)" }}
-        >
-          {open ? <TbX size={22} color="#fff" /> : <TbMessage2 size={23} color="#fff" strokeWidth={2} />}
-        </button>
-      )}
+      {!onAiPage && <AiLauncher open={open} unread={unread} onToggle={() => setOpen(!open)} onWarm={warm} />}
 
       {/* Panel. Above the launcher; with the launcher docked in the page bar it opens under it
           instead, so the panel never covers the button that closes it. */}
       {open && !onAiPage && (
         <div
-          className="fixed z-[60] bottom-24 right-4 sm:right-6 flex flex-col rounded-[22px] overflow-hidden bg-white h-[min(640px,calc(100dvh_-_140px))] fit:onescreen:top-[calc(var(--app-header-h)_+_56px)] fit:onescreen:bottom-auto fit:onescreen:h-[min(640px,calc(100dvh_-_var(--app-header-h)_-_72px))]"
-          style={{ width: "min(420px, calc(100vw - 32px))", colorScheme: "light", boxShadow: "0 30px 70px -24px rgba(37,34,32,.36), 0 0 0 1px rgba(37,34,32,.06)", animation: "aiPanelIn .28s cubic-bezier(.22,1,.36,1)" }}
+          className="fixed z-[60] bottom-[88px] right-4 sm:right-6 flex flex-col rounded-card overflow-hidden bg-surface border border-rule shadow-overlay h-[min(640px,calc(100dvh_-_132px))] fit:onescreen:top-[calc(var(--app-header-h)_+_52px)] fit:onescreen:bottom-auto fit:onescreen:h-[min(640px,calc(100dvh_-_var(--app-header-h)_-_72px))]"
+          style={{ width: "min(420px, calc(100vw - 32px))", colorScheme: "light", animation: "aiPanelIn .24s cubic-bezier(.22,1,.36,1)" }}
         >
           <style jsx global>{`@keyframes aiPanelIn{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}`}</style>
           <GlobalStyle rules={BASE_CSS} />
@@ -62,8 +76,8 @@ export default function AiFloater() {
                   className="ai-h-icon w-8 h-8 inline-flex items-center justify-center flex-shrink-0"><TbChevronLeft size={18} aria-hidden="true" /></button>
               ) : <span className="hidden sm:inline-flex"><AnalystMark size={28} /></span>}
               <div className="min-w-0">
-                <div className="text-[13.5px] font-semibold leading-tight truncate" style={{ color: T.ink }}>{showHistory ? "Conversations" : "HCG AI Analyst"}</div>
-                {!showHistory && <div className="text-[11px] leading-tight truncate" style={{ color: T.mut }}>grounded in your real data</div>}
+                <div className="text-[14px] font-semibold leading-[18px] truncate" style={{ color: T.ink }}>{showHistory ? "Conversations" : "HCG AI Analyst"}</div>
+                {!showHistory && <div className="text-[12px] leading-4 truncate" style={{ color: T.mut }}>Grounded in your real data</div>}
               </div>
             </div>
             <div className="flex items-center gap-0.5 flex-shrink-0">

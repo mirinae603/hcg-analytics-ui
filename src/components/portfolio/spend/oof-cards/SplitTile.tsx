@@ -63,7 +63,7 @@ export function SplitTile({ c, place }: { c: Ctx; place: Place }) {
   const title = "Onco vs non-onco";
   return (
     <>
-      <ChartPanel id="split" title={title} context={c.context} accent={OOF_COL} place={place} source={c.source}
+      <ChartPanel id="split" title={title} accent={OOF_COL} place={place} source={c.source}
         label={[`${title}: out-of-formulary margin missed by material type`, c.context,
           ...rows.map((r) => `${r.label} ${lakhs(r.margin_loss)} missed${r.loss_pct != null ? `, ${pct(r.loss_pct)} of ${lakhs(r.potential_margin)} possible` : ""}`)].join(". ")}
         onOpen={() => dr.show("breakdown")} onInfo={() => dr.show("method")}>

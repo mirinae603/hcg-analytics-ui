@@ -54,8 +54,9 @@ const TABLE_COLS: MonthCol<Month>[] = [
 const SOURCE_COL: MonthCol<Month> = { label: "Suggestions from", render: (r) => (r.estimated ? "Estimated (no HCG working)" : "HCG's working") };
 
 /** "Sep-26 waits for its Item Master": the months not drawn yet, for the words after the title. */
-const waitingTag = (c: Ctx) =>
-  c.waiting.length ? `${c.waiting.map((w) => w.label).join(", ")} ${c.waiting.length === 1 ? "waits" : "wait"} for ${c.waiting.length === 1 ? "its Item Master" : "their Item Masters"}` : null;
+/** The months waiting for their Item Master, short enough for a panel's context ("Oct-26
+ *  waiting"); the drawer's notices say why in full (monthNotices). */
+const waitingTag = (c: Ctx) => (c.waiting.length ? `${c.waiting.map((w) => w.label).join(", ")} waiting` : null);
 
 /** The estimated months and the months waiting for an Item Master, in sentences for a drawer note. */
 function monthNotices(c: Ctx): string {
@@ -117,10 +118,10 @@ export function MonthTile({ c, place }: { c: Ctx; place: Place }) {
   const dr = useDrawer();
   const h = c.d.headline;
   const prev = prevMonth(c.d);
-  const title = "Margin earned vs possible by month";
+  const title = "Margin by month";
   return (
     <>
-      <ChartPanel id="trend" title={title} context={[c.where, waitingTag(c)].filter(Boolean).join(" · ")} accent={OOF_COL} place={place} source={trendSource(c)}
+      <ChartPanel id="trend" title={title} context={waitingTag(c) ?? undefined} accent={OOF_COL} place={place} source={trendSource(c)}
         label={[
           pairAria(c),
           `${c.when}: earned ${lakhs(h.actual_margin)}, possible ${lakhs(h.potential_margin)}, ${pct(h.loss_pct)} missed`,

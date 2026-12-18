@@ -4,7 +4,7 @@
 // drawers print (a month table, the split rows, the method notes). A panel's drawer state is the
 // ledger's useDrawer.
 import React from "react";
-import { useArmed, INK, SUB, LINE, RULE, TRACK, EASE, SEL_BG } from "@/components/portfolio/ledger/kit";
+import { tween, INK, SUB, LINE, RULE, SEL_BG } from "@/components/portfolio/ledger/kit";
 import { DrawerSection, type DrawerFilter } from "@/components/portfolio/ledger/DetailDrawer";
 import { dayLabel, pct } from "@/components/portfolio/ledger/format";
 import { num } from "@/lib/kpiFormat";
@@ -12,10 +12,12 @@ import { F_COL, OOF_COL, NF_COL, Swatch, fmtPts, RATE_COL, FORMULARY_PAGE } from
 import { DownloadCsv, type CsvColumn } from "@/components/portfolio/table/DownloadCsv";
 import { complianceMonths, type CompMonth } from "../HcgTables";
 import { measureOf, type Measure } from "../measure";
+import { isOneUnit, oneSegment, scopeWhere, type DashboardFilters } from "@/lib/dashboardFilters";
 import {
   effectiveMethod, filterParams, gapOf, inRatioOf, monthBefore, monthLabel, monthsLabel, niceMax, payerLabel, useOverview,
   type Filters, type Meta, type Overview as OverviewData, type Split, type TrendRow, type View,
 } from "../api";
+import { barFill } from "@/components/portfolio/ledger/bars";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The selection
@@ -35,13 +37,14 @@ export type OverviewScope = {
   meta: Meta;
   filters: Filters;
   plant: string;
-  /** "KR Bangalore", or "All hospitals". */
+  /** "KR Bangalore", "3 hospitals", the regions picked, or "All hospitals". */
   where: string;
   /** "Aug-26", or "Apr-26 – Sep-26". */
   when: string;
   /** "KR Bangalore · Aug-26": the context after a panel's title. */
   context: string;
-  /** All hospitals together: HCG budgets each unit, so there is no budget to compare with. */
+  /** All hospitals, or several, together: HCG budgets each unit, so there is no budget to
+   *  compare with, and the layout ranks the units. */
   network: boolean;
   /** "2026-10-10". */
   asOf: string | null;
@@ -52,8 +55,8 @@ export type OverviewScope = {
   /** What the answer's amounts count (rupees or units) and how they print. `filters.basis` is
    *  the same basis, so a panel's own request (a top-five list) asks in the unit on screen. */
   m: Measure;
-  /** Moves to another tab of the page. */
-  onOpen: (v: View) => void;
+  /** Moves to another tab of the page, with a filter it asks for (a status for Items). */
+  onOpen: (v: View, patch?: Partial<DashboardFilters>) => void;
 };
 
 /** The period before `month` among the published ones; none for "All months" or the first. */
@@ -61,20 +64,21 @@ const periodBefore = (meta: Meta, month: string): string | null =>
   monthBefore([...(meta.months || [])].sort().map((period) => ({ period })), [month])?.period ?? null;
 
 /** The overview for the month before the selected one, same hospital and filters. It is the
- *  same cached query the page sends when that month is picked, so moving back costs nothing. */
+ *  same cached query the page sends when that month is picked, so moving back costs nothing.
+ *  Asked without the year: the month before April is in the year before. */
 export function useMonthBefore(meta: Meta, filters: Filters, plant: string): OverviewData | null {
   const period = periodBefore(meta, filters.month);
-  const q = useOverview({ Plant: plant, ...filterParams({ ...filters, month: period ?? "" }, { method: true }) }, period != null);
+  const q = useOverview({ Plant: plant, ...filterParams({ ...filters, month: period ?? "", fys: [] }, { method: true }) }, period != null);
   // useOverview keeps its last answer while a new one loads and after it is switched off:
   // only a settled answer for exactly that month counts.
   return period && !q.loading && q.data?.scope?.months?.length === 1 && q.data.scope.months[0] === period ? q.data : null;
 }
 
 export function overviewScope(
-  d: OverviewData, meta: Meta, filters: Filters, plant: string, before: OverviewData | null, onOpen: (v: View) => void,
+  d: OverviewData, meta: Meta, filters: Filters, plant: string, before: OverviewData | null, onOpen: OverviewScope["onOpen"],
 ): OverviewScope {
-  const network = !d.scope?.plant || d.scope.plant === "ALL";
-  const where = network ? "All hospitals" : (d.scope.his_name || d.scope.plant_name || d.scope.plant || plant);
+  const network = !isOneUnit(d.scope?.plant);
+  const where = scopeWhere(d.scope);
   const sel = d.scope?.months || [];
   const when = monthsLabel(meta, sel);
   const trend = [...(d.trend || [])].sort((a, b) => a.period.localeCompare(b.period));
@@ -99,7 +103,7 @@ export function overviewScope(
 /** HCG sets a hospital's budget for its whole drug spend, pooled. Under a narrower filter the
  *  figure is not the one the budget was set for, so it is not judged against it. */
 export const wholeSpend = (f: Filters) =>
-  f.type === "ALL" && f.segment === "ALL" && f.payer === "ALL" && effectiveMethod(f) === "pooled";
+  f.type === "ALL" && !f.segments.length && !f.payers.length && effectiveMethod(f) === "pooled";
 
 /** What formulary's share of Formulary + Out of formulary is, for a note beside that amount.
  *  Under the mean method the compliance % averages the onco and non-onco ratios and is no
@@ -143,8 +147,8 @@ export function filterChips(s: OverviewScope, o: { payer?: string; material?: st
     ...(o.hospital === false ? [] : [{ label: "Hospital", value: s.where }]),
     { label: "Month", value: s.when },
     { label: "Patients", value: f.type === "ALL" ? "IP + OP" : f.type },
-    { label: "Material", value: o.material ?? (f.segment === "ALL" ? "Onco + non-onco" : f.segment === "onco" ? "Onco" : "Non-onco") },
-    { label: "Payer", value: o.payer ?? (f.payer === "ALL" ? "All payers" : payerLabel(f.payer)) },
+    { label: "Material", value: o.material ?? (oneSegment(f) === "onco" ? "Onco" : oneSegment(f) === "non-onco" ? "Non-onco" : "Onco + non-onco") },
+    { label: "Payer", value: o.payer ?? (f.payers.length ? f.payers.map((p) => payerLabel(p)).join(" + ") : "All payers") },
     ...(o.method === false ? [] : [{ label: "Method", value: effectiveMethod(f) === "mean" ? "Mean of onco & non-onco" : "Pooled" }]),
     ...(s.m.units ? [{ label: "Counted in", value: s.m.label }] : []),
   ];
@@ -185,9 +189,9 @@ export function MonthTable({ s, columns, caption }: { s: OverviewScope; columns:
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr style={{ color: SUB, borderBottom: `1px solid ${RULE}` }}>
-            <th scope="col" className="px-3 py-2 text-[10.5px] font-semibold uppercase text-left" style={{ letterSpacing: ".08em" }}>Month</th>
+            <th scope="col" className="px-3 py-2 text-meta font-semibold text-left">Month</th>
             {columns.map((c) => (
-              <th key={c.key} scope="col" className="px-3 py-2 text-[10.5px] font-semibold uppercase text-right whitespace-nowrap" style={{ letterSpacing: ".08em" }}>{c.label}</th>
+              <th key={c.key} scope="col" className="px-3 py-2 text-meta font-semibold text-right whitespace-nowrap">{c.label}</th>
             ))}
           </tr>
         </thead>
@@ -196,19 +200,19 @@ export function MonthTable({ s, columns, caption }: { s: OverviewScope; columns:
             const on = sel.has(r.period);
             return (
               <tr key={r.period} style={{ borderBottom: `1px solid ${LINE}`, background: on ? SEL_BG : undefined }}>
-                <th scope="row" className="px-3 py-2 text-[12px] text-left whitespace-nowrap" style={{ color: INK, fontWeight: on ? 700 : 500 }}>
+                <th scope="row" className="px-3 py-2 text-[12px] text-left whitespace-nowrap" style={{ color: INK, fontWeight: on ? 600 : 500 }}>
                   {r.label || monthLabel(s.meta, r.period)}
                 </th>
                 {columns.map((c) => (
                   <td key={c.key} className="px-3 py-2 text-[12.5px] tabular-nums text-right whitespace-nowrap"
-                    style={{ color: INK, fontWeight: c.strong ? 700 : 400 }}>{c.value(r, i ? rows[i - 1] : null)}</td>
+                    style={{ color: INK, fontWeight: c.strong ? 600 : 400 }}>{c.value(r, i ? rows[i - 1] : null)}</td>
                 ))}
               </tr>
             );
           })}
         </tbody>
       </table>
-      <p className="text-[11px] mt-2" style={{ color: SUB }}>Shaded = the months in your selection.</p>
+      <p className="text-meta mt-2" style={{ color: SUB }}>Shaded = the months in your selection.</p>
     </div>
   );
 }
@@ -216,24 +220,27 @@ export function MonthTable({ s, columns, caption }: { s: OverviewScope; columns:
 /** One row per slice (segment, patient type): its own compliance, the gap from 100% as a bar
  *  from zero on one shared scale, and the exact amounts behind it, in `m`'s unit. */
 export function SplitRows({ rows, m }: { rows: { key: string; label: string; s: Split }[]; m: Measure }) {
-  const on = useArmed();
   const gmax = niceMax(Math.max(0.5, ...rows.map((r) => gapOf(r.s.compliance_pct) ?? 0)));
   if (!rows.length) return <p className="text-[12px]" style={{ color: SUB }}>Nothing in this selection.</p>;
   return (
     <div className="flex flex-col gap-5">
-      {rows.map((r, i) => {
+      {rows.map((r) => {
         const g = gapOf(r.s.compliance_pct);
         return (
           <div key={r.key}>
             <div className="flex items-baseline justify-between gap-3">
               <span className="text-[13px] font-semibold" style={{ color: INK }}>{r.label}</span>
-              <span className="text-[20px] font-bold tabular-nums leading-none" style={{ color: RATE_COL }}>{pct(r.s.compliance_pct)}</span>
+              <span className="text-[20px] font-semibold tabular-nums leading-none" style={{ color: RATE_COL }}>{pct(r.s.compliance_pct)}</span>
             </div>
-            <div className="relative h-[8px] rounded-full mt-2 overflow-hidden" style={{ background: TRACK }}>
-              <div className="absolute left-0 top-0 bottom-0 rounded-full"
-                style={{ width: on && g != null ? `${(g / gmax) * 100}%` : "0%", background: OOF_COL, transition: `width 620ms ${EASE} ${140 + i * 80}ms` }} />
+            {/* Points short of 100%, a money-like amount from zero: one solid fill with its edge cap,
+                no track (DESIGN.md, the Edge Rule). */}
+            <div className="relative h-[8px] mt-2">
+              {g != null && g > 0 && (
+                <div className="absolute left-0 top-0 bottom-0"
+                  style={{ width: `${(g / gmax) * 100}%`, ...barFill(OOF_COL, false), transition: tween("width") }} />
+              )}
             </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[11.5px] tabular-nums" style={{ color: SUB }}>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-meta tabular-nums" style={{ color: SUB }}>
               <span className="inline-flex items-center gap-1.5"><Swatch color={F_COL} />Formulary <b style={{ color: INK }}>{m.exact(r.s.formulary)}</b></span>
               <span className="inline-flex items-center gap-1.5"><Swatch color={OOF_COL} />Out of formulary <b style={{ color: INK }}>{m.exact(r.s.out_of_formulary)}</b></span>
               <span className="inline-flex items-center gap-1.5"><Swatch color={NF_COL} hatched />Non formulary {m.exact(r.s.non_formulary)}</span>
@@ -243,7 +250,7 @@ export function SplitRows({ rows, m }: { rows: { key: string; label: string; s: 
           </div>
         );
       })}
-      <div className="text-[10.5px]" style={{ color: SUB }}>bar = points short of 100%, on one scale from 0 to {fmtPts(gmax)}</div>
+      <div className="text-meta" style={{ color: SUB }}>bar = points short of 100%, on one scale from 0 to {fmtPts(gmax)}</div>
     </div>
   );
 }

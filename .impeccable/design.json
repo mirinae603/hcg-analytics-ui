@@ -1,0 +1,1566 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-15",
+  "title": "Design System: HCG Compliance Dashboard",
+  "extensions": {
+    "colorMeta": {
+      "surface": {
+        "role": "neutral",
+        "displayName": "White",
+        "canonical": "oklch(100.0% 0.000 89.9)",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#222222",
+          "#3A3A3A",
+          "#555555",
+          "#777777",
+          "#9B9B9B",
+          "#C1C1C1",
+          "#E8E8E8"
+        ],
+        "purpose": "The page (body), cards, the menu, the header, drawers, popovers, dialogs, the chat thread and rail, the sign-in page and card. One white everywhere (round 3, 15-12-2026)."
+      },
+      "surface-sunk": {
+        "role": "neutral",
+        "displayName": "Well",
+        "canonical": "oklch(98.5% 0.000 89.9)",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#222222",
+          "#3A3A3A",
+          "#555555",
+          "#777777",
+          "#9B9B9B",
+          "#C1C1C1",
+          "#E8E8E8"
+        ],
+        "purpose": "Table heads, hover wells, the SQL/Sources well, the info notice. 1.04:1 on white."
+      },
+      "surface-tint": {
+        "role": "neutral",
+        "displayName": "Tint",
+        "canonical": "oklch(96.7% 0.001 286.4)",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#212122",
+          "#3A3A3B",
+          "#555556",
+          "#777778",
+          "#9B9B9C",
+          "#C1C1C1",
+          "#E8E8E8"
+        ],
+        "purpose": "Menu and row hover, locked chips, the question bubble, source and context badges, disabled buttons, Admin's icon chip on Home. Ink on it 13.55:1, sub 5.50:1; placeholders never sit on it (4.40:1)."
+      },
+      "selected": {
+        "role": "neutral",
+        "displayName": "Selected",
+        "canonical": "oklch(95.3% 0.004 286.3)",
+        "tonalRamp": [
+          "#0B0B0C",
+          "#212123",
+          "#3A3A3C",
+          "#555557",
+          "#77777A",
+          "#9B9B9D",
+          "#C0C0C3",
+          "#E7E7E9"
+        ],
+        "purpose": "A selected row or month, a table's total row. Neutral since round 3; an AI table's data bars wear their column's family since round 4. Ink 12.98:1, sub 5.27:1."
+      },
+      "skeleton": {
+        "role": "neutral",
+        "displayName": "Skeleton",
+        "canonical": "oklch(94.1% 0.004 286.3)",
+        "tonalRamp": [
+          "#0B0B0C",
+          "#212123",
+          "#3A3A3C",
+          "#555557",
+          "#77777A",
+          "#9B9B9D",
+          "#C0C0C3",
+          "#E7E7E9"
+        ],
+        "purpose": "Loading placeholders."
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "oklch(27.4% 0.005 286.0)",
+        "tonalRamp": [
+          "#0B0B0C",
+          "#212123",
+          "#3A3A3C",
+          "#555558",
+          "#77777A",
+          "#9B9B9E",
+          "#C0C0C3",
+          "#E7E7EA"
+        ],
+        "purpose": "Titles, figures, labels that matter, the solid charcoal Network compliance bars. 14.89:1 on white, ≥ 12.57:1 on every ground."
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Prose Ink",
+        "canonical": "oklch(37.0% 0.012 285.8)",
+        "tonalRamp": [
+          "#0B0B0D",
+          "#212125",
+          "#3A3A3F",
+          "#55555B",
+          "#76767E",
+          "#9A9AA2",
+          "#C0C0C7",
+          "#E7E7ED"
+        ],
+        "purpose": "The logo's grey: AI answers, method notes, drawer text. 10.44:1 on white."
+      },
+      "sub": {
+        "role": "neutral",
+        "displayName": "Grey",
+        "canonical": "oklch(49.9% 0.013 285.9)",
+        "tonalRamp": [
+          "#0B0B0E",
+          "#212125",
+          "#3A3A3F",
+          "#54555B",
+          "#76767E",
+          "#9A9AA2",
+          "#C0C0C7",
+          "#E7E7ED"
+        ],
+        "purpose": "Every secondary word: chip labels, ticks, notes, data as of, table heads, menu group heads. 6.04:1 on white, ≥ 5.10:1 on every ground."
+      },
+      "placeholder": {
+        "role": "neutral",
+        "displayName": "Placeholder",
+        "canonical": "oklch(55.2% 0.014 285.9)",
+        "tonalRamp": [
+          "#0B0B0E",
+          "#212125",
+          "#3A3A40",
+          "#54545B",
+          "#76767F",
+          "#9A9AA3",
+          "#C0C0C7",
+          "#E7E7ED"
+        ],
+        "purpose": "Input placeholders, on white (4.83:1) or surface-sunk (4.63:1) only; forbidden on tint, selected and every wash."
+      },
+      "faint": {
+        "role": "neutral",
+        "displayName": "Faint",
+        "canonical": "oklch(71.2% 0.013 286.1)",
+        "tonalRamp": [
+          "#0B0B0E",
+          "#212125",
+          "#3A3A3F",
+          "#54545B",
+          "#76767F",
+          "#9A9AA2",
+          "#C0C0C7",
+          "#E7E7ED"
+        ],
+        "purpose": "Decoration and disabled controls only (2.56:1): never text to read."
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "oklch(95.6% 0.003 286.3)",
+        "tonalRamp": [
+          "#0B0B0C",
+          "#212122",
+          "#3A3A3B",
+          "#555556",
+          "#777779",
+          "#9B9B9D",
+          "#C1C1C2",
+          "#E8E8E9"
+        ],
+        "purpose": "Dividers inside a card or table. Decorative (1.14:1)."
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Rule",
+        "canonical": "oklch(92.0% 0.004 286.3)",
+        "tonalRamp": [
+          "#0B0B0C",
+          "#212123",
+          "#3A3A3C",
+          "#555557",
+          "#77777A",
+          "#9B9B9D",
+          "#C0C0C3",
+          "#E7E7E9"
+        ],
+        "purpose": "The frames: cards, panels, tables, drawers, popovers, the header's and the PageBar's bottom edges, the menu's right edge; the zero baseline. Decorative (1.27:1): the content identifies the region."
+      },
+      "rule-strong": {
+        "role": "neutral",
+        "displayName": "Strong Rule",
+        "canonical": "oklch(87.1% 0.005 286.3)",
+        "tonalRamp": [
+          "#0B0B0C",
+          "#212123",
+          "#3A3A3C",
+          "#555558",
+          "#77777A",
+          "#9B9B9E",
+          "#C0C0C3",
+          "#E7E7EA"
+        ],
+        "purpose": "The frames of chips, secondary buttons and the segmented control; a hovered card's frame; the inner scrollbar. Decorative (1.48:1): each control's label identifies it. New in round 3, replacing `neutral`."
+      },
+      "field-edge": {
+        "role": "neutral",
+        "displayName": "Field Edge",
+        "canonical": "oklch(61.9% 0.012 286.0)",
+        "tonalRamp": [
+          "#0B0B0D",
+          "#212125",
+          "#3A3A3F",
+          "#55555B",
+          "#76767E",
+          "#9A9AA2",
+          "#C0C0C7",
+          "#E7E7ED"
+        ],
+        "purpose": "The edge of anything typed into: 3.66:1 on white, 3.51:1 on sunk (WCAG 1.4.11)."
+      },
+      "primary": {
+        "role": "primary",
+        "displayName": "Ledger Charcoal",
+        "canonical": "oklch(27.4% 0.005 286.0)",
+        "tonalRamp": [
+          "#0B0B0C",
+          "#212123",
+          "#3A3A3C",
+          "#555558",
+          "#77777A",
+          "#9B9B9E",
+          "#C0C0C3",
+          "#E7E7EA"
+        ],
+        "purpose": "The one primary action (Export, Apply, Send, Sign in). White on it 14.89:1. Charcoal, not magenta, so the accent stays rare."
+      },
+      "primary-hover": {
+        "role": "primary",
+        "displayName": "Ledger Charcoal Hover",
+        "canonical": "oklch(37.0% 0.012 285.8)",
+        "tonalRamp": [
+          "#0B0B0D",
+          "#212125",
+          "#3A3A3F",
+          "#55555B",
+          "#76767E",
+          "#9A9AA2",
+          "#C0C0C7",
+          "#E7E7ED"
+        ],
+        "purpose": "The primary action's hover. White on it 10.44:1."
+      },
+      "accent": {
+        "role": "secondary",
+        "displayName": "HCG Magenta",
+        "canonical": "oklch(63.5% 0.201 3.0)",
+        "tonalRamp": [
+          "#1E0009",
+          "#43021D",
+          "#6B0E34",
+          "#98174C",
+          "#CC316C",
+          "#F16391",
+          "#FDA2BA",
+          "#FDDFE5"
+        ],
+        "purpose": "The one accent: the pink of the G in HCG's logo. Marks only, never words: the active tab's underline, a narrowed chip's frame, the focus ring, the loader, the analyst mark's dot. 3.80:1 on white, 3.64 on sunk, 3.46 on tint, 3.37 on accent-tint. Never data (protan: the same as chart rose)."
+      },
+      "accent-deep": {
+        "role": "secondary",
+        "displayName": "Deep Magenta",
+        "canonical": "oklch(51.9% 0.180 2.8)",
+        "tonalRamp": [
+          "#1E0009",
+          "#43031D",
+          "#6B0E34",
+          "#93244E",
+          "#C43E6E",
+          "#EA6B92",
+          "#FDA3BA",
+          "#FDDFE6"
+        ],
+        "purpose": "The accent as words and icons: links, the active menu item, a narrowed chip's value, the chosen segment, the caret, native checks; the AI launcher's fill. 6.12:1 on white, 5.41:1 on accent-tint, ≥ 5.16 on every ground; white on it 6.12:1."
+      },
+      "accent-hover": {
+        "role": "secondary",
+        "displayName": "Magenta Hover",
+        "canonical": "oklch(46.0% 0.160 3.2)",
+        "tonalRamp": [
+          "#1E0009",
+          "#43031D",
+          "#671835",
+          "#8D2D4E",
+          "#BD486E",
+          "#E27292",
+          "#FCA3BA",
+          "#FFDEE5"
+        ],
+        "purpose": "Hover for links and the launcher. 7.80:1 on white; white on it 7.80:1."
+      },
+      "accent-tint": {
+        "role": "secondary",
+        "displayName": "Magenta Wash",
+        "canonical": "oklch(96.0% 0.019 5.3)",
+        "tonalRamp": [
+          "#0F0A0B",
+          "#271F21",
+          "#413839",
+          "#5D5254",
+          "#817376",
+          "#A5979A",
+          "#CABDBF",
+          "#EFE5E7"
+        ],
+        "purpose": "The selected wash: the active menu item, a narrowed chip, the chosen segment, the open conversation, ::selection. Ink on it 13.18:1, accent-deep 5.41:1."
+      },
+      "good": {
+        "role": "tertiary",
+        "displayName": "Good",
+        "canonical": "oklch(50.0% 0.100 167.9)",
+        "tonalRamp": [
+          "#001107",
+          "#002D1E",
+          "#004D37",
+          "#116E53",
+          "#3D9275",
+          "#70B59B",
+          "#A2D8C2",
+          "#D2F9E9"
+        ]
+      },
+      "good-tint": {
+        "role": "tertiary",
+        "displayName": "Good",
+        "canonical": "oklch(94.8% 0.013 167.2)",
+        "tonalRamp": [
+          "#090C0B",
+          "#202523",
+          "#3B423E",
+          "#57605C",
+          "#79837F",
+          "#9FA7A3",
+          "#C6CCC9",
+          "#EBF0ED"
+        ]
+      },
+      "watch": {
+        "role": "tertiary",
+        "displayName": "Watch",
+        "canonical": "oklch(82.0% 0.110 87.7)",
+        "tonalRamp": [
+          "#140900",
+          "#322100",
+          "#533C00",
+          "#765900",
+          "#9A7C2C",
+          "#BCA262",
+          "#DEC896",
+          "#FDEDC9"
+        ]
+      },
+      "watch-ink": {
+        "role": "tertiary",
+        "displayName": "Watch",
+        "canonical": "oklch(53.2% 0.097 76.6)",
+        "tonalRamp": [
+          "#150800",
+          "#351F00",
+          "#563902",
+          "#7A5618",
+          "#9F793C",
+          "#C19E6D",
+          "#E2C69E",
+          "#FFEBCE"
+        ]
+      },
+      "watch-tint": {
+        "role": "tertiary",
+        "displayName": "Watch",
+        "canonical": "oklch(95.6% 0.028 88.8)",
+        "tonalRamp": [
+          "#0D0B06",
+          "#27241A",
+          "#443F33",
+          "#635D4D",
+          "#86806F",
+          "#AAA495",
+          "#CFCABE",
+          "#F2EEE5"
+        ]
+      },
+      "bad": {
+        "role": "tertiary",
+        "displayName": "Bad",
+        "canonical": "oklch(66.6% 0.121 36.1)",
+        "tonalRamp": [
+          "#1D0200",
+          "#421205",
+          "#692918",
+          "#91432E",
+          "#BA654E",
+          "#DA8F7A",
+          "#F8B9A8",
+          "#FFE2D5"
+        ],
+        "purpose": "Coral means bad (below budget, out of formulary, money missed), and only bad: never a UI accent (round 3). bad-ink on every ground ≥ 4.87:1."
+      },
+      "bad-ink": {
+        "role": "tertiary",
+        "displayName": "Bad",
+        "canonical": "oklch(52.1% 0.115 36.0)",
+        "tonalRamp": [
+          "#1C0200",
+          "#401408",
+          "#672B1B",
+          "#8F4531",
+          "#B76752",
+          "#D7907C",
+          "#F6BAAA",
+          "#FFE3D7"
+        ],
+        "purpose": "Coral means bad (below budget, out of formulary, money missed), and only bad: never a UI accent (round 3). bad-ink on every ground ≥ 4.87:1."
+      },
+      "bad-tint": {
+        "role": "tertiary",
+        "displayName": "Bad",
+        "canonical": "oklch(94.3% 0.017 44.8)",
+        "tonalRamp": [
+          "#0E0A08",
+          "#292220",
+          "#463E3A",
+          "#665B56",
+          "#897D78",
+          "#ADA29E",
+          "#D1C8C5",
+          "#F3EDEA"
+        ],
+        "purpose": "Coral means bad (below budget, out of formulary, money missed), and only bad: never a UI accent (round 3). bad-ink on every ground ≥ 4.87:1."
+      },
+      "chart-sky": {
+        "role": "tertiary",
+        "displayName": "Chart sky",
+        "canonical": "oklch(79.1% 0.065 240.2)",
+        "tonalRamp": [
+          "#000D18",
+          "#01283F",
+          "#1D4762",
+          "#3E6783",
+          "#5F89A7",
+          "#81ACCC",
+          "#A4D1F1",
+          "#E5F2FD"
+        ]
+      },
+      "chart-sky-edge": {
+        "role": "tertiary",
+        "displayName": "Chart sky edge",
+        "canonical": "oklch(60.1% 0.100 239.8)",
+        "tonalRamp": [
+          "#000D18",
+          "#00283F",
+          "#03476B",
+          "#1D6894",
+          "#448BB9",
+          "#68AFDF",
+          "#97D3FD",
+          "#E5F2FD"
+        ]
+      },
+      "chart-sky-ink": {
+        "role": "tertiary",
+        "displayName": "Chart sky ink",
+        "canonical": "oklch(47.1% 0.090 239.7)",
+        "tonalRamp": [
+          "#000D18",
+          "#01283F",
+          "#04476A",
+          "#29688F",
+          "#4D8AB3",
+          "#70AED9",
+          "#94D3FF",
+          "#E2F3FF"
+        ]
+      },
+      "chart-sage": {
+        "role": "tertiary",
+        "displayName": "Chart sage",
+        "canonical": "oklch(83.9% 0.069 162.3)",
+        "tonalRamp": [
+          "#000F07",
+          "#042D1D",
+          "#174E37",
+          "#3A6E56",
+          "#5C9077",
+          "#7EB499",
+          "#A2D9BD",
+          "#C7FFE2"
+        ]
+      },
+      "chart-sage-edge": {
+        "role": "tertiary",
+        "displayName": "Chart sage edge",
+        "canonical": "oklch(59.1% 0.095 162.0)",
+        "tonalRamp": [
+          "#010F07",
+          "#032D1D",
+          "#074F35",
+          "#207251",
+          "#479572",
+          "#6CB994",
+          "#90DEB8",
+          "#CAFFE3"
+        ]
+      },
+      "chart-sage-ink": {
+        "role": "tertiary",
+        "displayName": "Chart sage ink",
+        "canonical": "oklch(50.0% 0.100 167.9)",
+        "tonalRamp": [
+          "#000F09",
+          "#042D20",
+          "#044F3A",
+          "#017457",
+          "#399677",
+          "#60BA9A",
+          "#86E0BE",
+          "#C6FFE8"
+        ]
+      },
+      "chart-butter": {
+        "role": "tertiary",
+        "displayName": "Chart butter",
+        "canonical": "oklch(92.1% 0.081 92.1)",
+        "tonalRamp": [
+          "#100B00",
+          "#2E2403",
+          "#514103",
+          "#726025",
+          "#948248",
+          "#B8A56A",
+          "#DDCA8D",
+          "#FFF0C2"
+        ]
+      },
+      "chart-butter-edge": {
+        "role": "tertiary",
+        "displayName": "Chart butter edge",
+        "canonical": "oklch(62.1% 0.105 85.4)",
+        "tonalRamp": [
+          "#110A00",
+          "#302303",
+          "#543F04",
+          "#7B5C03",
+          "#A07E2D",
+          "#C4A153",
+          "#EAC678",
+          "#FEEFCE"
+        ]
+      },
+      "chart-butter-ink": {
+        "role": "tertiary",
+        "displayName": "Chart butter ink",
+        "canonical": "oklch(53.2% 0.097 76.6)",
+        "tonalRamp": [
+          "#130900",
+          "#332103",
+          "#593C04",
+          "#815911",
+          "#A47B3A",
+          "#C99E5D",
+          "#EFC281",
+          "#FFEED5"
+        ]
+      },
+      "chart-coral": {
+        "role": "tertiary",
+        "displayName": "Chart coral",
+        "canonical": "oklch(77.0% 0.086 35.4)",
+        "tonalRamp": [
+          "#1D0200",
+          "#461003",
+          "#682F21",
+          "#8B4F3F",
+          "#B07060",
+          "#D69381",
+          "#FDB7A5",
+          "#FEECE7"
+        ]
+      },
+      "chart-coral-edge": {
+        "role": "tertiary",
+        "displayName": "Chart coral edge",
+        "canonical": "oklch(61.5% 0.126 36.4)",
+        "tonalRamp": [
+          "#1C0200",
+          "#461002",
+          "#771F02",
+          "#9C4229",
+          "#C2654B",
+          "#EA886D",
+          "#FDB7A3",
+          "#FEECE6"
+        ]
+      },
+      "chart-coral-ink": {
+        "role": "tertiary",
+        "displayName": "Chart coral ink",
+        "canonical": "oklch(52.1% 0.115 36.0)",
+        "tonalRamp": [
+          "#1D0200",
+          "#470E01",
+          "#73250F",
+          "#974631",
+          "#BD6851",
+          "#E48B73",
+          "#FFB6A2",
+          "#FDECE7"
+        ]
+      },
+      "chart-lavender": {
+        "role": "tertiary",
+        "displayName": "Chart lavender",
+        "canonical": "oklch(78.1% 0.064 295.1)",
+        "tonalRamp": [
+          "#0E0323",
+          "#281E41",
+          "#453B61",
+          "#645B83",
+          "#867CA6",
+          "#A99FCB",
+          "#CDC3F1",
+          "#F1EDFF"
+        ]
+      },
+      "chart-lavender-edge": {
+        "role": "tertiary",
+        "displayName": "Chart lavender edge",
+        "canonical": "oklch(58.1% 0.099 295.2)",
+        "tonalRamp": [
+          "#10002A",
+          "#2A164F",
+          "#473571",
+          "#665594",
+          "#8877B8",
+          "#AB9ADE",
+          "#CEBFFF",
+          "#F1EDFF"
+        ]
+      },
+      "chart-lavender-ink": {
+        "role": "tertiary",
+        "displayName": "Chart lavender ink",
+        "canonical": "oklch(47.0% 0.094 295.0)",
+        "tonalRamp": [
+          "#10002A",
+          "#2A174D",
+          "#47366F",
+          "#665692",
+          "#8777B6",
+          "#AA9ADC",
+          "#CEBFFF",
+          "#F1EDFF"
+        ]
+      },
+      "chart-rose": {
+        "role": "tertiary",
+        "displayName": "Chart rose",
+        "canonical": "oklch(82.1% 0.060 355.3)",
+        "tonalRamp": [
+          "#1C000C",
+          "#3B1726",
+          "#5B3544",
+          "#7D5463",
+          "#A17585",
+          "#C597A8",
+          "#EBBBCC",
+          "#FFEAF1"
+        ]
+      },
+      "chart-rose-edge": {
+        "role": "tertiary",
+        "displayName": "Chart rose edge",
+        "canonical": "oklch(57.9% 0.100 355.0)",
+        "tonalRamp": [
+          "#1C000C",
+          "#470628",
+          "#692845",
+          "#8D4865",
+          "#B26986",
+          "#D88CA9",
+          "#FFB0CE",
+          "#FFEAF1"
+        ]
+      },
+      "chart-rose-ink": {
+        "role": "tertiary",
+        "displayName": "Chart rose ink",
+        "canonical": "oklch(46.9% 0.095 355.1)",
+        "tonalRamp": [
+          "#1C000C",
+          "#450827",
+          "#682945",
+          "#8B4964",
+          "#B06A86",
+          "#D68DA9",
+          "#FDB1CD",
+          "#FFEAF1"
+        ]
+      },
+      "chart-apricot": {
+        "role": "tertiary",
+        "displayName": "Chart apricot",
+        "canonical": "oklch(87.0% 0.074 65.3)",
+        "tonalRamp": [
+          "#150800",
+          "#381E00",
+          "#5D3910",
+          "#7F5932",
+          "#A27A52",
+          "#C79D74",
+          "#EDC198",
+          "#FFEDDC"
+        ]
+      },
+      "chart-apricot-edge": {
+        "role": "tertiary",
+        "displayName": "Chart apricot edge",
+        "canonical": "oklch(61.0% 0.120 55.6)",
+        "tonalRamp": [
+          "#160700",
+          "#3C1B00",
+          "#653305",
+          "#944C05",
+          "#B96E34",
+          "#DF9158",
+          "#FDBA8B",
+          "#FEECE1"
+        ]
+      },
+      "chart-apricot-ink": {
+        "role": "tertiary",
+        "displayName": "Chart apricot ink",
+        "canonical": "oklch(48.0% 0.090 59.8)",
+        "tonalRamp": [
+          "#150700",
+          "#3A1D02",
+          "#623607",
+          "#875428",
+          "#AB764A",
+          "#D0996C",
+          "#F7BD8F",
+          "#FDEDE0"
+        ]
+      },
+      "chart-aqua": {
+        "role": "tertiary",
+        "displayName": "Chart aqua",
+        "canonical": "oklch(90.0% 0.050 197.8)",
+        "tonalRamp": [
+          "#000E0F",
+          "#002C2D",
+          "#1C4B4C",
+          "#3D6B6C",
+          "#5E8D8E",
+          "#81B0B1",
+          "#A5D5D6",
+          "#CAFBFC"
+        ]
+      },
+      "chart-aqua-edge": {
+        "role": "tertiary",
+        "displayName": "Chart aqua edge",
+        "canonical": "oklch(58.9% 0.085 200.3)",
+        "tonalRamp": [
+          "#000E0F",
+          "#002C2E",
+          "#004C50",
+          "#126F74",
+          "#389297",
+          "#5FB6BB",
+          "#84DCE1",
+          "#C6FCFF"
+        ]
+      },
+      "chart-aqua-ink": {
+        "role": "tertiary",
+        "displayName": "Chart aqua ink",
+        "canonical": "oklch(47.1% 0.075 204.9)",
+        "tonalRamp": [
+          "#000E10",
+          "#002B30",
+          "#004C53",
+          "#1E6E76",
+          "#459098",
+          "#6AB4BC",
+          "#8ED9E2",
+          "#CEFAFF"
+        ]
+      },
+      "chart-stone": {
+        "role": "tertiary",
+        "displayName": "Chart stone",
+        "canonical": "oklch(90.1% 0.014 74.4)",
+        "tonalRamp": [
+          "#0F0A05",
+          "#29241E",
+          "#47413A",
+          "#676159",
+          "#88827A",
+          "#ACA59C",
+          "#D0C9C0",
+          "#F6EFE6"
+        ]
+      },
+      "chart-stone-edge": {
+        "role": "tertiary",
+        "displayName": "Chart stone edge",
+        "canonical": "oklch(61.7% 0.018 73.6)",
+        "tonalRamp": [
+          "#100A04",
+          "#2B241C",
+          "#484138",
+          "#686157",
+          "#8A8278",
+          "#ADA59A",
+          "#D2C9BE",
+          "#F8EFE4"
+        ]
+      },
+      "chart-stone-ink": {
+        "role": "tertiary",
+        "displayName": "Chart stone ink",
+        "canonical": "oklch(48.3% 0.014 67.5)",
+        "tonalRamp": [
+          "#0F0A05",
+          "#2A241E",
+          "#48413A",
+          "#676059",
+          "#89827A",
+          "#ACA59D",
+          "#D1C9C1",
+          "#F7EFE6"
+        ]
+      },
+      "chart-mist": {
+        "role": "tertiary",
+        "displayName": "Chart mist",
+        "canonical": "oklch(85.9% 0.020 235.8)",
+        "tonalRamp": [
+          "#040C12",
+          "#1C272E",
+          "#39444C",
+          "#58646C",
+          "#78858E",
+          "#9BA8B1",
+          "#BFCDD6",
+          "#E4F3FC"
+        ]
+      },
+      "chart-mist-edge": {
+        "role": "tertiary",
+        "displayName": "Chart mist edge",
+        "canonical": "oklch(58.0% 0.024 235.3)",
+        "tonalRamp": [
+          "#020D14",
+          "#192730",
+          "#36454E",
+          "#55646E",
+          "#768690",
+          "#98A9B4",
+          "#BCCDD8",
+          "#E1F3FF"
+        ]
+      },
+      "chart-mist-ink": {
+        "role": "tertiary",
+        "displayName": "Chart mist ink",
+        "canonical": "oklch(46.9% 0.025 237.3)",
+        "tonalRamp": [
+          "#030D14",
+          "#1A2730",
+          "#36454E",
+          "#55646E",
+          "#768690",
+          "#98A9B4",
+          "#BCCDD9",
+          "#E1F3FF"
+        ]
+      },
+      "chart-coral-wash": {
+        "role": "tertiary",
+        "displayName": "Chart coral wash",
+        "canonical": "oklch(93.1% 0.030 40.9)",
+        "tonalRamp": [
+          "#160703",
+          "#32201A",
+          "#513D36",
+          "#725C55",
+          "#947E76",
+          "#B8A098",
+          "#DDC5BC",
+          "#FDECE6"
+        ]
+      },
+      "ramp-coral-1": {
+        "role": "tertiary",
+        "displayName": "Chart coral ramp step",
+        "canonical": "oklch(95.3% 0.016 32.0)",
+        "tonalRamp": [
+          "#110907",
+          "#2C2320",
+          "#4A3F3D",
+          "#6B5F5C",
+          "#8C807D",
+          "#B0A3A0",
+          "#D5C7C4",
+          "#FBEDEA"
+        ]
+      },
+      "ramp-coral-2": {
+        "role": "tertiary",
+        "displayName": "Chart coral ramp step",
+        "canonical": "oklch(90.7% 0.033 34.3)",
+        "tonalRamp": [
+          "#170603",
+          "#331F1B",
+          "#523C37",
+          "#735B56",
+          "#967D76",
+          "#BA9F99",
+          "#DFC3BD",
+          "#FFEBE6"
+        ]
+      },
+      "ramp-coral-3": {
+        "role": "tertiary",
+        "displayName": "Chart coral ramp step",
+        "canonical": "oklch(86.1% 0.048 35.9)",
+        "tonalRamp": [
+          "#1B0300",
+          "#391C14",
+          "#593930",
+          "#7B584F",
+          "#9E796F",
+          "#C29C92",
+          "#E8C0B5",
+          "#FFEBE6"
+        ]
+      },
+      "ramp-coral-4": {
+        "role": "tertiary",
+        "displayName": "Chart coral ramp step",
+        "canonical": "oklch(81.5% 0.067 36.1)",
+        "tonalRamp": [
+          "#1C0200",
+          "#40170C",
+          "#613529",
+          "#835447",
+          "#A77567",
+          "#CC9889",
+          "#F2BCAD",
+          "#FEEBE6"
+        ]
+      },
+      "ramp-coral-5": {
+        "role": "tertiary",
+        "displayName": "Chart coral ramp step",
+        "canonical": "oklch(77.0% 0.086 35.4)",
+        "tonalRamp": [
+          "#1D0200",
+          "#461003",
+          "#682F21",
+          "#8B4F3F",
+          "#B07060",
+          "#D69381",
+          "#FDB7A5",
+          "#FEECE7"
+        ]
+      },
+      "ramp-sage-1": {
+        "role": "tertiary",
+        "displayName": "Chart sage ramp step",
+        "canonical": "oklch(96.7% 0.013 167.2)",
+        "tonalRamp": [
+          "#060D0A",
+          "#1F2724",
+          "#3C4541",
+          "#5B6460",
+          "#7C8681",
+          "#9FA9A4",
+          "#C3CDC9",
+          "#E8F3EE"
+        ]
+      },
+      "ramp-sage-2": {
+        "role": "tertiary",
+        "displayName": "Chart sage ramp step",
+        "canonical": "oklch(93.6% 0.027 164.4)",
+        "tonalRamp": [
+          "#010F08",
+          "#182A22",
+          "#35473F",
+          "#54675E",
+          "#75897F",
+          "#97ACA2",
+          "#BBD1C6",
+          "#E0F6EB"
+        ]
+      },
+      "ramp-sage-3": {
+        "role": "tertiary",
+        "displayName": "Chart sage ramp step",
+        "canonical": "oklch(90.2% 0.042 163.1)",
+        "tonalRamp": [
+          "#000F07",
+          "#0F2C1F",
+          "#2D493C",
+          "#4C6A5B",
+          "#6D8B7C",
+          "#8FAF9F",
+          "#B3D4C3",
+          "#D8FAE8"
+        ]
+      },
+      "ramp-sage-4": {
+        "role": "tertiary",
+        "displayName": "Chart sage ramp step",
+        "canonical": "oklch(87.2% 0.056 162.2)",
+        "tonalRamp": [
+          "#010F07",
+          "#022D1D",
+          "#244C39",
+          "#446C58",
+          "#658E79",
+          "#87B29C",
+          "#ABD6C0",
+          "#D0FDE5"
+        ]
+      },
+      "ramp-sage-5": {
+        "role": "tertiary",
+        "displayName": "Chart sage ramp step",
+        "canonical": "oklch(83.9% 0.069 162.3)",
+        "tonalRamp": [
+          "#000F07",
+          "#042D1D",
+          "#174E37",
+          "#3A6E56",
+          "#5C9077",
+          "#7EB499",
+          "#A2D9BD",
+          "#C7FFE2"
+        ]
+      },
+      "ramp-sky-1": {
+        "role": "tertiary",
+        "displayName": "Chart sky ramp step",
+        "canonical": "oklch(95.9% 0.013 236.6)",
+        "tonalRamp": [
+          "#060C10",
+          "#20262B",
+          "#3C4448",
+          "#5B6368",
+          "#7C848A",
+          "#9FA8AD",
+          "#C3CCD2",
+          "#E9F2F8"
+        ]
+      },
+      "ramp-sky-2": {
+        "role": "tertiary",
+        "displayName": "Chart sky ramp step",
+        "canonical": "oklch(91.6% 0.025 240.7)",
+        "tonalRamp": [
+          "#030C15",
+          "#1A2731",
+          "#36444F",
+          "#55646F",
+          "#768691",
+          "#99A9B5",
+          "#BCCDDA",
+          "#E5F2FD"
+        ]
+      },
+      "ramp-sky-3": {
+        "role": "tertiary",
+        "displayName": "Chart sky ramp step",
+        "canonical": "oklch(87.4% 0.039 238.6)",
+        "tonalRamp": [
+          "#000D18",
+          "#112836",
+          "#2E4555",
+          "#4D6576",
+          "#6E8798",
+          "#90AABC",
+          "#B4CFE2",
+          "#E2F3FF"
+        ]
+      },
+      "ramp-sky-4": {
+        "role": "tertiary",
+        "displayName": "Chart sky ramp step",
+        "canonical": "oklch(83.1% 0.052 240.4)",
+        "tonalRamp": [
+          "#010D17",
+          "#08283C",
+          "#27465C",
+          "#46667D",
+          "#6788A0",
+          "#89ABC4",
+          "#ADD0EA",
+          "#E3F3FE"
+        ]
+      },
+      "ramp-sky-5": {
+        "role": "tertiary",
+        "displayName": "Chart sky ramp step",
+        "canonical": "oklch(79.1% 0.065 240.2)",
+        "tonalRamp": [
+          "#000D18",
+          "#01283F",
+          "#1D4762",
+          "#3E6783",
+          "#5F89A7",
+          "#81ACCC",
+          "#A4D1F1",
+          "#E5F2FD"
+        ]
+      },
+      "gridline": {
+        "role": "tertiary",
+        "displayName": "Gridline",
+        "canonical": "oklch(94.1% 0.004 286.3)",
+        "tonalRamp": [
+          "#0B0B0C",
+          "#212123",
+          "#3A3A3C",
+          "#555557",
+          "#77777A",
+          "#9B9B9D",
+          "#C0C0C3",
+          "#E7E7E9"
+        ],
+        "purpose": "A chart's value gridlines: decoration (1.19:1 on white), at most two plus the zero baseline in rule."
+      },
+      "bar-track": {
+        "role": "neutral",
+        "displayName": "Bar Track",
+        "canonical": "oklch(96.2% 0.003 286.3)",
+        "tonalRamp": [
+          "#0B0B0C",
+          "#212122",
+          "#3A3A3B",
+          "#555556",
+          "#777779",
+          "#9B9B9D",
+          "#C1C1C2",
+          "#E8E8E9"
+        ],
+        "purpose": "The track behind a share-of-whole bar (0–100 compliance bars, part bars). Ink (the Network bar) on it 13.32:1."
+      },
+      "scrim": {
+        "role": "neutral",
+        "displayName": "Scrim",
+        "canonical": "oklch(21.0% 0.006 285.9 / 0.32)",
+        "tonalRamp": [
+          "#0B0B0D",
+          "#212125",
+          "#3A3A3F",
+          "#55555B",
+          "#76767E",
+          "#9A9AA2",
+          "#C0C0C7",
+          "#E7E7ED"
+        ],
+        "purpose": "The flat dim behind a drawer, a dialog or the phone menu: near-black ink at 32% alpha, so it carries its alpha; no blur. Never text or a line; the overlay shadow sits on top of it."
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "the AI start-screen greeting, the sign-in heading, the 404 heading. Nowhere else."
+      },
+      "page-title": {
+        "displayName": "Page title",
+        "purpose": "the page's one `<h1>`, in the PageBar, on every screen: 20/24, 600 (round 3: semibold, tighter)."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "drawer titles; `h2` inside AI answers."
+      },
+      "section": {
+        "displayName": "Section",
+        "purpose": "card heads, drawer sections; an AI answer's `h3` uses 16px/24px 600 at prose size."
+      },
+      "prose": {
+        "displayName": "Prose",
+        "purpose": "AI answers on the full page. **Prose compact** (400, 15px/24px): the pop-up, phones and the question bubble."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "drawer text, method notes, form text, notices."
+      },
+      "body-sm": {
+        "displayName": "Body small",
+        "purpose": "table cells, panel titles (600), tabs (500, active 600), menu rows, buttons (600)."
+      },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "chip labels and values, table heads (600), badges, captions, \"data as of\", value labels on charts. The floor for anything a reader reads."
+      },
+      "tick": {
+        "displayName": "Tick",
+        "purpose": "chart axis ticks and legend entries only."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "KPI tile figures, drawer KPI, the AI key figures."
+      },
+      "figure-hero": {
+        "displayName": "Figure hero",
+        "purpose": "the screen's first figure (the hero tile, flat white since round 3): 34/36, 600. Size is its only emphasis."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "SQL under \"Show SQL\". Inline code in answers renders as plain text unless it is an identifier the reader needs."
+      }
+    },
+    "shadows": [
+      {
+        "name": "overlay",
+        "value": "0 8px 24px -8px rgba(24,24,27,0.18), 0 2px 6px -2px rgba(24,24,27,0.08)",
+        "purpose": "The one shadow: what floats over the page (drawers, popovers, menus, dialogs, toasts, the filter sheet, the phone menu, the AI launcher and pop-up, the loader pill). Resting surfaces have a 1px rule frame instead (round 3)."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-hcg",
+        "value": "cubic-bezier(.22,1,.36,1)",
+        "purpose": "The one easing, for every state change."
+      },
+      {
+        "name": "duration-press",
+        "value": "120ms",
+        "purpose": "Hover and press."
+      },
+      {
+        "name": "duration-state",
+        "value": "180ms",
+        "purpose": "A tab, chip, segmented or row state."
+      },
+      {
+        "name": "duration-popover",
+        "value": "240ms",
+        "purpose": "A popover opening."
+      },
+      {
+        "name": "duration-drawer",
+        "value": "300ms",
+        "purpose": "The drawer and the phone filter sheet sliding."
+      },
+      {
+        "name": "duration-appear",
+        "value": "160ms",
+        "purpose": "A panel's fade on first paint (no stagger)."
+      },
+      {
+        "name": "duration-tween",
+        "value": "200ms",
+        "purpose": "A chart re-drawing when its data changes."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "phone",
+        "value": "640px"
+      },
+      {
+        "name": "tablet",
+        "value": "768px"
+      },
+      {
+        "name": "menu-docks",
+        "value": "1024px"
+      },
+      {
+        "name": "one-screen-fit",
+        "value": "1280px"
+      },
+      {
+        "name": "wide",
+        "value": "1536px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one primary action per view: Export, Apply, Sign in. Charcoal, so the magenta stays rare.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Export 214 rows</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: var(--radius-control); font: 600 13px/18px var(--font-sans); cursor: pointer; transition: background-color 120ms var(--ease-hcg); background: var(--color-primary); color: var(--color-surface); border: none; } .ds-btn-primary:hover { background: var(--color-primary-hover); } .ds-btn-primary:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; } .ds-btn-primary:disabled { background: var(--color-surface-tint); color: var(--color-faint); cursor: not-allowed; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "White with a 1px rule-strong frame, ink words, 6px corners.",
+      "html": "<button class=\"ds-btn-secondary\" type=\"button\">Try again</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: var(--radius-control); font: 600 13px/18px var(--font-sans); cursor: pointer; transition: background-color 120ms var(--ease-hcg); background: var(--color-surface); color: var(--color-ink); border: 1px solid var(--color-rule-strong); } .ds-btn-secondary:hover { background: var(--color-surface-tint); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "No fill, ink words; hover surface-tint.",
+      "html": "<button class=\"ds-btn-ghost\" type=\"button\">Reset</button>",
+      "css": ".ds-btn-ghost { display: inline-flex; align-items: center; height: 32px; padding: 0 10px; border-radius: var(--radius-control); font: 600 13px/18px var(--font-sans); cursor: pointer; background: transparent; color: var(--color-ink); border: none; } .ds-btn-ghost:hover { background: var(--color-surface-tint); } .ds-btn-ghost:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }"
+    },
+    {
+      "name": "Filter Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "A filter at the page's default: 32px, 6px corners, white, a 1px rule-strong frame (field-edge on hover); the label in sub, the value in ink 600.",
+      "html": "<button class=\"ds-chip\" type=\"button\"><span class=\"ds-chip-label\">Month</span><span class=\"ds-chip-value\">Nov-26</span><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M6 9l6 6l6 -6\"/></svg></button>",
+      "css": ".ds-chip { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px 0 12px; border-radius: var(--radius-control); background: var(--color-surface); border: 1px solid var(--color-rule-strong); font: 500 12px/16px var(--font-sans); color: var(--color-sub); cursor: pointer; } .ds-chip:hover { border-color: var(--color-field-edge); } .ds-chip b { color: var(--color-ink); font-weight: 600; } .ds-chip:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }"
+    },
+    {
+      "name": "Narrowed Filter Chip",
+      "kind": "chip",
+      "refersTo": "chip-narrowed",
+      "description": "A filter that differs from the page's default: the accent tint, a 1px accent frame, the value in accent-deep 600 and an × that clears it.",
+      "html": "<span class=\"ds-chip-n\"><span class=\"ds-chip-n-label\">Unit</span><span class=\"ds-chip-n-value\">Unit B</span><button class=\"ds-chip-n-x\" type=\"button\" aria-label=\"Clear Unit\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M18 6l-12 12\"/><path d=\"M6 6l12 12\"/></svg></button></span>",
+      "css": ".ds-chip-n { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 4px 0 12px; border-radius: var(--radius-control); background: var(--color-accent-tint); border: 1px solid var(--color-accent); font: 500 12px/16px var(--font-sans); color: var(--color-sub); } .ds-chip-n b { color: var(--color-accent-deep); font-weight: 600; } .ds-chip-n button { width: 24px; height: 24px; border-radius: var(--radius-mark); border: none; background: transparent; color: var(--color-accent-deep); }"
+    },
+    {
+      "name": "Segmented Control",
+      "kind": "custom",
+      "refersTo": "segmented",
+      "description": "Value | Quantity and every either/or: white, a 1px rule-strong frame, 6px corners, options split by the same line; the chosen one on the accent tint in accent-deep 600.",
+      "html": "<div class=\"ds-seg\" role=\"radiogroup\" aria-label=\"Show figures as\"><button class=\"ds-seg-opt\" role=\"radio\" aria-checked=\"true\" type=\"button\">Value</button><button class=\"ds-seg-opt\" role=\"radio\" aria-checked=\"false\" type=\"button\">Quantity</button></div>",
+      "css": ".ds-seg { display: inline-flex; height: 32px; border: 1px solid var(--color-rule-strong); border-radius: var(--radius-control); overflow: hidden; background: var(--color-surface); } .ds-seg-opt { padding: 0 12px; border: none; background: var(--color-surface); font: 500 13px/18px var(--font-sans); color: var(--color-sub); } .ds-seg-opt + .ds-seg-opt { border-left: 1px solid var(--color-rule-strong); } .ds-seg-opt[aria-checked=true] { background: var(--color-accent-tint); color: var(--color-accent-deep); font-weight: 600; }"
+    },
+    {
+      "name": "Search Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "White, a 1px field-edge frame (3.66:1), 6px corners; focus: an ink frame and the accent ring.",
+      "html": "<input class=\"ds-input\" type=\"search\" placeholder=\"Search items\" aria-label=\"Search items\">",
+      "css": ".ds-input { height: 36px; width: 260px; padding: 0 12px; border-radius: var(--radius-control); border: 1px solid var(--color-field-edge); background: var(--color-surface); color: var(--color-ink); font: 400 14px/20px var(--font-sans); caret-color: var(--color-accent-deep); } .ds-input::placeholder { color: var(--color-placeholder); } .ds-input:focus { border-color: var(--color-ink); } .ds-input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }"
+    },
+    {
+      "name": "Chart Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "The overview's tile: white, a 1px rule frame, 10px corners, no shadow; the title as an h2 with its topic dot in the family's edge; 16px sides, 14px above the header. Hovering what opens the drawer turns the frame rule-strong and the ↗ accent-deep. The hero tile is the same white tile with a larger figure.",
+      "html": "<section class=\"ds-panel\"><h2 class=\"ds-panel-title\"><span class=\"ds-panel-dot\"></span>Formulary spend by month</h2><div class=\"ds-panel-bars\"><span style=\"height:60%\"></span><span style=\"height:72%\"></span><span class=\"ds-sel\" style=\"height:84%\"></span></div><p class=\"ds-panel-note\">Oct-26</p></section>",
+      "css": ".ds-panel { width: 320px; padding: 14px 16px; border-radius: var(--radius-card); background: var(--color-surface); border: 1px solid var(--color-rule); transition: border-color 150ms var(--ease-hcg); } .ds-panel:hover { border-color: var(--color-rule-strong); } .ds-panel h2 { font: 600 13px/18px var(--font-sans); color: var(--color-ink); margin: 0; } .ds-panel .ds-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; }"
+    },
+    {
+      "name": "Error Notice",
+      "kind": "custom",
+      "refersTo": "notice-error",
+      "description": "A failed load: bad-tint with a full 1px bad frame (never a one-sided bar), 10px corners, ink words, Try again.",
+      "html": "<div class=\"ds-notice\" role=\"alert\"><p class=\"ds-notice-title\">Couldn't load this table</p><p class=\"ds-notice-body\">Check the connection and try again.</p><button class=\"ds-notice-btn\" type=\"button\">Try again</button></div>",
+      "css": ".ds-notice { max-width: 420px; padding: 16px; border-radius: var(--radius-card); background: var(--color-bad-tint); border: 1px solid var(--color-bad); color: var(--color-ink); font: 400 14px/20px var(--font-sans); } .ds-notice strong { font-weight: 600; } .ds-notice svg { color: var(--color-bad-ink); }"
+    },
+    {
+      "name": "App Header",
+      "kind": "navigation",
+      "refersTo": "app-header",
+      "description": "52px of white over a 1px rule: the HCG wordmark (a link to Home), You are here, the user's initials on a charcoal disc.",
+      "html": "<header class=\"ds-header\"><span class=\"ds-logo\">HCG</span><nav class=\"ds-trail\" aria-label=\"You are here\"><span>Compliance Dashboard</span><span class=\"ds-sep\">›</span><a href=\"#\">Formulary Compliance</a><span class=\"ds-sep\">›</span><b aria-current=\"page\">Doctors</b></nav><span class=\"ds-ua\">UA</span></header>",
+      "css": ".ds-header { display: flex; align-items: center; gap: 16px; width: 720px; height: 52px; padding: 0 24px; background: var(--color-surface); border-bottom: 1px solid var(--color-rule); font: 400 13px/18px var(--font-sans); color: var(--color-sub); } .ds-header .ds-here { margin-left: auto; } .ds-header .ds-here b { color: var(--color-ink); font-weight: 600; } .ds-header .ds-avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--color-primary); color: var(--color-surface); display: inline-flex; align-items: center; justify-content: center; font: 600 12px/16px var(--font-sans); }"
+    },
+    {
+      "name": "Home KPI Card",
+      "kind": "card",
+      "refersTo": "home-card",
+      "description": "One per top-level screen, on one screen of cards (no page scroll from 1280px wide and 600px tall; compact from 600 to 759px: a 32px strip, a 24px chip, 8px gaps and padding): white, a 1px rule frame, 10px corners, no shadow; a 40px header strip in the family's wash (the fill 40% on white) with a 28px icon chip (family fill, 1px family edge, ink icon), the name (the card's stretched link) and ↗ in ink-2; one headline figure with its period and label; its views as 24px chips folding into '+N more'. Hover: the frame turns the family edge. Coral is Spend's alone (money missed); Admin is neutral.",
+      "html": "<article class=\"ds-home\"><div class=\"ds-home-strip\"><span class=\"ds-home-chip\">▦</span><a href=\"#\">Inventory</a><span class=\"ds-home-go\">↗</span></div><div class=\"ds-home-body\"><p class=\"ds-home-fig\"><b>₹18.45 Cr</b><small>30 Sep 2026</small></p><p class=\"ds-home-label\">Stock value at cost</p><p class=\"ds-home-chips\"><a href=\"#\">Stock Value</a><a href=\"#\">Aging</a><a href=\"#\">Days on Hand</a><button type=\"button\">+10 more</button></p></div></article>",
+      "css": ".ds-home { width: 270px; border-radius: var(--radius-card); background: var(--color-surface); border: 1px solid var(--color-rule); overflow: hidden; font: 400 13px/18px var(--font-sans); } .ds-home:hover { border-color: var(--color-chart-aqua-edge); } .ds-home-strip { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; background: color-mix(in srgb, var(--color-chart-aqua) 40%, var(--color-surface)); } .ds-home-chip { width: 28px; height: 28px; border-radius: var(--radius-mark); background: var(--color-chart-aqua); border: 1px solid var(--color-chart-aqua-edge); color: var(--color-ink); display: inline-flex; align-items: center; justify-content: center; } .ds-home-strip a { flex: 1; font: 600 15px/20px var(--font-sans); color: var(--color-ink); text-decoration: none; } .ds-home-go { color: var(--color-ink-2); } .ds-home-body { padding: 12px; } .ds-home-fig { display: flex; align-items: baseline; margin: 0; } .ds-home-fig b { font: 600 26px/28px var(--font-sans); color: var(--color-ink); font-variant-numeric: tabular-nums; } .ds-home-fig small { margin-left: auto; font: 500 12px/16px var(--font-sans); color: var(--color-sub); } .ds-home-label { margin: 2px 0 8px; color: var(--color-sub); } .ds-home-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; } .ds-home-chips a, .ds-home-chips button { height: 24px; padding: 0 8px; display: inline-flex; align-items: center; border: 1px solid var(--color-rule-strong); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-ink-2); font: 500 12px/16px var(--font-sans); text-decoration: none; } .ds-home-chips button { border-style: dashed; color: var(--color-sub); }"
+    },
+    {
+      "name": "Menu Row (active)",
+      "kind": "nav",
+      "refersTo": "menu-row-active",
+      "description": "The white menu's page on screen: a 36px row with 6px corners on the accent tint, words and icon in accent-deep 600. No bar down its side, no marker dot.",
+      "html": "<a class=\"ds-menu-row\" aria-current=\"page\" href=\"#\">Overview</a>",
+      "css": ".ds-menu-row { display: flex; align-items: center; height: 36px; padding: 0 12px; border-radius: var(--radius-control); background: var(--color-accent-tint); color: var(--color-accent-deep); font: 600 13px/18px var(--font-sans); text-decoration: none; } .ds-menu-row:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }"
+    },
+    {
+      "name": "AI Key Figure",
+      "kind": "card",
+      "refersTo": "ai-key-figure",
+      "description": "A one-row AI answer's figures (2–4), a card each: its family's wash (the fill at 30% on white: every family ink still reads at 4.5:1), a 1px frame in the family's edge, 10px corners, 10/12px padding, 8px apart, as many to a row as fit at 148px. The label (meta 600, sentence case) in the family's ink, the figure (figure role) in ink. Family by meaning (formulary spend sage, out of formulary and margin missed coral), else ANSWER_SERIES (sky, apricot, aqua, rose, butter, sage, lavender, stone); coral only for a bad measure.",
+      "html": "<div class=\"ds-kf-row\"><div class=\"ds-kf ds-kf-sage\"><div class=\"ds-kf-l\">Formulary spend</div><div class=\"ds-kf-v\">₹52.40 L</div></div><div class=\"ds-kf ds-kf-sky\"><div class=\"ds-kf-l\">Compliance %</div><div class=\"ds-kf-v\">84.20%</div></div><div class=\"ds-kf ds-kf-coral\"><div class=\"ds-kf-l\">Margin missed</div><div class=\"ds-kf-v\">₹3.10 L</div></div></div>",
+      "css": ".ds-kf-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap: 8px; width: 520px; } .ds-kf { border: 1px solid; border-radius: var(--radius-card); padding: 10px 12px 12px; font: 600 12px/16px var(--font-sans); } .ds-kf-v { margin-top: 4px; font: 600 26px/28px var(--font-sans); color: var(--color-ink); font-variant-numeric: tabular-nums; } .ds-kf-sage { background: color-mix(in srgb, var(--color-chart-sage) 30%, var(--color-surface)); border-color: var(--color-chart-sage); color: var(--color-chart-sage-ink); } .ds-kf-sky { background: color-mix(in srgb, var(--color-chart-sky) 30%, var(--color-surface)); border-color: var(--color-chart-sky); color: var(--color-chart-sky-ink); } .ds-kf-coral { background: color-mix(in srgb, var(--color-chart-coral) 30%, var(--color-surface)); border-color: var(--color-chart-coral); color: var(--color-chart-coral-ink); }"
+    },
+    {
+      "name": "AI Launcher",
+      "kind": "button",
+      "refersTo": "ai-launcher",
+      "description": "The AI Analyst's launcher: a 48px square (4px) in accent-deep with a white icon (6.12:1), the overlay shadow; the app's one magenta fill.",
+      "html": "<button class=\"ds-launcher\" type=\"button\" aria-label=\"Open AI Analyst\">AI</button>",
+      "css": ".ds-launcher { width: 48px; height: 48px; border-radius: var(--radius-control); border: none; background: var(--color-accent-deep); color: var(--color-surface); box-shadow: var(--shadow-overlay); font: 600 13px/18px var(--font-sans); } .ds-launcher:hover { background: var(--color-accent-hover); } .ds-launcher:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The White Ledger",
+    "overview": "HCG's pharmacy leadership reads this app like a careful accountant reads a stock ledger: a white page, charcoal figures in straight columns, hairline rules, and one HCG-magenta mark where you are and what you picked. Round 3 (15-12-2026), in the user's words: \"pure white and one other colour\", \"sharper\". Every surface is white, the greys are neutral zinc, the one accent is the magenta of the G in HCG's logo, coral means bad and nothing else, corners are 4px or less, hairlines replace soft shadows, and the chart pastels stay. Light theme only.",
+    "keyCharacteristics": [
+      "Pure white behind and under everything; neutral zinc greys; no cream, no navy.",
+      "Resting surfaces framed by a 1px rule; one overlay shadow for what floats.",
+      "Crisp corners: 4px cards and controls, 2px marks, square chart marks and drawers.",
+      "Charcoal ink and a charcoal primary button; one neutral grey for everything secondary.",
+      "HCG magenta is the only accent and it is rare: active menu item, active tab, narrowed filter, links, focus, the AI launcher. Never data.",
+      "A validated pastel chart palette, one job per hue, on every screen.",
+      "Figtree with tabular figures; semibold at most; sentence case.",
+      "One page frame and one-screen chart overviews; detail in the drawer."
+    ],
+    "rules": [
+      {
+        "name": "The One Job Per Hue Rule",
+        "body": "A chart hue means one thing on every screen. Sky is IP on Revenue, in an AI answer and on a KPI page alike; a page never re-colours it.",
+        "section": "colors"
+      },
+      {
+        "name": "The Colour By Meaning Rule",
+        "body": "In an AI answer a series, slice, category, table column or key figure named for a meaning wears that meaning's family (formulary sage, out of formulary coral, non-formulary stone hatched, consumables lavender, IP sky, OP apricot, cash & TPA aqua (Cash and TPA drawn apart: TPA sky), scheme rose, margin sage (margin % too), cost stone, money missed coral); everything else takes ANSWER_SERIES in order, skipping a family a meaning took. One series over 2–8 named categories gets a family per bar (a rate drawn as bars too; a rate line stays ink); over time or a long ranking it stays one calm sky; pie slices and treemap tiles by meaning, else in that order. Every money or count column of a table gets its own data bar family, ending in a 2px edge cap, in a track left of the figure (never under a digit) (round 4, 15-12-2026: \"the AI chat cards and tables are orange only\").",
+        "section": "colors"
+      },
+      {
+        "name": "The Edge Rule",
+        "body": "A pastel fill never carries meaning by itself: vertical bars take a 2px top cap in the family's edge, horizontal bars a 2px end cap, segments and slices a 1px outline with 1px of white between them, dots an edge ring, legend keys a square with a 1px edge, lines are drawn in the edge with butt ends. Every mark is square (rx 0) and crisp-edged. Heat-map cells print their figure.",
+        "section": "colors"
+      },
+      {
+        "name": "The Selected Month Rule",
+        "body": "When some months are selected, a selected month's bar is drawn solid in its edge; the others stay fill plus cap. No column wash, no fading.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ink On Pastel Rule",
+        "body": "Only charcoal ink sits on a pastel fill (5.68–9.82:1). Text never wears a fill or an edge colour.",
+        "section": "colors"
+      },
+      {
+        "name": "The Say It Once Rule",
+        "body": "A fact is printed once per screen: a shared budget in the legend, a % line labelling the selected, highest and lowest of many months, a figure and its share on one line, no panel context that repeats the filter strip, footnotes in the (i).",
+        "section": "layout"
+      },
+      {
+        "name": "The Words Beside Colour Rule",
+        "body": "Status is never colour alone: a word (\"Below budget\"), an arrow and a colour, always together.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Family Rule",
+        "body": "Figtree for everything a user reads; the system monospace only for SQL. Any other `fontFamily` in a component is a bug.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "Every number that can sit above or beside another number uses tabular figures: tables, chips, readouts, KPI figures, axis ticks. It is set once on the role, never as 300 inline `tabular-nums`.",
+        "section": "typography"
+      },
+      {
+        "name": "The Unit In The Header Rule",
+        "body": "A column has one unit, named in its header (\"Spend (₹ L)\"). On the Compliance Dashboard that unit is lakhs, on chart faces and in tables alike; exact rupees appear in drawer detail tables and exports. In AI answers and on Other analytics tables the column picks its unit once, from its largest value. Prose may say \"₹12.88 Cr\" per figure.",
+        "section": "typography"
+      },
+      {
+        "name": "The Sentence Case Rule",
+        "body": "No uppercase labels, no letter-spaced kickers, no eyebrows above headings. Table heads are 12px 600 sentence case.",
+        "section": "typography"
+      },
+      {
+        "name": "The 12px Floor Rule",
+        "body": "Nothing a person reads is under 12px; axis ticks and legend entries may be 11px. No 9–11.5px notes.",
+        "section": "typography"
+      },
+      {
+        "name": "The One Frame Rule",
+        "body": "Every screen is PageBar → FilterStrip → content. No page draws its own header, hero banner or ground.",
+        "section": "layout"
+      },
+      {
+        "name": "The One Screen Rule",
+        "body": "An overview answers its question on one 1280×760 desktop screen in charts, not cards of numbers. Detail goes in the drawer.",
+        "section": "layout"
+      },
+      {
+        "name": "The Right-Away Figure Rule",
+        "body": "A figure is correct the moment it appears: no count-ups, no spinning rings, no pulsing blobs, no bounce curves, no staggered page-load sequences.",
+        "section": "elevation"
+      },
+      {
+        "name": "The One White Rule",
+        "body": "Every screen, the menu and the header sit on the same white. A topic colour survives only as a chart title's dot or a headline chip that echoes the figure's meaning. One named exception: Home's KPI cards each wear their own family on a 40px header strip (the wash) and icon chip, the card body white; coral is Spend's alone.",
+        "section": "colors"
+      },
+      {
+        "name": "The Magenta Is Rare Rule",
+        "body": "HCG magenta marks where you are and what you picked (active menu item, active tab, narrowed filter, links, focus rings, the AI launcher). Never decoration, never the primary button.",
+        "section": "colors"
+      },
+      {
+        "name": "The Accent Is Never Data Rule",
+        "body": "No chart, legend, heat map or status wears the accent: a protan reader sees it as the chart rose (CIEDE2000 0.8).",
+        "section": "colors"
+      },
+      {
+        "name": "The Coral Means Bad Rule",
+        "body": "Coral means bad, out of formulary or money missed, and nothing else; it is never a UI accent. It is never an AI answer's default hue: ANSWER_SERIES (sky, apricot, aqua, rose, butter, sage, lavender, stone) has no coral, and an answer's chart, table bar or key figure is coral only when its name means bad (round 4).",
+        "section": "colors"
+      },
+      {
+        "name": "The Hairlines Not Shadows Rule",
+        "body": "A resting surface is framed by a 1px rule; only what floats has the overlay shadow. No glows, halos, gradients or blur in the chrome.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Four Pixels Rule",
+        "body": "Nothing is rounder than 4px except what is truly round (the avatar, dots, radios, the donut, the spinner).",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "**Do** take every colour, size, radius, shadow and easing from the tokens (CSS variables in `globals.css`, mirrored for SVG code in one TS module). A new hex outside the token files fails a test.",
+      "**Do** put every screen in PageFrame: PageBar `<h1>` → FilterStrip → content.",
+      "**Do** draw every chart with the One Job Per Hue palette; use SERIES in order for things with no hue of their own; draw a rate in ink.",
+      "**Do** say status in words with an arrow beside the colour.",
+      "**Do** name the unit once, in the column head; right-align numbers in tabular figures.",
+      "**Do** give every failure plain words, a Try again, and a details line for the data team.",
+      "**Do** open every drill-down in the one DetailDrawer.",
+      "**Do** theme the browser surfaces: `::selection` in accent-tint with ink text, `caret-color` and `accent-color` accent-deep, the 2px accent focus ring, thin neutral scrollbars (`scrollbar-color: var(--color-rule-strong) transparent`) on inner scroll areas only.",
+      "**Do** keep HCG's pinned decisions: % line on bar tops, 0–100 compliance bars, Total before OOF, brand filter, code-first AI tables, one-screen chart overviews, solid charcoal Network compliance bars, light theme.",
+      "**Do** frame resting surfaces with a 1px rule and keep every radius at 4px or less (round things excepted)."
+    ],
+    "donts": [
+      "**Don't** paint a page in its own ground, ink or accent (mint, pink, lilac, sky…).",
+      "**Don't** use MUI's default theme, Roboto, Arial, Poppins or Inter anywhere a user can see.",
+      "**Don't** use count-ups, spinning rings, pings, glow blobs, bounce easing, gradient text, text-shadows or glass tiles.",
+      "**Don't** put an eyebrow or kicker above a heading, or uppercase micro-labels anywhere.",
+      "**Don't** hide information behind hover only: no chart shown only on hover, no `title=` as the only explanation.",
+      "**Don't** show a raw column name (`net_sales`), a command line, or a bare \"No data.\" to a reader.",
+      "**Don't** put a coloured bar down one side of a card, or a card inside a card.",
+      "**Don't** use colour as the only signal, or the accent as decoration.",
+      "**Don't** print values inside a coloured bar; print them past its end on the card.",
+      "**Don't** give a resting surface a shadow, a radius above 4px or a pill shape.",
+      "**Don't** put the accent on data (a chart, legend, heat map or status) or on the primary button; don't use coral for anything but bad."
+    ]
+  }
+}
