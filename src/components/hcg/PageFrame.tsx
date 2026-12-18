@@ -31,6 +31,11 @@ export const usePageFrame = (): FrameApi | null => useContext(FrameContext);
 // resizes as a phone's address bar slides, which would re-lay the grid while scrolling.
 const FIT_OUTER = "fit:h-[calc(100svh-var(--app-header-h))] fit:overflow-hidden";
 const FIT_ROWS = { withStrip: "fit:h-full fit:grid fit:grid-rows-[auto_auto_minmax(0,1fr)]", bare: "fit:h-full fit:grid fit:grid-rows-[auto_minmax(0,1fr)]" };
+// The bar and the strip each sit in ONE slot, whatever they render: the PageBar draws its row and,
+// with sub-tabs (Spend's Overview | Brands | Doctors), a second element beside it. Unwrapped, that
+// element took the strip's grid row, the strip the content's 1fr row, and the panels an implicit
+// auto row, so on one screen they shrank to their titles. A slot stacks its parts as the column did.
+const SLOT = "flex min-w-0 flex-col gap-y-3";
 
 export default function PageFrame({ bar, filters, fit = false, fitShort = false, width = "page", children }: {
   /** The PageBar. */
@@ -70,9 +75,9 @@ export default function PageFrame({ bar, filters, fit = false, fitShort = false,
     <div data-page-frame="" className={`bg-surface px-4 pt-3 pb-4 md:px-6 min-h-[calc(100svh-var(--app-header-h))] ${fit ? FIT_OUTER : ""}`}>
       <div className={`flex flex-col gap-y-3 ${column}`}>
         <FrameContext.Provider value={api}>
-          {bar}
-          {filters}
-          <div id={contentId} role={labelledBy ? "tabpanel" : undefined} aria-labelledby={labelledBy ?? undefined}
+          <div data-frame-slot="bar" className={SLOT}>{bar}</div>
+          {filters && <div data-frame-slot="filters" className={SLOT}>{filters}</div>}
+          <div data-frame-slot="content" id={contentId} role={labelledBy ? "tabpanel" : undefined} aria-labelledby={labelledBy ?? undefined}
             className={fit ? "min-w-0 fit:min-h-0" : "min-w-0"}>
             {children}
           </div>

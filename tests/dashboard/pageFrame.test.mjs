@@ -79,3 +79,20 @@ test("the AI Analyst fills the room beside the menu and below the header, sized 
   const layout = readFileSync(join(SRC, "app", "(admin)", "layout.tsx"), "utf8");
   assert.match(layout, /has-\[>\[data-page-frame\]\]:p-0/, "the shell drops <main>'s padding around a frame");
 });
+
+test("one screen: the frame's grid holds exactly three slots (bar, strip, content), whatever the bar renders", () => {
+  // The fit grid is `auto auto minmax(0,1fr)`. The PageBar renders its row AND, with sub-tabs, a
+  // Segmented beside it (a fragment): placed bare, that took the strip's row, the strip the
+  // content's 1fr, and the panels an implicit auto row, so Spend's Scheme, Cash & TPA and Out of
+  // formulary overviews shrank to their titles at 1709x875 (18-12-2026). Each sits in one slot.
+  const frame = readFileSync(join(SRC, "components", "hcg", "PageFrame.tsx"), "utf8");
+  const ret = frame.slice(frame.indexOf("<FrameContext.Provider"), frame.indexOf("</FrameContext.Provider>"));
+  assert.match(ret, /<div data-frame-slot="bar" className=\{SLOT\}>\{bar\}<\/div>/, "the bar sits in its own slot");
+  assert.match(ret, /\{filters && <div data-frame-slot="filters" className=\{SLOT\}>\{filters\}<\/div>\}/, "the strip sits in its own slot");
+  assert.match(ret, /<div data-frame-slot="content" id=\{contentId\}/, "the content is the last slot");
+  assert.equal((ret.match(/\{(?:bar|filters)\}/g) || []).length, 2, "the bar and the strip are placed once each, only inside their slots");
+  assert.match(frame, /withStrip: "fit:h-full fit:grid fit:grid-rows-\[auto_auto_minmax\(0,1fr\)\]"/, "three rows with a strip");
+  assert.match(frame, /bare: "fit:h-full fit:grid fit:grid-rows-\[auto_minmax\(0,1fr\)\]"/, "two rows without one");
+  const pagebar = readFileSync(join(SRC, "components", "portfolio", "ledger", "pagebar.tsx"), "utf8");
+  assert.match(pagebar, /\{sub && <Segmented /, "the PageBar still renders its sub-tabs beside its row: the slot is what keeps the grid whole");
+});
